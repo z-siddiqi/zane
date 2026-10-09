@@ -51,7 +51,7 @@ export function createThreadState(threadId: string): ThreadState {
 // Queries
 
 export function threadMessages(state: ThreadState): TranscriptMessage[] {
-  return markApprovedPlans([...state.turns.flatMap((turn) => turn.items), ...state.requests]);
+  return markApprovedPlans(state.turns.flatMap((turn) => turn.items));
 }
 
 export function activeTurn(state: ThreadState): TurnState | null {
@@ -380,7 +380,7 @@ export function messageFromItem(
 ): TranscriptMessage | null {
   const id = typeof item.id === "string" && item.id ? item.id : null;
   if (!id) return null;
-  const status = stringValue(item.status);
+  const status = itemStatus(item.status);
   const streaming = status === "inProgress" ? { streaming: true } : {};
 
   switch (item.type) {
@@ -397,9 +397,10 @@ export function messageFromItem(
     case "commandExecution": {
       const command = stringValue(item.command);
       const output = stringValue(item.aggregatedOutput);
-      const metadata: MessageMetadata | undefined = typeof item.exitCode === "number"
-        ? { exitCode: item.exitCode }
-        : undefined;
+      const metadata: MessageMetadata = {
+        ...(typeof item.exitCode === "number" ? { exitCode: item.exitCode } : {}),
+        ...(status ? { status } : {}),
+      };
       return {
         ...makeMessage(id, threadId, turnId, "tool", command ? `$ ${command}\n${output}` : output, "command"),
         metadata,
@@ -412,11 +413,12 @@ export function messageFromItem(
         if (!isRecord(change)) return "";
         return `${stringValue(change.path)}\n${stringValue(change.diff)}`;
       }).filter(Boolean).join("\n\n");
-      return { ...makeMessage(id, threadId, turnId, "tool", text, "file"), ...streaming };
+      return { ...makeMessage(id, threadId, turnId, "tool", text, "file"), metadata: status ? { status } : undefined, ...streaming };
     }
     case "mcpToolCall":
       return {
         ...makeMessage(id, threadId, turnId, "tool", `Tool: ${stringValue(item.tool)}\n${jsonValue(item.error ?? item.result)}`, "mcp"),
+        metadata: status ? { status } : undefined,
         ...streaming,
       };
     case "dynamicToolCall":
@@ -456,6 +458,12 @@ function makeMessage(
   kind?: MessageKind,
 ): TranscriptMessage {
   return { id, threadId, turnId, role, text, kind };
+}
+
+function itemStatus(value: unknown): MessageMetadata["status"] {
+  return value === "inProgress" || value === "completed" || value === "failed" || value === "declined"
+    ? value
+    : undefined;
 }
 
 function markApprovedPlans(messages: TranscriptMessage[]): TranscriptMessage[] {

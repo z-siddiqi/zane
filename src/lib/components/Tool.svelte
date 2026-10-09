@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Message } from "../types";
+  import ShimmerDot from "./ShimmerDot.svelte";
 
   interface Props {
     message: Message;
@@ -49,13 +50,9 @@
       const lines = text.split("\n");
       const firstLine = lines[0] || "";
       if (firstLine.startsWith("$ ")) {
-        return {
-          title: firstLine.slice(2),
-          content: lines.slice(1).join("\n"),
-          exitCode: message.metadata?.exitCode
-        };
+        return { title: firstLine.slice(2), content: lines.slice(1).join("\n") };
       }
-      return { title: "Command", content: text, exitCode: message.metadata?.exitCode };
+      return { title: "Command", content: text };
     }
 
     if (kind === "file") {
@@ -93,23 +90,24 @@
     return { title: text.slice(0, 50), content: text };
   });
 
-  // Status based on exit code or content
-  const status = $derived.by(() => {
-    if (message.kind === "command" && message.metadata?.exitCode !== undefined) {
-      return message.metadata.exitCode === 0 ? "success" : "error";
-    }
-    return "success";
-  });
-
   const statusConfig = $derived.by(() => {
-    switch (status) {
-      case "success":
-        return { icon: "check", label: "Done", color: "var(--cli-success)" };
-      case "error":
-        return { icon: "x", label: `Exit ${message.metadata?.exitCode}`, color: "var(--cli-error)" };
-      default:
-        return { icon: "check", label: "Done", color: "var(--cli-success)" };
+    const exitCode = message.metadata?.exitCode;
+    if (message.awaitingApproval) {
+      return { icon: "pending", label: "Awaiting approval", color: "var(--cli-warning)" };
     }
+    if (message.streaming) {
+      return { icon: "pending", label: "Running", color: "var(--cli-text-muted)" };
+    }
+    switch (message.metadata?.status) {
+      case "declined":
+        return { icon: "x", label: "Declined", color: "var(--cli-text-muted)" };
+      case "failed":
+        return { icon: "x", label: exitCode ? `Exit ${exitCode}` : "Failed", color: "var(--cli-error)" };
+    }
+    if (exitCode !== undefined && exitCode !== 0) {
+      return { icon: "x", label: `Exit ${exitCode}`, color: "var(--cli-error)" };
+    }
+    return { icon: "check", label: "Done", color: "var(--cli-success)" };
   });
 
   const hasContent = $derived(toolInfo.content && toolInfo.content.trim().length > 0);
@@ -186,6 +184,8 @@
           <path d="M18 6 6 18"/>
           <path d="m6 6 12 12"/>
         </svg>
+      {:else}
+        <ShimmerDot color={statusConfig.color} />
       {/if}
       <span class="status-label">{statusConfig.label}</span>
     </span>

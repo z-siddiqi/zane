@@ -10,8 +10,7 @@
     import { DEFAULT_SERVICE_TIER } from "../lib/runtime-controls";
     import AppHeader from "../lib/components/AppHeader.svelte";
     import MessageBlock from "../lib/components/MessageBlock.svelte";
-    import ApprovalPrompt from "../lib/components/ApprovalPrompt.svelte";
-    import UserInputPrompt from "../lib/components/UserInputPrompt.svelte";
+    import RequestDock from "../lib/components/RequestDock.svelte";
     import PlanCard from "../lib/components/PlanCard.svelte";
     import WorkingStatus from "../lib/components/WorkingStatus.svelte";
     import PromptInput from "../lib/components/PromptInput.svelte";
@@ -119,17 +118,18 @@
             params.sandboxPolicy = { type: sandboxTypeMap[sandbox] };
         }
 
-        if (model.trim()) {
-            params.collaborationMode = threads.resolveCollaborationMode(
-                mode,
-                model.trim(),
-                reasoningEffort,
-            );
+        const collaboration = collaborationMode();
+        if (collaboration) {
+            params.collaborationMode = collaboration;
         }
 
         socket.request("turn/start", params).catch((error) => {
             sendError = error instanceof Error ? error.message : "Failed to send message";
         });
+    }
+
+    function collaborationMode() {
+        return model.trim() ? threads.resolveCollaborationMode(mode, model.trim(), reasoningEffort) : undefined;
     }
 
     function handleQueue(inputText: string) {
@@ -245,30 +245,7 @@
                 </button>
             {/if}
             {#each messages.current as message (message.id)}
-                {#if message.role === "approval" && message.approval}
-                    <ApprovalPrompt
-                        approval={message.approval}
-                        onApprove={(forSession) => messages.approve(
-                            message.approval!.id,
-                            forSession,
-                            model.trim() ? threads.resolveCollaborationMode(mode, model.trim(), reasoningEffort) : undefined,
-                        )}
-                        onDecline={() => messages.decline(
-                            message.approval!.id,
-                            model.trim() ? threads.resolveCollaborationMode(mode, model.trim(), reasoningEffort) : undefined,
-                        )}
-                        onCancel={() => messages.cancel(message.approval!.id)}
-                    />
-                {:else if message.kind === "user-input-request" && message.userInputRequest}
-                    <UserInputPrompt
-                        request={message.userInputRequest}
-                        onSubmit={(answers) => messages.respondToUserInput(
-                            message.id,
-                            answers,
-                            model.trim() ? threads.resolveCollaborationMode(mode, model.trim(), reasoningEffort) : undefined,
-                        )}
-                    />
-                {:else if message.kind === "plan"}
+                {#if message.kind === "plan"}
                     <PlanCard
                         {message}
                         disabled={turnActive || !socket.isHealthy}
@@ -309,6 +286,14 @@
             </div>
         {/if}
     </div>
+
+    <RequestDock
+        requests={messages.currentRequests}
+        onApprove={(approvalId, forSession) => messages.approve(approvalId, forSession, collaborationMode())}
+        onDecline={(approvalId) => messages.decline(approvalId, collaborationMode())}
+        onCancel={(approvalId) => messages.cancel(approvalId)}
+        onAnswer={(messageId, answers) => messages.respondToUserInput(messageId, answers, collaborationMode())}
+    />
 
     <PromptInput
         {model}

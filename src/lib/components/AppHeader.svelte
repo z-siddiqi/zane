@@ -5,6 +5,7 @@
     import { connectionManager } from "../connection-manager.svelte";
     import { messages } from "../messages.svelte";
     import ShimmerDot from "./ShimmerDot.svelte";
+    import { REQUEST_DOCK_ID } from "./RequestDock.svelte";
     import { isTabRoute } from "./BottomNav.svelte";
     import { route } from "../../router";
 
@@ -53,6 +54,16 @@
         }
     }
 
+    /** Already on the thread that's waiting: bring its request dock into focus instead of navigating. */
+    function handlePendingClick(event: MouseEvent) {
+        if (pendingRequests.length !== 1 || route.pathname !== `/thread/${pendingRequestThreadId}`) return;
+        const dock = document.getElementById(REQUEST_DOCK_ID);
+        if (!dock) return;
+        event.preventDefault();
+        dock.scrollIntoView({ block: "nearest" });
+        dock.querySelector<HTMLElement>("button")?.focus();
+    }
+
     function handleStatusClick() {
         if (canReconnect) {
             connectionManager.requestConnect();
@@ -99,6 +110,7 @@
             <a
                 class="pending-request"
                 href={pendingRequests.length === 1 ? `/thread/${pendingRequestThreadId}` : "/inbox"}
+                onclick={handlePendingClick}
                 title={`${pendingRequestCount} request${pendingRequestCount === 1 ? "" : "s"} waiting for input`}
             >
                 <span aria-hidden="true">!</span>

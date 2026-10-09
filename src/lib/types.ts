@@ -81,6 +81,8 @@ export type MessageKind =
 export interface MessageMetadata {
   filePath?: string;
   exitCode?: number;
+  /** Codex item status for commands, file changes and MCP calls. */
+  status?: "inProgress" | "completed" | "failed" | "declined";
   linesAdded?: number;
   linesRemoved?: number;
 }
@@ -89,6 +91,8 @@ export interface ApprovalRequest {
   id: string;
   rpcId: number | string; // The JSON-RPC request ID to respond to
   method: string;
+  /** The transcript item this request gates, when codex says. */
+  itemId?: string;
   type: "command" | "file" | "permissions" | "mcp" | "elicitation" | "dynamic-tool" | "other";
   description: string;
   command?: string;
@@ -137,6 +141,8 @@ export interface Message {
   planStatus?: "pending" | "approved";
   /** Still receiving output. */
   streaming?: boolean;
+  /** A pending approval is holding this item. */
+  awaitingApproval?: boolean;
 }
 
 // JSON-RPC style message envelope

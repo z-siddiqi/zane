@@ -66,11 +66,19 @@ class MessagesStore {
   get current(): Message[] {
     const state = this.#state(threads.currentId);
     if (!state) return [];
+    const gated = new Set(state.requests.map((request) => request.approval?.itemId).filter(Boolean));
     const messages = threadMessages(state);
-    if (this.#approvedPlanIds.size === 0) return messages;
-    return messages.map((message) => this.#approvedPlanIds.has(message.id)
-      ? { ...message, planStatus: "approved" }
-      : message);
+    if (gated.size === 0 && this.#approvedPlanIds.size === 0) return messages;
+    return messages.map((message) => {
+      if (this.#approvedPlanIds.has(message.id)) return { ...message, planStatus: "approved" };
+      if (gated.has(message.id)) return { ...message, awaitingApproval: true };
+      return message;
+    });
+  }
+
+  /** Pending approvals and questions for the current thread, oldest first. */
+  get currentRequests(): Message[] {
+    return this.#state(threads.currentId)?.requests ?? [];
   }
 
   get turnStatus(): TurnStatus | null {
@@ -442,6 +450,7 @@ class MessagesStore {
       id,
       rpcId,
       method,
+      itemId: firstString(params.itemId, params.item_id) ?? undefined,
       type,
       description: stringValue(params.reason) || stringValue(request?.message) || approvalDescription(type),
       command: Array.isArray(rawCommand) ? rawCommand.map(String).join(" ") : stringValue(rawCommand) || undefined,
