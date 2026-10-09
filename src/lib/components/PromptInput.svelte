@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FuzzyFileResult, ModeKind, ModelOption, Personality, ReasoningEffort, Skill } from "../types";
+  import type { FuzzyFileResult, FuzzyFileSearchResponse, ModeKind, ModelOption, Personality, ReasoningEffort, Skill } from "../types";
   import { socket } from "../socket.svelte";
   import RuntimeControls from "./RuntimeControls.svelte";
 
@@ -13,6 +13,8 @@
     modelsLoading?: boolean;
     turnActive?: boolean;
     skills?: Skill[];
+    /** Root for @-file search; search is off without it. */
+    cwd?: string;
     onStop?: () => void;
     onSubmit: (input: string) => void;
     onSteer?: (input: string) => void;
@@ -34,6 +36,7 @@
     modelsLoading = false,
     turnActive = false,
     skills = [],
+    cwd,
     onStop,
     onSubmit,
     onSteer,
@@ -162,11 +165,15 @@
   }
 
   async function searchFiles(query: string) {
-    if (!socket.isHealthy) return;
+    if (!socket.isHealthy || !cwd) return;
     try {
-      const results = await socket.fuzzyFileSearch(query, 8);
+      const { files } = await socket.request<FuzzyFileSearchResponse>("fuzzyFileSearch", {
+        query,
+        roots: [cwd],
+        cancellationToken: null,
+      });
       if (mentionOpen && mentionQuery === query) {
-        mentionResults = results;
+        mentionResults = files.slice(0, 8);
       }
     } catch {
       mentionResults = [];

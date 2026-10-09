@@ -1,4 +1,11 @@
-import type { GitWorktree } from "./types";
+import type {
+  GitInspectResult,
+  GitWorktree,
+  GitWorktreeCreateResult,
+  GitWorktreeListResult,
+  GitWorktreePruneResult,
+  GitWorktreeRemoveResult,
+} from "./types";
 import { socket } from "./socket.svelte";
 
 const STORE_KEY = "__zane_worktrees_store__";
@@ -35,7 +42,7 @@ class WorktreesStore {
 
     this.loading = true;
     try {
-      const inspect = await socket.gitInspect(normalized);
+      const inspect = await socket.request<GitInspectResult>("anchor.git.inspect", { path: normalized });
       if (requestId !== this.#inspectRequestId) return;
       if (!inspect.isGitRepo || !inspect.repoRoot) {
         this.repoRoot = null;
@@ -89,7 +96,7 @@ class WorktreesStore {
     this.mutating = true;
     this.error = null;
     try {
-      const created = await socket.gitWorktreeCreate({
+      const created = await socket.request<GitWorktreeCreateResult>("anchor.git.worktree.create", {
         repoRoot: this.repoRoot,
         ...(baseRef?.trim() ? { baseRef: baseRef.trim() } : {}),
       });
@@ -109,7 +116,7 @@ class WorktreesStore {
     this.mutating = true;
     this.error = null;
     try {
-      await socket.gitWorktreeRemove(this.repoRoot, path, force);
+      await socket.request<GitWorktreeRemoveResult>("anchor.git.worktree.remove", { repoRoot: this.repoRoot, path, force });
       const fallback = this.repoRoot;
       await this.#loadWorktrees(this.repoRoot, fallback);
       if (!this.worktrees.find((wt) => wt.path === this.selectedWorktreePath)) {
@@ -131,7 +138,7 @@ class WorktreesStore {
     this.mutating = true;
     this.error = null;
     try {
-      const result = await socket.gitWorktreePrune(this.repoRoot);
+      const result = await socket.request<GitWorktreePruneResult>("anchor.git.worktree.prune", { repoRoot: this.repoRoot });
       await this.#loadWorktrees(this.repoRoot, this.selectedWorktreePath || this.projectPath);
       return result.prunedCount;
     } catch (err) {
@@ -143,7 +150,7 @@ class WorktreesStore {
   }
 
   async #loadWorktrees(repoRoot: string, preferredPath: string, requestId?: number) {
-    const result = await socket.gitWorktreeList(repoRoot);
+    const result = await socket.request<GitWorktreeListResult>("anchor.git.worktree.list", { repoRoot });
     if (requestId != null && requestId !== this.#inspectRequestId) return;
     this.worktrees = result.worktrees;
     const match = this.worktrees.find((wt) => wt.path === preferredPath);

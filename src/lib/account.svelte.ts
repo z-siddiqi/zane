@@ -9,7 +9,7 @@ import type {
   RateLimitsResponse,
   RpcMessage,
 } from "./types";
-import { socket } from "./socket.svelte";
+import { randomId, socket } from "./socket.svelte";
 
 const STORE_KEY = "__zane_account_store__";
 
@@ -77,9 +77,9 @@ class AccountStore {
 
     try {
       const [accountResult, limitsResult, usageResult] = await Promise.allSettled([
-        socket.accountRead(),
-        socket.accountRateLimits(),
-        socket.accountUsage(),
+        socket.request<AccountReadResponse>("account/read"),
+        socket.request<RateLimitsResponse>("account/rateLimits/read"),
+        socket.request<AccountTokenUsageResponse>("account/usage/read"),
       ]);
 
       if (accountResult.status === "fulfilled") {
@@ -111,7 +111,10 @@ class AccountStore {
   }
 
   async consumeResetCredit(creditId?: string | null): Promise<RateLimitResetCreditConsumeResponse> {
-    const result = await socket.accountRateLimitResetCreditConsume(creditId);
+    const result = await socket.request<RateLimitResetCreditConsumeResponse>(
+      "account/rateLimitResetCredit/consume",
+      { idempotencyKey: randomId(), ...(creditId ? { creditId } : {}) },
+    );
     await this.refresh();
     return result;
   }

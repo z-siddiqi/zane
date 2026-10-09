@@ -11,6 +11,7 @@ export interface ThreadInfo {
   preview?: string;
   createdAt?: number;
   modelProvider?: string;
+  cwd?: string;
   tokenUsage?: TokenUsage;
 }
 
@@ -335,20 +336,35 @@ export interface GitWorktreeCreateResult {
   head: string;
 }
 
-export interface McpServerStatus {
-  name: string;
-  status: "connected" | "connecting" | "disconnected" | "error";
-  error?: string;
-  tools?: string[];
+export interface GitWorktreeRemoveResult {
+  removed: boolean;
+}
+
+export interface GitWorktreePruneResult {
+  prunedCount: number;
+}
+
+export interface ListDirsResult {
+  dirs: string[];
+  parent: string;
+  current: string;
 }
 
 export interface Skill {
   name: string;
   description?: string;
-  source?: string;
+}
+
+export interface SkillsListResponse {
+  data: Array<{ cwd: string; skills: Array<Skill & { enabled?: boolean }> }>;
 }
 
 export interface FuzzyFileResult {
+  root: string;
   path: string;
   score?: number;
+}
+
+export interface FuzzyFileSearchResponse {
+  files: FuzzyFileResult[];
 }

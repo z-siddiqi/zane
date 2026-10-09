@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { ModeKind, Personality, ReasoningEffort, SandboxMode, Skill } from "../lib/types";
+    import type { ModeKind, Personality, ReasoningEffort, SandboxMode, Skill, SkillsListResponse } from "../lib/types";
     import { route } from "../router";
     import { socket } from "../lib/socket.svelte";
     import { threads } from "../lib/threads.svelte";
@@ -34,6 +34,7 @@
     let availableSkills = $state<Skill[]>([]);
 
     const threadId = $derived(route.params.id);
+    const cwd = $derived(threads.info(threadId ?? null)?.cwd);
     const selectedModelOption = $derived(models.options.find((option) => option.value === model) ?? null);
 
 
@@ -135,15 +136,9 @@
             );
         }
 
-        const result = socket.send({
-            method: "turn/start",
-            id: Date.now(),
-            params,
+        socket.request("turn/start", params).catch((error) => {
+            sendError = error instanceof Error ? error.message : "Failed to send message";
         });
-
-        if (!result.success) {
-            sendError = result.error ?? "Failed to send message";
-        }
     }
 
     function handleQueue(inputText: string) {
@@ -152,10 +147,9 @@
 
     function handleStop() {
         if (!threadId) return;
-        const result = messages.interrupt(threadId);
-        if (!result.success) {
-            sendError = result.error ?? "Failed to stop turn";
-        }
+        messages.interrupt(threadId).catch((error) => {
+            sendError = error instanceof Error ? error.message : "Failed to stop turn";
+        });
     }
 
     function handlePlanApprove(messageId: string) {
@@ -194,9 +188,13 @@
     });
 
     $effect(() => {
-        if (socket.status === "connected") {
+        if (socket.status === "connected" && cwd) {
             sendError = null;
-            socket.skillsList().then((s) => { availableSkills = s; }).catch(() => {});
+            socket.request<SkillsListResponse>("skills/list", { cwds: [cwd] })
+                .then(({ data }) => {
+                    availableSkills = data.flatMap((entry) => entry.skills.filter((skill) => skill.enabled !== false));
+                })
+                .catch(() => {});
         }
     });
 
@@ -323,9 +321,14 @@
         modelsLoading={models.status === "loading"}
         turnActive={(messages.turnStatus ?? "").toLowerCase() === "inprogress"}
         skills={availableSkills}
+        {cwd}
         onStop={(messages.turnStatus ?? "").toLowerCase() === "inprogress" ? handleStop : undefined}
         onSubmit={handleSubmit}
-        onSteer={threadId ? (text) => messages.steer(threadId, text) : undefined}
+        onSteer={threadId ? (text) => {
+            messages.steer(threadId, text).catch((error) => {
+                sendError = error instanceof Error ? error.message : "Failed to steer turn";
+            });
+        } : undefined}
         onQueue={handleQueue}
         onModelChange={(v) => model = v}
         onReasoningChange={(v) => reasoningEffort = v}

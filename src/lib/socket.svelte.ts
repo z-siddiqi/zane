@@ -1,50 +1,32 @@
-import type {
-  AccountReadResponse,
-  AccountTokenUsageResponse,
-  ConnectionStatus,
-  FuzzyFileResult,
-  GitInspectResult,
-  GitWorktreeCreateParams,
-  GitWorktreeCreateResult,
-  GitWorktreeListResult,
-  McpServerStatus,
-  RateLimitsResponse,
-  RateLimitResetCreditConsumeResponse,
-  RpcMessage,
-  Skill,
-} from "./types";
+import type { ConnectionStatus, RpcMessage } from "./types";
 const HEARTBEAT_INTERVAL = 30_000;
 const HEARTBEAT_TIMEOUT = 10_000;
 const RESUME_HEALTH_TIMEOUT = 5_000;
 const RECONNECT_DELAY = 2_000;
-const PAGE_CLIENT_ID = typeof window === "undefined" ? null : createClientId();
+const REQUEST_TIMEOUT = 60_000;
+const PAGE_CLIENT_ID = typeof window === "undefined" ? null : randomId();
 
 function getClientId(): string | null {
   return PAGE_CLIENT_ID;
 }
 
-function createClientId(): string {
+/** UUID where available; `crypto.randomUUID` is missing outside secure contexts (plain-HTTP LAN). */
+export function randomId(): string {
   const fallback = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : fallback;
 }
 
-export interface SendResult {
-  success: boolean;
-  error?: string;
+export class RpcError extends Error {
+  constructor(message: string, readonly code?: number) {
+    super(message);
+    this.name = "RpcError";
+  }
 }
 
-export interface ListDirsResult {
-  dirs: string[];
-  parent: string;
-  current: string;
-}
-
-export interface GitWorktreeRemoveResult {
-  removed: boolean;
-}
-
-export interface GitWorktreePruneResult {
-  prunedCount: number;
+interface PendingRpc {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+  timeout: ReturnType<typeof setTimeout>;
 }
 
 class SocketStore {
@@ -63,7 +45,7 @@ class SocketStore {
   #intentionalDisconnect = false;
   #subscribedThreads = new Set<string>();
   #rpcIdCounter = 0;
-  #pendingRpc = new Map<number | string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  #pendingRpc = new Map<string, PendingRpc>();
   #pageSuspended = false;
 
   constructor() {
@@ -135,6 +117,7 @@ class SocketStore {
     this.#socket.onclose = (event) => {
       this.#stopHeartbeat();
       this.#socket = null;
+      this.#rejectPending("Connection closed");
 
       if (this.#intentionalDisconnect) {
         this.status = "disconnected";
@@ -175,17 +158,9 @@ class SocketStore {
           return;
         }
 
-        // Resolve pending RPC responses (anchor.listDirs etc.)
-        const rpcId = msg.id as number | string | undefined;
-        if (rpcId != null && this.#pendingRpc.has(rpcId)) {
-          const { resolve, reject } = this.#pendingRpc.get(rpcId)!;
-          this.#pendingRpc.delete(rpcId);
-          if (msg.error) {
-            const errObj = msg.error as Record<string, unknown>;
-            reject(new Error(typeof errObj.message === "string" ? errObj.message : "RPC error"));
-          } else {
-            resolve(msg.result);
-          }
+        // Responses belong to whoever made the request; other tabs' responses are dropped.
+        if (msg.method === undefined && msg.id != null) {
+          this.#settle(msg);
           return;
         }
 
@@ -206,19 +181,38 @@ class SocketStore {
     this.error = null;
   }
 
-  send(message: RpcMessage): SendResult {
-    if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) {
-      return { success: false, error: "Not connected" };
-    }
-
-    try {
-      this.#socket.send(JSON.stringify(message));
-      return { success: true };
-    } catch (e) {
-      return { success: false, error: e instanceof Error ? e.message : "Send failed" };
-    }
+  /** Send a JSON-RPC request and resolve with its result. */
+  request<T = unknown>(method: string, params: object = {}): Promise<T> {
+    const id = `${getClientId() ?? "rpc"}:${++this.#rpcIdCounter}`;
+    return new Promise<T>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.#pendingRpc.delete(id);
+        reject(new RpcError(`${method} timed out`));
+      }, REQUEST_TIMEOUT);
+      this.#pendingRpc.set(id, { resolve: (value) => resolve(value as T), reject, timeout });
+      if (!this.#write({ id, method, params })) {
+        clearTimeout(timeout);
+        this.#pendingRpc.delete(id);
+        reject(new RpcError("Not connected"));
+      }
+    });
   }
 
+  /** Answer a request the server sent us (approvals, user input, host callbacks). */
+  respond(id: string | number, result: unknown): boolean {
+    return this.#write({ id, result });
+  }
+
+  respondError(id: string | number, error: { code: number; message: string }): boolean {
+    return this.#write({ id, error });
+  }
+
+  /** Send an Orbit control message (`orbit.*`). */
+  control(message: { type: string } & Record<string, unknown>): boolean {
+    return this.#write(message);
+  }
+
+  /** Receives notifications and server requests; responses go to `request()` callers only. */
   onMessage(handler: (msg: RpcMessage) => void) {
     this.#messageHandlers.add(handler);
     return () => this.#messageHandlers.delete(handler);
@@ -239,230 +233,6 @@ class SocketStore {
     return () => this.#protocolHandlers.delete(handler);
   }
 
-  requestAnchors(): SendResult {
-    return this.#sendRaw({ type: "orbit.list-anchors" });
-  }
-
-  listDirs(path?: string): Promise<ListDirsResult> {
-    const id = `dir-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as ListDirsResult),
-        reject,
-      });
-      const result = this.send({ id, method: "anchor.listDirs", params: { path: path ?? "" } });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  gitInspect(path: string): Promise<GitInspectResult> {
-    const id = `git-inspect-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as GitInspectResult),
-        reject,
-      });
-      const result = this.send({ id, method: "anchor.git.inspect", params: { path } });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  gitWorktreeList(repoRoot: string): Promise<GitWorktreeListResult> {
-    const id = `git-worktree-list-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as GitWorktreeListResult),
-        reject,
-      });
-      const result = this.send({ id, method: "anchor.git.worktree.list", params: { repoRoot } });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  gitWorktreeCreate(params: GitWorktreeCreateParams): Promise<GitWorktreeCreateResult> {
-    const id = `git-worktree-create-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as GitWorktreeCreateResult),
-        reject,
-      });
-      const result = this.send({
-        id,
-        method: "anchor.git.worktree.create",
-        params: params as unknown as Record<string, unknown>,
-      });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  gitWorktreeRemove(repoRoot: string, path: string, force = false): Promise<GitWorktreeRemoveResult> {
-    const id = `git-worktree-remove-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as GitWorktreeRemoveResult),
-        reject,
-      });
-      const result = this.send({
-        id,
-        method: "anchor.git.worktree.remove",
-        params: { repoRoot, path, force },
-      });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  gitWorktreePrune(repoRoot: string): Promise<GitWorktreePruneResult> {
-    const id = `git-worktree-prune-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as GitWorktreePruneResult),
-        reject,
-      });
-      const result = this.send({ id, method: "anchor.git.worktree.prune", params: { repoRoot } });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  accountRead(): Promise<AccountReadResponse> {
-    const id = `account-read-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as AccountReadResponse),
-        reject,
-      });
-      const result = this.send({ id, method: "account/read", params: {} });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  mcpServerStatusList(): Promise<McpServerStatus[]> {
-    const id = `mcp-status-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => {
-          const result = v as { data?: McpServerStatus[] } | McpServerStatus[];
-          resolve(Array.isArray(result) ? result : result?.data ?? []);
-        },
-        reject,
-      });
-      const result = this.send({ id, method: "mcpServerStatus/list", params: {} });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  skillsList(): Promise<Skill[]> {
-    const id = `skills-list-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => {
-          const result = v as { data?: Skill[] } | Skill[];
-          resolve(Array.isArray(result) ? result : result?.data ?? []);
-        },
-        reject,
-      });
-      const result = this.send({ id, method: "skills/list", params: {} });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  fuzzyFileSearch(query: string, limit = 10): Promise<FuzzyFileResult[]> {
-    const id = `fuzzy-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => {
-          const result = v as { data?: FuzzyFileResult[] } | FuzzyFileResult[];
-          resolve(Array.isArray(result) ? result : result?.data ?? []);
-        },
-        reject,
-      });
-      const result = this.send({ id, method: "fuzzyFileSearch", params: { query, limit } });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  accountRateLimits(): Promise<RateLimitsResponse> {
-    const id = `account-rate-limits-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as RateLimitsResponse),
-        reject,
-      });
-      const result = this.send({ id, method: "account/rateLimits/read", params: {} });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  accountUsage(): Promise<AccountTokenUsageResponse> {
-    const id = `account-usage-${++this.#rpcIdCounter}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as AccountTokenUsageResponse),
-        reject,
-      });
-      const result = this.send({ id, method: "account/usage/read", params: {} });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
-  accountRateLimitResetCreditConsume(creditId?: string | null): Promise<RateLimitResetCreditConsumeResponse> {
-    const id = `account-reset-credit-${++this.#rpcIdCounter}`;
-    const idempotencyKey =
-      typeof crypto?.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    return new Promise((resolve, reject) => {
-      this.#pendingRpc.set(id, {
-        resolve: (v) => resolve(v as RateLimitResetCreditConsumeResponse),
-        reject,
-      });
-      const result = this.send({
-        id,
-        method: "account/rateLimitResetCredit/consume",
-        params: { idempotencyKey, ...(creditId ? { creditId } : {}) },
-      });
-      if (!result.success) {
-        this.#pendingRpc.delete(id);
-        reject(new Error(result.error ?? "Not connected"));
-      }
-    });
-  }
-
   reconnect() {
     if (this.status === "connected" || this.status === "connecting") return;
     this.#intentionalDisconnect = false;
@@ -470,32 +240,54 @@ class SocketStore {
     this.#connect(this.#url, this.#token);
   }
 
-  subscribeThread(threadId: string): SendResult {
+  subscribeThread(threadId: string): boolean {
     this.#subscribedThreads.add(threadId);
-    return this.#sendRaw({ type: "orbit.subscribe", threadId });
+    return this.control({ type: "orbit.subscribe", threadId });
   }
 
-  unsubscribeThread(threadId: string): SendResult {
+  unsubscribeThread(threadId: string): boolean {
     this.#subscribedThreads.delete(threadId);
-    return this.#sendRaw({ type: "orbit.unsubscribe", threadId });
+    return this.control({ type: "orbit.unsubscribe", threadId });
   }
 
-  #sendRaw(message: Record<string, unknown>): SendResult {
-    if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) {
-      return { success: false, error: "Not connected" };
-    }
-
+  #write(message: object): boolean {
+    if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) return false;
     try {
       this.#socket.send(JSON.stringify(message));
-      return { success: true };
-    } catch (e) {
-      return { success: false, error: e instanceof Error ? e.message : "Send failed" };
+      return true;
+    } catch {
+      return false;
     }
+  }
+
+  #settle(msg: Record<string, unknown>) {
+    const id = String(msg.id);
+    const pending = this.#pendingRpc.get(id);
+    if (!pending) return;
+    this.#pendingRpc.delete(id);
+    clearTimeout(pending.timeout);
+    if (msg.error) {
+      const error = msg.error as { message?: unknown; code?: unknown };
+      pending.reject(new RpcError(
+        typeof error.message === "string" ? error.message : "Request failed",
+        typeof error.code === "number" ? error.code : undefined,
+      ));
+    } else {
+      pending.resolve(msg.result);
+    }
+  }
+
+  #rejectPending(reason: string) {
+    for (const { reject, timeout } of this.#pendingRpc.values()) {
+      clearTimeout(timeout);
+      reject(new RpcError(reason));
+    }
+    this.#pendingRpc.clear();
   }
 
   #resubscribeThreads() {
     for (const threadId of this.#subscribedThreads) {
-      this.#sendRaw({ type: "orbit.subscribe", threadId });
+      this.control({ type: "orbit.subscribe", threadId });
     }
   }
 
@@ -517,10 +309,7 @@ class SocketStore {
       this.#probeConnection();
       return;
     }
-    if (
-      this.#socket?.readyState !== WebSocket.OPEN &&
-      this.#socket?.readyState !== WebSocket.CONNECTING
-    ) {
+    if (this.#socket?.readyState !== WebSocket.CONNECTING) {
       this.#connect(this.#url, this.#token);
     }
   }
@@ -590,10 +379,7 @@ class SocketStore {
   #cleanup() {
     this.#clearReconnectTimeout();
     this.#stopHeartbeat();
-    for (const [, { reject }] of this.#pendingRpc) {
-      reject(new Error("Connection closed"));
-    }
-    this.#pendingRpc.clear();
+    this.#rejectPending("Connection closed");
     if (this.#socket) {
       this.#socket.onopen = null;
       this.#socket.onclose = null;

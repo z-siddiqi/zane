@@ -1,5 +1,6 @@
 <script lang="ts">
   import { socket } from "../socket.svelte";
+  import type { ListDirsResult } from "../types";
 
   interface Props {
     value: string;
@@ -19,7 +20,7 @@
     loading = true;
     browseError = null;
     try {
-      const result = await socket.listDirs(path);
+      const result = await socket.request<ListDirsResult>("anchor.listDirs", { path: path ?? "" });
       dirs = result.dirs;
       currentPath = result.current;
       parentPath = result.parent;

@@ -133,36 +133,30 @@ class MessagesStore {
     this.#interruptPending.delete(threadId);
   }
 
-  steer(threadId: string, text: string): { success: boolean; error?: string } {
+  async steer(threadId: string, text: string): Promise<void> {
     const transcript = this.#transcript(threadId);
     if (!transcript?.activeTurnId || transcript.turnStatus !== "InProgress") {
-      return { success: false, error: "No active turn to steer" };
+      throw new Error("No active turn to steer");
     }
-    return socket.send({
-      method: "turn/steer",
-      id: Date.now(),
-      params: {
-        threadId,
-        input: [codexTextInput(text)],
-        expectedTurnId: transcript.activeTurnId,
-      },
+    await socket.request("turn/steer", {
+      threadId,
+      input: [codexTextInput(text)],
+      expectedTurnId: transcript.activeTurnId,
     });
   }
 
-  interrupt(threadId: string): { success: boolean; error?: string } {
+  async interrupt(threadId: string): Promise<void> {
     const transcript = this.#transcript(threadId);
-    if (!transcript?.activeTurnId || transcript.turnStatus !== "InProgress") {
-      return { success: true };
-    }
-    if (this.#interruptPending.has(threadId)) return { success: true };
+    if (!transcript?.activeTurnId || transcript.turnStatus !== "InProgress") return;
+    if (this.#interruptPending.has(threadId)) return;
 
-    const result = socket.send({
-      method: "turn/interrupt",
-      id: Date.now(),
-      params: { threadId, turnId: transcript.activeTurnId },
-    });
-    if (result.success) this.#interruptPending.add(threadId);
-    return result;
+    this.#interruptPending.add(threadId);
+    try {
+      await socket.request("turn/interrupt", { threadId, turnId: transcript.activeTurnId });
+    } catch (error) {
+      this.#interruptPending.delete(threadId);
+      throw error;
+    }
   }
 
   onTurnComplete(threadId: string, callback: TurnCompleteCallback): () => void {
@@ -173,31 +167,25 @@ class MessagesStore {
   approve(approvalId: string, forSession = false, _collaborationMode?: CollaborationMode): void {
     const found = this.#findApproval(approvalId);
     if (!found || found.approval.status !== "pending") return;
-    const result = socket.send({
-      id: found.approval.rpcId,
-      result: approvalAcceptResult(found.approval, forSession),
-    });
-    if (result.success) this.#resolveRequest(found.threadId, found.messageId);
+    if (socket.respond(found.approval.rpcId, approvalAcceptResult(found.approval, forSession))) {
+      this.#resolveRequest(found.threadId, found.messageId);
+    }
   }
 
   decline(approvalId: string, _collaborationMode?: CollaborationMode): void {
     const found = this.#findApproval(approvalId);
     if (!found || found.approval.status !== "pending") return;
-    const result = socket.send({
-      id: found.approval.rpcId,
-      result: approvalRejectResult(found.approval, "decline"),
-    });
-    if (result.success) this.#resolveRequest(found.threadId, found.messageId);
+    if (socket.respond(found.approval.rpcId, approvalRejectResult(found.approval, "decline"))) {
+      this.#resolveRequest(found.threadId, found.messageId);
+    }
   }
 
   cancel(approvalId: string): void {
     const found = this.#findApproval(approvalId);
     if (!found || found.approval.status !== "pending") return;
-    const result = socket.send({
-      id: found.approval.rpcId,
-      result: approvalRejectResult(found.approval, "cancel"),
-    });
-    if (result.success) this.#resolveRequest(found.threadId, found.messageId);
+    if (socket.respond(found.approval.rpcId, approvalRejectResult(found.approval, "cancel"))) {
+      this.#resolveRequest(found.threadId, found.messageId);
+    }
   }
 
   respondToUserInput(
@@ -213,11 +201,11 @@ class MessagesStore {
     for (const [questionId, selected] of Object.entries(answers)) {
       formattedAnswers[questionId] = { answers: selected };
     }
-    const result = socket.send({
-      id: message.userInputRequest.rpcId,
-      result: { answers: formattedAnswers, ...(collaborationMode ? { collaborationMode } : {}) },
+    const sent = socket.respond(message.userInputRequest.rpcId, {
+      answers: formattedAnswers,
+      ...(collaborationMode ? { collaborationMode } : {}),
     });
-    if (result.success) this.#resolveRequest(threadId, messageId);
+    if (sent) this.#resolveRequest(threadId, messageId);
   }
 
   approvePlan(messageId: string): void {
@@ -231,15 +219,6 @@ class MessagesStore {
 
   handleMessage(message: RpcMessage): void {
     if (this.#handleHostRequest(message)) return;
-
-    if (message.result && !message.method) {
-      const result = isRecord(message.result) ? message.result : null;
-      const thread = isRecord(result?.thread) ? result.thread : null;
-      if (typeof thread?.id === "string" && Array.isArray(thread.turns)) {
-        this.hydrateThread(thread.id, thread.turns.filter(isRecord));
-      }
-      return;
-    }
 
     const method = message.method;
     const params = isRecord(message.params) ? message.params : null;
@@ -395,17 +374,14 @@ class MessagesStore {
   #handleHostRequest(message: RpcMessage): boolean {
     if (message.method === "currentTime/read") {
       if (message.id != null) {
-        socket.send({ id: message.id, result: { currentTimeAt: Math.floor(Date.now() / 1_000) } });
+        socket.respond(message.id, { currentTimeAt: Math.floor(Date.now() / 1_000) });
       }
       return true;
     }
 
     if (message.method === "account/chatgptAuthTokens/refresh" || message.method === "attestation/generate") {
       if (message.id != null) {
-        socket.send({
-          id: message.id,
-          error: { code: -32000, message: `Zane cannot handle ${message.method} yet.` },
-        });
+        socket.respondError(message.id, { code: -32000, message: `Zane cannot handle ${message.method} yet.` });
       }
       return true;
     }
@@ -424,7 +400,7 @@ class MessagesStore {
         });
       }
       if (message.id != null) {
-        socket.send({ id: message.id, result: { success: false, contentItems: [{ type: "inputText", text: description }] } });
+        socket.respond(message.id, { success: false, contentItems: [{ type: "inputText", text: description }] });
       }
       return true;
     }
@@ -717,6 +693,7 @@ function getStore(): MessagesStore {
     const store = new MessagesStore();
     global[STORE_KEY] = store;
     socket.onMessage((message) => store.handleMessage(message));
+    threads.onLoaded((threadId, turns) => store.hydrateThread(threadId, turns));
   }
   return global[STORE_KEY] as MessagesStore;
 }

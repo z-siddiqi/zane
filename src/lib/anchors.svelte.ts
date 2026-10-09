@@ -60,7 +60,7 @@ class AnchorsStore {
     if (auth.isLocalMode) return;
     this.status = "checking";
     this.#armTimeout();
-    socket.requestAnchors();
+    socket.control({ type: "orbit.list-anchors" });
   }
 
   #armTimeout() {

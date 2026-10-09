@@ -1,4 +1,3 @@
-import type { RpcMessage } from "./types";
 import { socket } from "./socket.svelte";
 
 const STORE_KEY = "__zane_notifications_store__";
@@ -68,7 +67,7 @@ class NotificationsStore {
         // ignore
       }
       if (socket.isHealthy) {
-        socket.send({ type: "orbit.push-unsubscribe", endpoint } as unknown as RpcMessage);
+        socket.control({ type: "orbit.push-unsubscribe", endpoint });
       }
     }
 
@@ -85,7 +84,7 @@ class NotificationsStore {
 
   async sendTestPush(): Promise<void> {
     if (socket.isHealthy) {
-      socket.send({ type: "orbit.push-test" } as unknown as RpcMessage);
+      socket.control({ type: "orbit.push-test" });
     }
   }
 
@@ -121,12 +120,12 @@ class NotificationsStore {
       .replace(/\//g, "_")
       .replace(/=+$/, "");
 
-    socket.send({
+    socket.control({
       type: "orbit.push-subscribe",
       endpoint: sub.endpoint,
       p256dh,
       auth: authB64,
-    } as unknown as RpcMessage);
+    });
   }
 
   #loadPrefs() {

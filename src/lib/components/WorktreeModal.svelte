@@ -2,6 +2,7 @@
   import { createEventDispatcher } from "svelte";
   import { socket } from "../socket.svelte";
   import { worktrees } from "../worktrees.svelte";
+  import type { ListDirsResult } from "../types";
 
   type Step = "project" | "worktree";
 
@@ -49,7 +50,7 @@
     browseLoading = true;
     browseError = null;
     try {
-      const result = await socket.listDirs(path);
+      const result = await socket.request<ListDirsResult>("anchor.listDirs", { path: path ?? "" });
       if (requestId !== browseRequestId) return;
       dirs = result.dirs;
       currentPath = result.current;

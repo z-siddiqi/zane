@@ -27,8 +27,6 @@
   let worktreeModalOpen = $state(false);
 
   let isCreating = $state(false);
-  let pendingStartToken: number | null = null;
-  let pendingStartTimeout: ReturnType<typeof setTimeout> | null = null;
   let submitError = $state<string | null>(null);
 
   const isConnected = $derived(socket.status === "connected");
@@ -55,16 +53,6 @@
     return project.split("/").filter(Boolean).pop() || project;
   });
 
-  function clearPendingStart(token: number) {
-    if (pendingStartToken !== token) return;
-    pendingStartToken = null;
-    isCreating = false;
-    if (pendingStartTimeout) {
-      clearTimeout(pendingStartTimeout);
-      pendingStartTimeout = null;
-    }
-  }
-
   function handleTaskChange(value: string) {
     task = value;
   }
@@ -83,12 +71,9 @@
   }
 
   async function handleSubmit() {
-    if (!canSubmit || pendingStartToken !== null) return;
+    if (!canSubmit) return;
     submitError = null;
-    const token = Date.now() + Math.floor(Math.random() * 1000);
-    pendingStartToken = token;
     isCreating = true;
-    pendingStartTimeout = setTimeout(() => clearPendingStart(token), 30000);
 
     try {
       const effectiveModel = selectedModel.trim() || models.defaultModel?.value?.trim() || "";
@@ -96,20 +81,16 @@
         ? threads.resolveCollaborationMode(mode, effectiveModel, reasoningEffort)
         : undefined;
 
-      threads.start(project.trim(), task.trim(), {
+      await threads.start(project.trim(), task.trim(), {
         ...(collaborationMode ? { collaborationMode } : {}),
         serviceTier,
         ...(selectedModelOption?.supportsPersonality && personality !== "default" ? { personality } : {}),
-        onThreadStarted: () => clearPendingStart(token),
-        onThreadStartFailed: (error) => {
-          submitError = error.message || "Failed to create task";
-          clearPendingStart(token);
-        },
       });
     } catch (err) {
       console.error("Failed to create task:", err);
       submitError = err instanceof Error ? err.message : "Failed to create task";
-      clearPendingStart(token);
+    } finally {
+      isCreating = false;
     }
   }
 

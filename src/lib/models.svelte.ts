@@ -1,4 +1,4 @@
-import type { ModelOption, ModelServiceTier, ReasoningEffort, RpcMessage } from "./types";
+import type { ModelOption, ModelServiceTier, ReasoningEffort } from "./types";
 import { socket } from "./socket.svelte";
 
 type FetchStatus = "idle" | "loading" | "success" | "error";
@@ -10,52 +10,32 @@ class ModelsStore {
     this.options.find((option) => option.isDefault) ?? this.options[0] ?? null
   );
 
-  #requestId: number | null = null;
-
   constructor() {
-    socket.onMessage((msg) => this.#handleMessage(msg));
     socket.onConnect(() => this.fetch());
   }
 
   /** Fetch models if we haven't already */
   fetch() {
     if (this.status !== "idle") return;
-    this.#send();
+    void this.#load();
   }
 
   /** Force refresh models */
   refresh() {
     this.status = "idle";
-    this.#send();
+    void this.#load();
   }
 
-  #send() {
+  async #load() {
     if (socket.status !== "connected") return;
-
-    this.#requestId = Date.now();
     this.status = "loading";
-
-    socket.send({
-      method: "model/list",
-      id: this.#requestId,
-      params: {},
-    });
-  }
-
-  #handleMessage(msg: RpcMessage) {
-    // Only handle our request
-    if (!this.#requestId || msg.id !== this.#requestId) return;
-
-    this.#requestId = null;
-
-    if (msg.error) {
+    try {
+      this.options = this.#parseModels(await socket.request("model/list"));
+      this.status = this.options.length > 0 ? "success" : "error";
+    } catch (error) {
       this.status = "error";
-      console.error("Failed to fetch models:", msg.error);
-      return;
+      console.error("Failed to fetch models:", error);
     }
-
-    this.options = this.#parseModels(msg.result);
-    this.status = this.options.length > 0 ? "success" : "error";
   }
 
   #parseModels(result: unknown): ModelOption[] {

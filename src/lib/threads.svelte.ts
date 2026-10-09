@@ -1,11 +1,36 @@
 import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, RpcMessage, ThreadSettings, TokenUsage, ThreadStatus as ThreadStatusType } from "./types";
 import { codexTextInput } from "./codex-input";
-import { socket } from "./socket.svelte";
+import { RpcError, socket } from "./socket.svelte";
 import { models } from "./models.svelte";
 import { navigate } from "../router";
 
 const STORE_KEY = "__zane_threads_store__";
 const SETTINGS_STORAGE_KEY = "zane_thread_settings";
+
+const RESUME_RETRY_DELAYS = [50, 100, 250, 500, 1_000];
+
+/** Thread as returned by thread/start, thread/resume and thread/fork. */
+type ThreadSnapshot = ThreadInfo & { turns?: Array<Record<string, unknown>> };
+
+interface ThreadStartResponse {
+  thread: ThreadSnapshot;
+  model?: string;
+  reasoningEffort?: ReasoningEffort;
+  sandbox?: { type?: string } | string;
+}
+
+export interface StartThreadOptions {
+  approvalPolicy?: ApprovalPolicy | string;
+  sandbox?: SandboxMode | string;
+  collaborationMode?: CollaborationMode;
+  modelProvider?: string;
+  baseInstructions?: string;
+  developerInstructions?: string;
+  serviceTier?: string;
+  personality?: Personality;
+}
+
+type ThreadLoadedHandler = (threadId: string, turns: Array<Record<string, unknown>>) => void;
 
 const DEFAULT_SETTINGS: ThreadSettings = {
   model: "",
@@ -23,21 +48,12 @@ class ThreadsStore {
   nextCursor = $state<string | null>(null);
   #threadStatusById = $state<Map<string, ThreadStatusType>>(new Map());
   #tokenUsageById = $state<Map<string, TokenUsage>>(new Map());
+  #infoById = $state<Map<string, ThreadInfo>>(new Map());
 
   #settings = $state<Map<string, ThreadSettings>>(new Map());
-  #nextId = 1;
-  #pendingRequests = new Map<number, string>();
-  #pendingResumeRequests = new Map<number, { threadId: string; attempt: number }>();
   #resumeRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  #pendingStartInput: string | null = null;
-  #pendingStartThreadId: string | null = null;
-  #pendingStartModel: string | null = null;
-  #pendingCollaborationMode: CollaborationMode | null = null;
-  #pendingServiceTier = "default";
-  #pendingPersonality: Personality = "default";
-  #pendingStartCallback: ((threadId: string) => void) | null = null;
-  #pendingStartErrorCallback: ((error: Error) => void) | null = null;
-  #suppressNextNavigation = false;
+  #loadedHandlers = new Set<ThreadLoadedHandler>();
+  #unsentTurn: { threadId: string; params: Record<string, unknown> } | null = null;
   #collaborationPresets: CollaborationModeMask[] = [];
 
   get currentThreadStatus(): ThreadStatusType | null {
@@ -54,8 +70,20 @@ class ThreadsStore {
     this.#loadSettings();
     socket.onConnect(() => {
       this.#reattachResumedThreads();
-      this.#sendPendingStartTurn();
+      this.#sendUnsentTurn();
     });
+  }
+
+  /** Thread metadata (cwd, name, …) from the list or the last resume. */
+  info(threadId: string | null): ThreadInfo | null {
+    if (!threadId) return null;
+    return this.#infoById.get(threadId) ?? this.list.find((thread) => thread.id === threadId) ?? null;
+  }
+
+  /** Called with a thread's full turn history whenever it is (re)loaded. */
+  onLoaded(handler: ThreadLoadedHandler): () => void {
+    this.#loadedHandlers.add(handler);
+    return () => this.#loadedHandlers.delete(handler);
   }
 
   getSettings(threadId: string | null): ThreadSettings {
@@ -82,64 +110,97 @@ class ThreadsStore {
   }
 
   fetch() {
-    this.#requestList("list", null);
+    void this.#loadPage(null);
   }
 
   fetchMore() {
     if (!this.nextCursor || this.loading) return;
-    this.#requestList("listMore", this.nextCursor);
+    void this.#loadPage(this.nextCursor);
   }
 
-  #requestList(type: "list" | "listMore", cursor: string | null) {
-    const id = this.#nextId++;
+  async #loadPage(cursor: string | null) {
     this.loading = true;
-    this.#pendingRequests.set(id, type);
-    socket.send({
-      method: "thread/list",
-      id,
-      params: { cursor, limit: 50 },
-    });
+    try {
+      const result = await socket.request<{ data?: ThreadInfo[]; nextCursor?: string | null }>(
+        "thread/list",
+        { cursor, limit: 50 },
+      );
+      const page = result.data ?? [];
+      const known = new Set(this.list.map((t) => t.id));
+      this.list = cursor ? [...this.list, ...page.filter((t) => !known.has(t.id))] : page;
+      this.nextCursor = result.nextCursor ?? null;
+    } catch (error) {
+      console.warn("Failed to list threads:", error);
+    } finally {
+      this.loading = false;
+    }
   }
 
   open(threadId: string) {
     const previousId = this.currentId;
-    this.loading = true;
     if (previousId && previousId !== threadId) {
       socket.unsubscribeThread(previousId);
     }
     this.currentId = threadId;
     socket.subscribeThread(threadId);
-    this.#resumeThread(threadId);
+    void this.#resumeThread(threadId);
   }
 
-  start(
-    cwd: string,
-    input?: string,
-    options?: {
-      approvalPolicy?: ApprovalPolicy | string;
-      sandbox?: SandboxMode | string;
-      suppressNavigation?: boolean;
-      onThreadStarted?: (threadId: string) => void;
-      onThreadStartFailed?: (error: Error) => void;
-      collaborationMode?: CollaborationMode;
-      modelProvider?: string;
-      baseInstructions?: string;
-      developerInstructions?: string;
-      serviceTier?: string;
-      personality?: Personality;
-    }
-  ) {
-    this.#startThread(cwd, input, options);
-  }
-
-  fetchCollaborationPresets() {
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "collaborationPresets");
-    socket.send({
-      method: "collaborationMode/list",
-      id,
-      params: {},
+  /** Start a thread, open it, and send `input` as its first turn. Resolves with the thread id. */
+  async start(cwd: string, input?: string, options: StartThreadOptions = {}): Promise<string> {
+    const model = options.collaborationMode?.settings?.model?.trim() || models.defaultModel?.value || null;
+    const serviceTier = options.serviceTier ?? "default";
+    const personality = options.personality ?? "default";
+    const result = await socket.request<ThreadStartResponse>("thread/start", {
+      cwd,
+      ...(model ? { model } : {}),
+      ...(options.approvalPolicy ? { approvalPolicy: options.approvalPolicy } : {}),
+      ...(options.sandbox ? { sandbox: options.sandbox } : {}),
+      ...(options.modelProvider ? { modelProvider: options.modelProvider } : {}),
+      ...(options.baseInstructions ? { baseInstructions: options.baseInstructions } : {}),
+      ...(options.developerInstructions ? { developerInstructions: options.developerInstructions } : {}),
+      ...(serviceTier !== "default" ? { serviceTier } : {}),
+      ...(personality !== "default" ? { personality } : {}),
     });
+
+    const thread = result.thread;
+    const sandbox = this.#normalizeSandbox(result.sandbox);
+    this.updateSettings(thread.id, {
+      model: result.model ?? model ?? "",
+      reasoningEffort: result.reasoningEffort
+        ?? options.collaborationMode?.settings?.reasoning_effort
+        ?? DEFAULT_SETTINGS.reasoningEffort,
+      serviceTier,
+      personality,
+      mode: options.collaborationMode?.mode ?? DEFAULT_SETTINGS.mode,
+      ...(sandbox ? { sandbox } : {}),
+    });
+    this.#openCreatedThread(thread);
+
+    const text = input?.trim();
+    if (text) {
+      const params = {
+        threadId: thread.id,
+        input: [codexTextInput(text)],
+        ...(options.collaborationMode ? { collaborationMode: options.collaborationMode } : {}),
+        serviceTier: serviceTier === "default" ? null : serviceTier,
+        ...(personality !== "default" ? { personality } : {}),
+      };
+      // The thread exists now; if the socket drops before the first turn goes out, send it on reconnect.
+      socket.request("turn/start", params).catch(() => {
+        this.#unsentTurn = { threadId: thread.id, params };
+      });
+    }
+    return thread.id;
+  }
+
+  async fetchCollaborationPresets() {
+    try {
+      const result = await socket.request<{ data?: CollaborationModeMask[] }>("collaborationMode/list");
+      this.#collaborationPresets = result.data ?? [];
+    } catch (error) {
+      console.warn("Failed to load collaboration presets:", error);
+    }
   }
 
   resolveCollaborationMode(
@@ -161,35 +222,23 @@ class ThreadsStore {
   }
 
   setName(threadId: string, name: string) {
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "setName");
-    socket.send({
-      method: "thread/name/set",
-      id,
-      params: { threadId, name },
-    });
     // Optimistic update
     this.list = this.list.map((t) => (t.id === threadId ? { ...t, name } : t));
+    socket.request("thread/name/set", { threadId, name }).catch((error) => {
+      console.warn("Failed to rename thread:", error);
+    });
   }
 
   compact(threadId: string) {
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "compact");
-    socket.send({
-      method: "thread/compact/start",
-      id,
-      params: { threadId },
+    socket.request("thread/compact/start", { threadId }).catch((error) => {
+      console.warn("Failed to compact thread:", error);
     });
   }
 
   archive(threadId: string) {
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "archive");
     socket.unsubscribeThread(threadId);
-    socket.send({
-      method: "thread/archive",
-      id,
-      params: { threadId },
+    socket.request("thread/archive", { threadId }).catch((error) => {
+      console.warn("Failed to archive thread:", error);
     });
     this.list = this.list.filter((t) => t.id !== threadId);
     if (this.currentId === threadId) {
@@ -203,24 +252,22 @@ class ThreadsStore {
     }
   }
 
-  fork(threadId: string) {
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "fork");
-    socket.send({
-      method: "thread/fork",
-      id,
-      params: { threadId },
-    });
+  async fork(threadId: string) {
+    try {
+      const result = await socket.request<{ thread: ThreadSnapshot }>("thread/fork", { threadId });
+      this.#openCreatedThread(result.thread);
+    } catch (error) {
+      console.warn("Failed to fork thread:", error);
+    }
   }
 
-  rollback(threadId: string, numTurns = 1) {
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "rollback");
-    socket.send({
-      method: "thread/rollback",
-      id,
-      params: { threadId, numTurns },
-    });
+  async rollback(threadId: string, numTurns = 1) {
+    try {
+      await socket.request("thread/rollback", { threadId, numTurns });
+      await this.#resumeThread(threadId);
+    } catch (error) {
+      console.warn("Failed to roll back thread:", error);
+    }
   }
 
   handleMessage(msg: RpcMessage) {
@@ -307,112 +354,34 @@ class ThreadsStore {
       }
       return;
     }
+  }
 
-    if (msg.id != null && this.#pendingRequests.has(msg.id as number)) {
-      const type = this.#pendingRequests.get(msg.id as number);
-      this.#pendingRequests.delete(msg.id as number);
-
-      if (type === "list" || type === "listMore") {
-        this.loading = false;
-        const result = msg.result as { data?: ThreadInfo[]; nextCursor?: string | null } | undefined;
-        if (result) {
-          const page = result.data || [];
-          const known = new Set(this.list.map((t) => t.id));
-          this.list = type === "list" ? page : [...this.list, ...page.filter((t) => !known.has(t.id))];
-          this.nextCursor = result.nextCursor ?? null;
-        }
+  async #resumeThread(threadId: string, attempt = 0) {
+    this.#clearResumeRetry(threadId);
+    try {
+      const result = await socket.request<{ thread?: ThreadSnapshot }>("thread/resume", { threadId });
+      if (result.thread) this.#loaded(result.thread);
+    } catch (error) {
+      if (attempt < RESUME_RETRY_DELAYS.length && this.#isTransientResumeError(error)) {
+        const timer = setTimeout(() => {
+          this.#resumeRetryTimers.delete(threadId);
+          void this.#resumeThread(threadId, attempt + 1);
+        }, RESUME_RETRY_DELAYS[attempt]);
+        this.#resumeRetryTimers.set(threadId, timer);
+        return;
       }
-
-      if (type === "fork" && msg.result) {
-        const result = msg.result as { thread?: ThreadInfo };
-        if (result.thread) {
-          this.#openCreatedThread(result.thread, false);
-        }
-      }
-
-      if (type === "collaborationPresets" && msg.result) {
-        const result = msg.result as { data: CollaborationModeMask[] };
-        this.#collaborationPresets = result.data || [];
-      }
-
-      if (type === "rollback" && msg.result) {
-        const result = msg.result as { thread?: { id: string; turns?: Array<{ items?: unknown[] }> } };
-        if (result.thread?.id) {
-          this.#resumeThread(result.thread.id);
-        }
-      }
-
-      if (type === "start" && msg.error) {
-        this.#handleStartFailure(msg.error);
-      }
-
-      if (type === "start" && msg.result) {
-        const result = msg.result as {
-          thread?: ThreadInfo;
-          model?: string;
-          reasoningEffort?: ReasoningEffort;
-          sandbox?: { type?: string } | string;
-        };
-        const thread = result.thread;
-        if (thread?.id) {
-          const sandbox = this.#normalizeSandbox(result.sandbox);
-          this.updateSettings(thread.id, {
-            model: result.model ?? this.#pendingStartModel ?? "",
-            reasoningEffort: result.reasoningEffort
-              ?? this.#pendingCollaborationMode?.settings?.reasoning_effort
-              ?? DEFAULT_SETTINGS.reasoningEffort,
-            serviceTier: this.#pendingServiceTier,
-            personality: this.#pendingPersonality,
-            mode: this.#pendingCollaborationMode?.mode ?? DEFAULT_SETTINGS.mode,
-            ...(sandbox ? { sandbox } : {}),
-          });
-
-          this.#openCreatedThread(thread, true);
-        }
-      }
-
-      if (type === "start") {
-        this.#pendingStartModel = null;
-      }
-    }
-
-    if (msg.id != null && this.#pendingResumeRequests.has(msg.id as number)) {
-      const request = this.#pendingResumeRequests.get(msg.id as number)!;
-      this.#pendingResumeRequests.delete(msg.id as number);
-      if (msg.error && request.attempt < 5 && this.#isTransientResumeError(msg.error)) {
-        this.#scheduleResumeRetry(request.threadId, request.attempt + 1);
-      } else if (this.currentId === request.threadId) {
-        this.loading = false;
+      // A dropped connection resumes again on reconnect.
+      if (!(error instanceof RpcError && error.message === "Connection closed")) {
+        console.warn(`Failed to resume thread ${threadId}:`, error);
       }
     }
   }
 
-  #resumeThread(threadId: string, attempt = 0) {
-    const retryTimer = this.#resumeRetryTimers.get(threadId);
-    if (retryTimer) {
-      clearTimeout(retryTimer);
-      this.#resumeRetryTimers.delete(threadId);
-    }
-    const id = this.#nextId++;
-    this.#pendingResumeRequests.set(id, { threadId, attempt });
-    const result = socket.send({
-      method: "thread/resume",
-      id,
-      params: { threadId },
-    });
-    if (!result.success) {
-      this.#pendingResumeRequests.delete(id);
-      if (this.currentId === threadId) this.loading = false;
-    }
-  }
-
-  #scheduleResumeRetry(threadId: string, attempt: number) {
-    const delays = [50, 100, 250, 500, 1_000];
-    const timer = setTimeout(() => {
-      this.#resumeRetryTimers.delete(threadId);
-      this.#resumeThread(threadId, attempt);
-    }, delays[Math.min(attempt - 1, delays.length - 1)]);
-    this.#resumeRetryTimers.set(threadId, timer);
+  #clearResumeRetry(threadId: string) {
+    const timer = this.#resumeRetryTimers.get(threadId);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.#resumeRetryTimers.delete(threadId);
   }
 
   #isTransientResumeError(error: unknown): boolean {
@@ -431,8 +400,16 @@ class ThreadsStore {
     }
 
     for (const threadId of threadIds) {
-      this.#resumeThread(threadId);
+      void this.#resumeThread(threadId);
     }
+  }
+
+  /** Records a thread's metadata and hands its turns to `onLoaded` handlers. New threads join the list. */
+  #loaded(thread: ThreadSnapshot, isNew = false) {
+    const { turns, ...info } = thread;
+    this.#infoById = new Map(this.#infoById).set(info.id, info);
+    if (isNew || this.list.some((candidate) => candidate.id === info.id)) this.#upsertThread(info);
+    for (const handler of this.#loadedHandlers) handler(info.id, turns ?? []);
   }
 
   #upsertThread(thread: ThreadInfo) {
@@ -446,49 +423,20 @@ class ThreadsStore {
     this.list = list;
   }
 
-  #openCreatedThread(thread: ThreadInfo, consumePendingStart: boolean) {
-    this.#upsertThread(thread);
+  #openCreatedThread(thread: ThreadSnapshot) {
+    this.#loaded(thread, true);
     this.currentId = thread.id;
     socket.subscribeThread(thread.id);
-    if (consumePendingStart && this.#pendingStartCallback) {
-      this.#pendingStartCallback(thread.id);
-      this.#pendingStartCallback = null;
-    }
-    if (consumePendingStart) this.#pendingStartErrorCallback = null;
-    if (!consumePendingStart || !this.#suppressNextNavigation) {
-      navigate("/thread/:id", { params: { id: thread.id } });
-    }
-    if (consumePendingStart) {
-      this.#pendingStartThreadId = this.#pendingStartInput ? thread.id : null;
-      this.#sendPendingStartTurn();
-      this.#suppressNextNavigation = false;
-    }
+    navigate("/thread/:id", { params: { id: thread.id } });
   }
 
-  #sendPendingStartTurn() {
-    if (!this.#pendingStartThreadId || !this.#pendingStartInput) return;
-    const result = socket.send({
-      method: "turn/start",
-      id: this.#nextId++,
-      params: {
-        threadId: this.#pendingStartThreadId,
-        input: [codexTextInput(this.#pendingStartInput)],
-        ...(this.#pendingCollaborationMode
-          ? { collaborationMode: this.#pendingCollaborationMode }
-          : {}),
-        serviceTier: this.#pendingServiceTier === "default" ? null : this.#pendingServiceTier,
-        ...(this.#pendingPersonality !== "default"
-          ? { personality: this.#pendingPersonality }
-          : {}),
-      },
+  #sendUnsentTurn() {
+    const unsent = this.#unsentTurn;
+    if (!unsent) return;
+    this.#unsentTurn = null;
+    socket.request("turn/start", unsent.params).catch(() => {
+      this.#unsentTurn = unsent;
     });
-    if (result.success) {
-      this.#pendingStartInput = null;
-      this.#pendingStartThreadId = null;
-      this.#pendingCollaborationMode = null;
-      this.#pendingServiceTier = "default";
-      this.#pendingPersonality = "default";
-    }
   }
 
   #normalizeSandbox(input: unknown): SandboxMode | null {
@@ -512,83 +460,6 @@ class ThreadsStore {
       return this.#normalizeSandbox(type);
     }
     return null;
-  }
-
-  #startThread(
-    cwd: string,
-    input: string | undefined,
-    options?: {
-      approvalPolicy?: ApprovalPolicy | string;
-      sandbox?: SandboxMode | string;
-      suppressNavigation?: boolean;
-      onThreadStarted?: (threadId: string) => void;
-      onThreadStartFailed?: (error: Error) => void;
-      collaborationMode?: CollaborationMode;
-      modelProvider?: string;
-      baseInstructions?: string;
-      developerInstructions?: string;
-      serviceTier?: string;
-      personality?: Personality;
-    }
-  ) {
-    const requestedModel = this.#resolveStartModel(options?.collaborationMode);
-    const id = this.#nextId++;
-    this.#pendingRequests.set(id, "start");
-    this.#pendingStartInput = input?.trim() ? input.trim() : null;
-    this.#pendingStartModel = requestedModel;
-    this.#pendingCollaborationMode = options?.collaborationMode ?? null;
-    this.#pendingServiceTier = options?.serviceTier ?? "default";
-    this.#pendingPersonality = options?.personality ?? "default";
-    this.#pendingStartCallback = options?.onThreadStarted ?? null;
-    this.#pendingStartErrorCallback = options?.onThreadStartFailed ?? null;
-    this.#suppressNextNavigation = options?.suppressNavigation ?? false;
-    const sendResult = socket.send({
-      method: "thread/start",
-      id,
-      params: {
-        cwd,
-        ...(requestedModel ? { model: requestedModel } : {}),
-        ...(options?.approvalPolicy ? { approvalPolicy: options.approvalPolicy } : {}),
-        ...(options?.sandbox ? { sandbox: options.sandbox } : {}),
-        ...(options?.modelProvider ? { modelProvider: options.modelProvider } : {}),
-        ...(options?.baseInstructions ? { baseInstructions: options.baseInstructions } : {}),
-        ...(options?.developerInstructions ? { developerInstructions: options.developerInstructions } : {}),
-        ...(options?.serviceTier && options.serviceTier !== "default"
-          ? { serviceTier: options.serviceTier }
-          : {}),
-        ...(options?.personality && options.personality !== "default"
-          ? { personality: options.personality }
-          : {}),
-      },
-    });
-    if (!sendResult.success) {
-      this.#pendingRequests.delete(id);
-      const message = sendResult.error ?? "Failed to start thread";
-      this.#handleStartFailure({ message });
-      throw new Error(message);
-    }
-  }
-
-  #resolveStartModel(collaborationMode?: CollaborationMode): string | null {
-    const collabModel = collaborationMode?.settings?.model?.trim();
-    if (collabModel) return collabModel;
-    return models.defaultModel?.value ?? null;
-  }
-
-  #handleStartFailure(error: unknown) {
-    const message = this.#getErrorMessage(error);
-    if (this.#pendingStartErrorCallback) {
-      this.#pendingStartErrorCallback(new Error(message));
-    }
-    this.#pendingStartCallback = null;
-    this.#pendingStartErrorCallback = null;
-    this.#pendingStartInput = null;
-    this.#pendingStartThreadId = null;
-    this.#pendingStartModel = null;
-    this.#pendingCollaborationMode = null;
-    this.#pendingServiceTier = "default";
-    this.#pendingPersonality = "default";
-    this.#suppressNextNavigation = false;
   }
 
   #getErrorMessage(error: unknown): string {
