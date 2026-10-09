@@ -23,6 +23,14 @@ export class RpcError extends Error {
   }
 }
 
+/** The request never reached the server, or its connection dropped before a reply. Safe to retry. */
+export class ConnectionError extends RpcError {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConnectionError";
+  }
+}
+
 interface PendingRpc {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -193,7 +201,7 @@ class SocketStore {
       if (!this.#write({ id, method, params })) {
         clearTimeout(timeout);
         this.#pendingRpc.delete(id);
-        reject(new RpcError("Not connected"));
+        reject(new ConnectionError("Not connected"));
       }
     });
   }
@@ -280,7 +288,7 @@ class SocketStore {
   #rejectPending(reason: string) {
     for (const { reject, timeout } of this.#pendingRpc.values()) {
       clearTimeout(timeout);
-      reject(new RpcError(reason));
+      reject(new ConnectionError(reason));
     }
     this.#pendingRpc.clear();
   }

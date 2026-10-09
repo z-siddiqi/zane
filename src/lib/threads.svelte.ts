@@ -1,6 +1,6 @@
 import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, RpcMessage, ThreadSettings, TokenUsage, ThreadStatus as ThreadStatusType } from "./types";
 import { codexTextInput } from "./codex-input";
-import { RpcError, socket } from "./socket.svelte";
+import { ConnectionError, socket } from "./socket.svelte";
 import { models } from "./models.svelte";
 import { navigate } from "../router";
 
@@ -9,8 +9,8 @@ const SETTINGS_STORAGE_KEY = "zane_thread_settings";
 
 const RESUME_RETRY_DELAYS = [50, 100, 250, 500, 1_000];
 
-/** Thread as returned by thread/start, thread/resume and thread/fork. */
-type ThreadSnapshot = ThreadInfo & { turns?: Array<Record<string, unknown>> };
+/** Thread as returned by thread/start, thread/resume and thread/fork (turns are loaded separately). */
+type ThreadSnapshot = ThreadInfo & { turns?: unknown };
 
 interface ThreadStartResponse {
   thread: ThreadSnapshot;
@@ -30,7 +30,7 @@ export interface StartThreadOptions {
   personality?: Personality;
 }
 
-type ThreadLoadedHandler = (threadId: string, turns: Array<Record<string, unknown>>) => void;
+type ThreadResumedHandler = (threadId: string) => void;
 
 const DEFAULT_SETTINGS: ThreadSettings = {
   model: "",
@@ -52,7 +52,7 @@ class ThreadsStore {
 
   #settings = $state<Map<string, ThreadSettings>>(new Map());
   #resumeRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  #loadedHandlers = new Set<ThreadLoadedHandler>();
+  #resumedHandlers = new Set<ThreadResumedHandler>();
   #unsentTurn: { threadId: string; params: Record<string, unknown> } | null = null;
   #collaborationPresets: CollaborationModeMask[] = [];
 
@@ -80,10 +80,10 @@ class ThreadsStore {
     return this.#infoById.get(threadId) ?? this.list.find((thread) => thread.id === threadId) ?? null;
   }
 
-  /** Called with a thread's full turn history whenever it is (re)loaded. */
-  onLoaded(handler: ThreadLoadedHandler): () => void {
-    this.#loadedHandlers.add(handler);
-    return () => this.#loadedHandlers.delete(handler);
+  /** Called whenever a thread is (re)attached, so its history can be (re)loaded. */
+  onResumed(handler: ThreadResumedHandler): () => void {
+    this.#resumedHandlers.add(handler);
+    return () => this.#resumedHandlers.delete(handler);
   }
 
   getSettings(threadId: string | null): ThreadSettings {
@@ -175,7 +175,7 @@ class ThreadsStore {
       mode: options.collaborationMode?.mode ?? DEFAULT_SETTINGS.mode,
       ...(sandbox ? { sandbox } : {}),
     });
-    this.#openCreatedThread(thread);
+    this.#attachCreatedThread(thread);
 
     const text = input?.trim();
     if (text) {
@@ -186,11 +186,15 @@ class ThreadsStore {
         serviceTier: serviceTier === "default" ? null : serviceTier,
         ...(personality !== "default" ? { personality } : {}),
       };
-      // The thread exists now; if the socket drops before the first turn goes out, send it on reconnect.
-      socket.request("turn/start", params).catch(() => {
+      try {
+        await socket.request("turn/start", params);
+      } catch (error) {
+        // Rejections surface to the caller; a dropped connection sends the turn on reconnect.
+        if (!(error instanceof ConnectionError)) throw error;
         this.#unsentTurn = { threadId: thread.id, params };
-      });
+      }
     }
+    navigate("/thread/:id", { params: { id: thread.id } });
     return thread.id;
   }
 
@@ -255,7 +259,8 @@ class ThreadsStore {
   async fork(threadId: string) {
     try {
       const result = await socket.request<{ thread: ThreadSnapshot }>("thread/fork", { threadId });
-      this.#openCreatedThread(result.thread);
+      this.#attachCreatedThread(result.thread);
+      navigate("/thread/:id", { params: { id: result.thread.id } });
     } catch (error) {
       console.warn("Failed to fork thread:", error);
     }
@@ -359,7 +364,10 @@ class ThreadsStore {
   async #resumeThread(threadId: string, attempt = 0) {
     this.#clearResumeRetry(threadId);
     try {
-      const result = await socket.request<{ thread?: ThreadSnapshot }>("thread/resume", { threadId });
+      const result = await socket.request<{ thread?: ThreadSnapshot }>("thread/resume", {
+        threadId,
+        excludeTurns: true,
+      });
       if (result.thread) this.#loaded(result.thread);
     } catch (error) {
       if (attempt < RESUME_RETRY_DELAYS.length && this.#isTransientResumeError(error)) {
@@ -371,7 +379,7 @@ class ThreadsStore {
         return;
       }
       // A dropped connection resumes again on reconnect.
-      if (!(error instanceof RpcError && error.message === "Connection closed")) {
+      if (!(error instanceof ConnectionError)) {
         console.warn(`Failed to resume thread ${threadId}:`, error);
       }
     }
@@ -404,12 +412,12 @@ class ThreadsStore {
     }
   }
 
-  /** Records a thread's metadata and hands its turns to `onLoaded` handlers. New threads join the list. */
+  /** Records a thread's metadata and notifies `onResumed` handlers. New threads join the list. */
   #loaded(thread: ThreadSnapshot, isNew = false) {
-    const { turns, ...info } = thread;
+    const { turns: _turns, ...info } = thread;
     this.#infoById = new Map(this.#infoById).set(info.id, info);
     if (isNew || this.list.some((candidate) => candidate.id === info.id)) this.#upsertThread(info);
-    for (const handler of this.#loadedHandlers) handler(info.id, turns ?? []);
+    for (const handler of this.#resumedHandlers) handler(info.id);
   }
 
   #upsertThread(thread: ThreadInfo) {
@@ -423,19 +431,20 @@ class ThreadsStore {
     this.list = list;
   }
 
-  #openCreatedThread(thread: ThreadSnapshot) {
-    this.#loaded(thread, true);
+  #attachCreatedThread(thread: ThreadSnapshot) {
+    if (this.currentId && this.currentId !== thread.id) socket.unsubscribeThread(this.currentId);
     this.currentId = thread.id;
     socket.subscribeThread(thread.id);
-    navigate("/thread/:id", { params: { id: thread.id } });
+    this.#loaded(thread, true);
   }
 
   #sendUnsentTurn() {
     const unsent = this.#unsentTurn;
     if (!unsent) return;
     this.#unsentTurn = null;
-    socket.request("turn/start", unsent.params).catch(() => {
-      this.#unsentTurn = unsent;
+    socket.request("turn/start", unsent.params).catch((error) => {
+      if (error instanceof ConnectionError) this.#unsentTurn = unsent;
+      else console.warn("Failed to send first turn:", error);
     });
   }
 

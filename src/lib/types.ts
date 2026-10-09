@@ -135,6 +135,8 @@ export interface Message {
   approval?: ApprovalRequest;
   userInputRequest?: UserInputRequest;
   planStatus?: "pending" | "approved";
+  /** Still receiving output. */
+  streaming?: boolean;
 }
 
 // JSON-RPC style message envelope

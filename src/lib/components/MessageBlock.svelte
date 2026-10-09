@@ -82,7 +82,8 @@
   {#if isReasoning}
     <Reasoning
       content={message.text}
-      defaultOpen={false}
+      isStreaming={!!message.streaming}
+      defaultOpen={!!message.streaming}
     />
   {:else if isTool}
     <Tool {message} />

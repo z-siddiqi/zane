@@ -2,7 +2,6 @@ import type {
   ApprovalRequest,
   CollaborationMode,
   Message,
-  MessageKind,
   PlanStep,
   RpcMessage,
   TurnStatus,
@@ -10,36 +9,45 @@ import type {
   UserInputRequest,
 } from "./types";
 import {
-  appendItemDelta,
-  completeItem,
-  completeTurn,
-  createThreadTranscript,
-  hydrateTranscript,
-  removeTranscriptMessage,
-  restorePartialItem,
-  startItem,
-  startTurn,
-  upsertTranscriptMessage,
-  type ThreadTranscript,
-  type ThreadTurnSnapshot,
-} from "./thread-transcript";
+  activeTurn,
+  addEntry,
+  applyNotification,
+  applySnapshot,
+  createThreadState,
+  errorNotice,
+  latestTurnStatus,
+  removeEntry,
+  removeRequest,
+  threadMessages,
+  upsertRequest,
+  type ThreadState,
+  type TurnSnapshot,
+} from "./thread-state";
 import { codexTextInput } from "./codex-input";
-import { socket } from "./socket.svelte";
+import { ConnectionError, socket } from "./socket.svelte";
 import { threads } from "./threads.svelte";
 
 const STORE_KEY = "__zane_messages_store__";
+const TURN_PAGE_SIZE = 20;
 
 interface ThreadPresentation {
   plan: PlanStep[];
   planExplanation: string | null;
-  statusDetail: string | null;
-  reasoningItemId: string | null;
 }
 
-interface RawThreadTurn {
-  id?: string;
-  status?: string;
-  items?: unknown[];
+interface HistoryState {
+  /** First page of turns has arrived. */
+  loaded: boolean;
+  /** The first page failed to load. */
+  error: string | null;
+  /** Cursor for the page before the oldest loaded turn; null when history is complete. */
+  olderCursor: string | null;
+  loadingOlder: boolean;
+}
+
+interface TurnsPage {
+  data: TurnSnapshot[];
+  nextCursor: string | null;
 }
 
 export interface PendingThreadRequest {
@@ -47,21 +55,51 @@ export interface PendingThreadRequest {
   threadId: string;
 }
 
-type TurnCompleteCallback = (threadId: string, finalText: string) => void;
-
 class MessagesStore {
-  #transcripts = $state<Map<string, ThreadTranscript>>(new Map());
+  #threads = $state<Map<string, ThreadState>>(new Map());
+  #history = $state<Map<string, HistoryState>>(new Map());
   #presentation = $state<Map<string, ThreadPresentation>>(new Map());
+  #approvedPlanIds = $state<Set<string>>(new Set());
   #interruptPending = new Set<string>();
   #execCommands = new Map<string, string>();
-  #turnCompleteCallbacks = new Map<string, TurnCompleteCallback>();
 
   get current(): Message[] {
-    return this.#transcript(threads.currentId)?.messages ?? [];
+    const state = this.#state(threads.currentId);
+    if (!state) return [];
+    const messages = threadMessages(state);
+    if (this.#approvedPlanIds.size === 0) return messages;
+    return messages.map((message) => this.#approvedPlanIds.has(message.id)
+      ? { ...message, planStatus: "approved" }
+      : message);
   }
 
   get turnStatus(): TurnStatus | null {
-    return this.#transcript(threads.currentId)?.turnStatus ?? null;
+    const state = this.#state(threads.currentId);
+    return state ? latestTurnStatus(state) : null;
+  }
+
+  /** Unix ms when the running turn started, from codex (survives reloads). */
+  get activeTurnStartedAt(): number | null {
+    const state = this.#state(threads.currentId);
+    const startedAt = state ? activeTurn(state)?.startedAt : null;
+    return startedAt ? startedAt * 1_000 : null;
+  }
+
+  /** True until the current thread's first page of history arrives. */
+  get isLoading(): boolean {
+    return !!threads.currentId && !this.#history.get(threads.currentId)?.loaded;
+  }
+
+  get loadError(): string | null {
+    return threads.currentId ? this.#history.get(threads.currentId)?.error ?? null : null;
+  }
+
+  get canLoadOlder(): boolean {
+    return !!threads.currentId && !!this.#history.get(threads.currentId)?.olderCursor;
+  }
+
+  get isLoadingOlder(): boolean {
+    return !!threads.currentId && !!this.#history.get(threads.currentId)?.loadingOlder;
   }
 
   get plan(): PlanStep[] {
@@ -72,119 +110,110 @@ class MessagesStore {
     return this.#view(threads.currentId).planExplanation;
   }
 
-  get statusDetail(): string | null {
-    return this.#view(threads.currentId).statusDetail;
-  }
-
   get isReasoningStreaming(): boolean {
-    return this.#view(threads.currentId).reasoningItemId !== null;
-  }
-
-  get streamingReasoningText(): string {
-    const threadId = threads.currentId;
-    const itemId = this.#view(threadId).reasoningItemId;
-    if (!threadId || !itemId) return "";
-    return this.#transcript(threadId)?.messages.find((message) => message.id === itemId)?.text ?? "";
+    const state = this.#state(threads.currentId);
+    const turn = state ? activeTurn(state) : null;
+    return !!turn?.items.some((item) => item.kind === "reasoning" && item.streaming);
   }
 
   get pendingThreadRequests(): PendingThreadRequest[] {
     const pending: PendingThreadRequest[] = [];
-    for (const [threadId, transcript] of this.#transcripts) {
-      const count = transcript.messages.filter(isPendingRequest).length;
-      if (count > 0) pending.push({ threadId, count });
+    for (const [threadId, state] of this.#threads) {
+      if (state.requests.length > 0) pending.push({ threadId, count: state.requests.length });
     }
     return pending;
   }
 
   get pendingRequests(): Message[] {
-    return [...this.#transcripts.values()].flatMap((transcript) => transcript.messages.filter(isPendingRequest));
+    return [...this.#threads.values()].flatMap((state) => state.requests);
   }
 
-  getThreadMessages(threadId: string | null): Message[] {
-    return this.#transcript(threadId)?.messages ?? [];
-  }
-
-  getLatestAssistantMessage(threadId: string | null): Message | null {
-    const messages = this.getThreadMessages(threadId);
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index].role === "assistant" && messages[index].kind !== "reasoning") {
-        return messages[index];
+  /** Fetch the newest page of turns and reconcile it with what we have. */
+  async loadLatest(threadId: string): Promise<void> {
+    this.#setHistory(threadId, { error: null });
+    let page: TurnsPage;
+    try {
+      page = await this.#fetchTurns(threadId, null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // A thread has no stored history until its first message lands.
+      if (message.includes("not materialized")) {
+        this.#setHistory(threadId, { loaded: true });
+      } else if (!(error instanceof ConnectionError)) {
+        // Connection drops reload on reconnect; anything else needs a retry from the user.
+        this.#setHistory(threadId, { error: message });
       }
+      return;
     }
-    return null;
+    const existing = this.#state(threadId);
+    const extendsHistory = !this.#history.get(threadId)?.loaded || !existing?.turns.length;
+    this.#update(threadId, (state) => applySnapshot(state, page.data, { latest: true }));
+    this.#setHistory(threadId, {
+      loaded: true,
+      ...(extendsHistory ? { olderCursor: page.nextCursor } : {}),
+    });
+    this.#afterSnapshot(threadId);
   }
 
-  hydrateThread(threadId: string, turns: RawThreadTurn[]): void {
-    const normalized: ThreadTurnSnapshot[] = turns.map((turn) => ({
-      id: turn.id,
-      status: turn.status,
-      items: turn.items?.filter(isRecord),
-    }));
-    this.#setTranscript(threadId, hydrateTranscript(this.#ensureTranscript(threadId), normalized));
-    if (this.#transcript(threadId)?.turnStatus !== "InProgress") {
-      this.#interruptPending.delete(threadId);
-      this.#setView(threadId, { reasoningItemId: null, statusDetail: null });
+  async loadOlder(threadId: string): Promise<void> {
+    const history = this.#history.get(threadId);
+    if (!history?.olderCursor || history.loadingOlder) return;
+    this.#setHistory(threadId, { loadingOlder: true });
+    try {
+      const page = await this.#fetchTurns(threadId, history.olderCursor);
+      this.#update(threadId, (state) => applySnapshot(state, page.data, { latest: false }));
+      this.#setHistory(threadId, { olderCursor: page.nextCursor });
+    } catch (error) {
+      console.warn(`Failed to load older turns for ${threadId}:`, error);
+    } finally {
+      this.#setHistory(threadId, { loadingOlder: false });
     }
-  }
-
-  clearThread(threadId: string): void {
-    this.#setTranscript(threadId, createThreadTranscript(threadId));
-    this.#presentation = new Map(this.#presentation).set(threadId, emptyPresentation());
-    this.#interruptPending.delete(threadId);
   }
 
   async steer(threadId: string, text: string): Promise<void> {
-    const transcript = this.#transcript(threadId);
-    if (!transcript?.activeTurnId || transcript.turnStatus !== "InProgress") {
-      throw new Error("No active turn to steer");
-    }
+    const turn = this.#activeTurnId(threadId);
+    if (!turn) throw new Error("No active turn to steer");
     await socket.request("turn/steer", {
       threadId,
       input: [codexTextInput(text)],
-      expectedTurnId: transcript.activeTurnId,
+      expectedTurnId: turn,
     });
   }
 
   async interrupt(threadId: string): Promise<void> {
-    const transcript = this.#transcript(threadId);
-    if (!transcript?.activeTurnId || transcript.turnStatus !== "InProgress") return;
-    if (this.#interruptPending.has(threadId)) return;
+    const turnId = this.#activeTurnId(threadId);
+    if (!turnId || this.#interruptPending.has(threadId)) return;
 
     this.#interruptPending.add(threadId);
     try {
-      await socket.request("turn/interrupt", { threadId, turnId: transcript.activeTurnId });
+      await socket.request("turn/interrupt", { threadId, turnId });
     } catch (error) {
       this.#interruptPending.delete(threadId);
       throw error;
     }
   }
 
-  onTurnComplete(threadId: string, callback: TurnCompleteCallback): () => void {
-    this.#turnCompleteCallbacks.set(threadId, callback);
-    return () => this.#turnCompleteCallbacks.delete(threadId);
-  }
-
   approve(approvalId: string, forSession = false, _collaborationMode?: CollaborationMode): void {
     const found = this.#findApproval(approvalId);
-    if (!found || found.approval.status !== "pending") return;
+    if (!found) return;
     if (socket.respond(found.approval.rpcId, approvalAcceptResult(found.approval, forSession))) {
-      this.#resolveRequest(found.threadId, found.messageId);
+      this.#update(found.threadId, (state) => removeRequest(state, found.messageId));
     }
   }
 
   decline(approvalId: string, _collaborationMode?: CollaborationMode): void {
     const found = this.#findApproval(approvalId);
-    if (!found || found.approval.status !== "pending") return;
+    if (!found) return;
     if (socket.respond(found.approval.rpcId, approvalRejectResult(found.approval, "decline"))) {
-      this.#resolveRequest(found.threadId, found.messageId);
+      this.#update(found.threadId, (state) => removeRequest(state, found.messageId));
     }
   }
 
   cancel(approvalId: string): void {
     const found = this.#findApproval(approvalId);
-    if (!found || found.approval.status !== "pending") return;
+    if (!found) return;
     if (socket.respond(found.approval.rpcId, approvalRejectResult(found.approval, "cancel"))) {
-      this.#resolveRequest(found.threadId, found.messageId);
+      this.#update(found.threadId, (state) => removeRequest(state, found.messageId));
     }
   }
 
@@ -194,27 +223,22 @@ class MessagesStore {
     collaborationMode?: CollaborationMode,
   ): void {
     const threadId = threads.currentId;
-    const message = this.#transcript(threadId)?.messages.find((candidate) => candidate.id === messageId);
-    if (!threadId || message?.userInputRequest?.status !== "pending") return;
+    const request = this.#state(threadId)?.requests.find((candidate) => candidate.id === messageId);
+    if (!threadId || !request?.userInputRequest) return;
 
     const formattedAnswers: Record<string, { answers: string[] }> = {};
     for (const [questionId, selected] of Object.entries(answers)) {
       formattedAnswers[questionId] = { answers: selected };
     }
-    const sent = socket.respond(message.userInputRequest.rpcId, {
+    const sent = socket.respond(request.userInputRequest.rpcId, {
       answers: formattedAnswers,
       ...(collaborationMode ? { collaborationMode } : {}),
     });
-    if (sent) this.#resolveRequest(threadId, messageId);
+    if (sent) this.#update(threadId, (state) => removeRequest(state, messageId));
   }
 
   approvePlan(messageId: string): void {
-    const threadId = threads.currentId;
-    if (!threadId) return;
-    const transcript = this.#ensureTranscript(threadId);
-    const message = transcript.messages.find((candidate) => candidate.id === messageId);
-    if (!message) return;
-    this.#setTranscript(threadId, upsertTranscriptMessage(transcript, { ...message, planStatus: "approved" }, message.turnId));
+    this.#approvedPlanIds = new Set(this.#approvedPlanIds).add(messageId);
   }
 
   handleMessage(message: RpcMessage): void {
@@ -227,147 +251,62 @@ class MessagesStore {
     if (!threadId) return;
     const turnId = extractTurnId(params);
 
-    if (method === "zane/thread/replay") {
-      if (!turnId || !Array.isArray(params.items)) return;
-      let transcript = startTurn(this.#ensureTranscript(threadId), turnId);
-      for (const rawItem of params.items) {
-        if (!isRecord(rawItem)) continue;
-        const itemId = firstString(rawItem.itemId, rawItem.item_id);
-        const role = rawItem.role;
-        if (!itemId || (role !== "user" && role !== "assistant" && role !== "tool")) continue;
-        const kind = typeof rawItem.kind === "string" ? rawItem.kind as MessageKind : undefined;
-        transcript = restorePartialItem(transcript, {
-          itemId,
-          turnId,
-          role,
-          kind,
-          text: stringValue(rawItem.text),
+    let changed = false;
+    this.#update(threadId, (state) => {
+      const next = applyNotification(state, method, params);
+      changed = next !== null;
+      return next ?? state;
+    });
+    if (changed) {
+      this.#afterTranscriptEvent(threadId, method, params);
+      return;
+    }
+
+    switch (method) {
+      case "item/commandExecution/terminalInteraction":
+        return this.#handleTerminalInteraction(threadId, turnId, params);
+      case "turn/plan/updated": {
+        const plan = Array.isArray(params.plan)
+          ? params.plan.filter(isRecord).map((step) => ({
+            step: stringValue(step.step),
+            status: normalizePlanStepStatus(step.status),
+          }))
+          : this.#view(threadId).plan;
+        this.#setView(threadId, {
+          plan,
+          planExplanation: typeof params.explanation === "string"
+            ? params.explanation
+            : this.#view(threadId).planExplanation,
         });
-        if (kind === "reasoning") this.#setView(threadId, { reasoningItemId: itemId });
+        return;
       }
-      this.#setTranscript(threadId, transcript);
-      return;
+      case "serverRequest/resolved":
+        if (params.requestId != null) this.#resolveRequestByRpcId(threadId, params.requestId as string | number);
+        return;
+      case "turn/diff/updated":
+        if (typeof params.diff !== "string") return;
+        this.#update(threadId, (state) => addEntry(state, turnId, {
+          id: `diff-${threadId}-${turnId ?? "current"}`,
+          role: "tool",
+          kind: "diff",
+          text: params.diff as string,
+          threadId,
+        }));
+        return;
+      case "error":
+      case "deprecationNotice":
+      case "configWarning":
+      case "model/rerouted":
+        this.#addNotice(threadId, turnId, method, params);
+        return;
     }
 
-    if (method === "turn/started") {
-      const turn = isRecord(params.turn) ? params.turn : null;
-      if (typeof turn?.id !== "string") return;
-      this.#setTranscript(threadId, startTurn(this.#ensureTranscript(threadId), turn.id, stringValue(turn.status)));
-      this.#interruptPending.delete(threadId);
-      this.#presentation = new Map(this.#presentation).set(threadId, emptyPresentation());
-      return;
-    }
-
-    if (method === "turn/completed") {
-      const turn = isRecord(params.turn) ? params.turn : null;
-      this.#setTranscript(threadId, completeTurn(
-        this.#ensureTranscript(threadId),
-        typeof turn?.id === "string" ? turn.id : turnId,
-        stringValue(turn?.status),
-      ));
-      this.#interruptPending.delete(threadId);
-      this.#setView(threadId, { reasoningItemId: null, statusDetail: null });
-      const callback = this.#turnCompleteCallbacks.get(threadId);
-      if (callback) {
-        callback(threadId, this.getLatestAssistantMessage(threadId)?.text ?? "");
-        this.#turnCompleteCallbacks.delete(threadId);
-      }
-      return;
-    }
-
-    if (method === "item/started") {
-      const item = isRecord(params.item) ? params.item : null;
-      if (!item) return;
-      this.#setTranscript(threadId, startItem(this.#ensureTranscript(threadId), turnId, item));
-      if (item.type === "commandExecution" && typeof item.id === "string") {
-        this.#execCommands.set(item.id, stringValue(item.command));
-      }
-      return;
-    }
-
-    if (method === "item/completed") {
-      const item = isRecord(params.item) ? params.item : null;
-      if (!item) return;
-      this.#setTranscript(threadId, completeItem(this.#ensureTranscript(threadId), turnId, item));
-      if (typeof item.id === "string") this.#execCommands.delete(item.id);
-      if (item.type === "reasoning") this.#setView(threadId, { reasoningItemId: null });
-      return;
-    }
-
-    if (method === "item/agentMessage/delta") {
-      this.#appendDelta(threadId, turnId, params, "assistant");
-      return;
-    }
-    if (method === "item/commandExecution/outputDelta") {
-      this.#appendDelta(threadId, turnId, params, "tool", "command");
-      return;
-    }
-    if (method === "item/fileChange/outputDelta") {
-      this.#appendDelta(threadId, turnId, params, "tool", "file");
-      return;
-    }
-    if (method === "item/mcpToolCall/progress") {
-      this.#appendDelta(threadId, turnId, { ...params, delta: `${stringValue(params.message)}\n` }, "tool", "mcp");
-      return;
-    }
-    if (method === "item/plan/delta") {
-      this.#appendDelta(threadId, turnId, params, "tool", "plan");
-      return;
-    }
-    if (method === "item/reasoning/summaryTextDelta" || method === "item/reasoning/textDelta") {
-      const itemId = itemIdFromParams(params, `reasoning-${turnId ?? threadId}`);
-      this.#appendDelta(threadId, turnId, { ...params, itemId }, "assistant", "reasoning");
-      this.#setView(threadId, { reasoningItemId: itemId });
-      return;
-    }
-
-    if (method === "item/commandExecution/terminalInteraction") {
-      this.#handleTerminalInteraction(threadId, params);
-      return;
-    }
-    if (method === "turn/plan/updated") {
-      const plan = Array.isArray(params.plan)
-        ? params.plan.filter(isRecord).map((step) => ({
-          step: stringValue(step.step),
-          status: normalizePlanStepStatus(step.status),
-        }))
-        : this.#view(threadId).plan;
-      this.#setView(threadId, {
-        plan,
-        planExplanation: typeof params.explanation === "string"
-          ? params.explanation
-          : this.#view(threadId).planExplanation,
-      });
-      return;
-    }
     if (method === "item/tool/requestUserInput" && message.id != null) {
       this.#addUserInputRequest(threadId, turnId, message.id, params);
-      return;
-    }
-    if (method === "mcpServer/elicitation/request" && message.id != null) {
+    } else if (method === "mcpServer/elicitation/request" && message.id != null) {
       this.#addApproval(threadId, turnId, message.id, method, params, "elicitation");
-      return;
-    }
-    if (isApprovalMethod(method) && message.id != null) {
+    } else if (isApprovalMethod(method) && message.id != null) {
       this.#addApproval(threadId, turnId, message.id, method, params, approvalType(method));
-      return;
-    }
-    if (method === "serverRequest/resolved" && params.requestId != null) {
-      this.#resolveRequestByRpcId(threadId, params.requestId as string | number);
-      return;
-    }
-    if (method === "error" || method === "deprecationNotice" || method === "configWarning" || method === "model/rerouted") {
-      this.#addNotice(threadId, turnId, method, params);
-      return;
-    }
-    if (method === "turn/diff/updated" && typeof params.diff === "string") {
-      this.#upsert(threadId, {
-        id: `diff-${threadId}-${turnId ?? "current"}`,
-        role: "tool",
-        kind: "diff",
-        text: params.diff,
-        threadId,
-      }, turnId);
     }
   }
 
@@ -391,13 +330,13 @@ class MessagesStore {
       const threadId = extractThreadId(params);
       const description = `${stringValue(params.namespace) ? `${stringValue(params.namespace)}.` : ""}${stringValue(params.tool) || "dynamic tool"} is not available in Zane yet.`;
       if (threadId) {
-        this.#upsert(threadId, {
+        this.#update(threadId, (state) => addEntry(state, extractTurnId(params), {
           id: `dynamic-tool-${stringValue(params.callId) || String(message.id ?? Date.now())}`,
           role: "tool",
           kind: "mcp",
           text: description,
           threadId,
-        });
+        }));
       }
       if (message.id != null) {
         socket.respond(message.id, { success: false, contentItems: [{ type: "inputText", text: description }] });
@@ -407,46 +346,67 @@ class MessagesStore {
     return false;
   }
 
-  #appendDelta(
-    threadId: string,
-    turnId: string | null,
-    params: Record<string, unknown>,
-    role: "assistant" | "tool",
-    kind?: MessageKind,
-  ): void {
-    const itemId = itemIdFromParams(params, `${kind ?? role}-${turnId ?? threadId}`);
-    this.#setTranscript(threadId, appendItemDelta(this.#ensureTranscript(threadId), {
-      itemId,
-      turnId,
-      delta: stringValue(params.delta),
-      role,
-      kind,
-    }));
+  /** Store-side effects of transcript events; the transcript itself is handled by `applyNotification`. */
+  #afterTranscriptEvent(threadId: string, method: string, params: Record<string, unknown>): void {
+    const item = isRecord(params.item) ? params.item : null;
+    const itemId = typeof item?.id === "string" ? item.id : null;
+    if (method === "turn/started") {
+      this.#interruptPending.delete(threadId);
+      this.#presentation = new Map(this.#presentation).set(threadId, emptyPresentation());
+    } else if (method === "turn/completed") {
+      this.#interruptPending.delete(threadId);
+    } else if (method === "item/started" && item?.type === "commandExecution" && itemId) {
+      this.#execCommands.set(itemId, stringValue(item.command));
+    } else if (method === "item/completed" && itemId) {
+      this.#execCommands.delete(itemId);
+      this.#update(threadId, (state) => removeEntry(state, `terminal-wait-${itemId}`));
+    }
   }
 
-  #handleTerminalInteraction(threadId: string, params: Record<string, unknown>): void {
-    const itemId = itemIdFromParams(params, `terminal-${threadId}`);
+  async #fetchTurns(threadId: string, cursor: string | null): Promise<TurnsPage> {
+    const page = await socket.request<Partial<TurnsPage>>("thread/turns/list", {
+      threadId,
+      cursor,
+      limit: TURN_PAGE_SIZE,
+      sortDirection: "desc",
+      itemsView: "full",
+    });
+    return { data: page.data ?? [], nextCursor: page.nextCursor ?? null };
+  }
+
+  #afterSnapshot(threadId: string): void {
+    const state = this.#state(threadId);
+    if (state && !activeTurn(state)) this.#interruptPending.delete(threadId);
+  }
+
+  #handleTerminalInteraction(threadId: string, turnId: string | null, params: Record<string, unknown>): void {
+    const itemId = firstString(params.itemId, params.item_id);
+    if (!itemId) return;
     const stdin = stringValue(params.stdin).replace(/\r?\n$/, "");
     const waitId = `terminal-wait-${itemId}`;
     if (!stdin) {
       const command = this.#execCommands.get(itemId);
-      this.#upsert(threadId, {
+      this.#update(threadId, (state) => addEntry(state, turnId, {
         id: waitId,
         role: "tool",
         kind: "wait",
         text: command ? `(waiting for ${command})` : "(waiting for command output)",
         threadId,
-      });
+      }));
       return;
     }
-    this.#setTranscript(threadId, removeTranscriptMessage(this.#ensureTranscript(threadId), waitId));
-    this.#setTranscript(threadId, appendItemDelta(this.#ensureTranscript(threadId), {
-      itemId: `terminal-${itemId}`,
-      turnId: extractTurnId(params),
-      delta: `${stdin}\n`,
-      role: "tool",
-      kind: "terminal",
-    }));
+    const terminalId = `terminal-${itemId}`;
+    this.#update(threadId, (state) => {
+      const next = removeEntry(state, waitId);
+      const existing = next.turns.flatMap((turn) => turn.items).find((item) => item.id === terminalId);
+      return addEntry(next, turnId, {
+        id: terminalId,
+        role: "tool",
+        kind: "terminal",
+        text: `${existing?.text ?? ""}${stdin}\n`,
+        threadId,
+      });
+    });
   }
 
   #addUserInputRequest(
@@ -457,15 +417,14 @@ class MessagesStore {
   ): void {
     const questions = Array.isArray(params.questions) ? params.questions as UserInputQuestion[] : [];
     const request: UserInputRequest = { rpcId, questions, status: "pending" };
-    const id = `user-input-${stableRequestId("input", rpcId, params)}`;
-    this.#upsert(threadId, {
-      id,
+    this.#update(threadId, (state) => upsertRequest(state, turnId, {
+      id: `user-input-${stableRequestId("input", rpcId, params)}`,
       role: "assistant",
       kind: "user-input-request",
       text: questions.map((question) => question.question).join("\n"),
       threadId,
       userInputRequest: request,
-    }, turnId);
+    }));
   }
 
   #addApproval(
@@ -492,14 +451,14 @@ class MessagesStore {
       requestedPermissions: isRecord(params.permissions) ? params.permissions : undefined,
       status: "pending",
     };
-    this.#upsert(threadId, {
+    this.#update(threadId, (state) => upsertRequest(state, turnId, {
       id: `approval-${id}`,
       role: "approval",
       kind: "approval-request",
       text: approval.description,
       threadId,
       approval,
-    }, turnId);
+    }));
   }
 
   #addNotice(
@@ -509,30 +468,30 @@ class MessagesStore {
     params: Record<string, unknown>,
   ): void {
     let text = stringValue(params.message) || stringValue(params.summary) || stringValue(params.error);
+    if (isRecord(params.error)) text = stringValue(params.error.message) || text;
+    if (method === "error") {
+      this.#update(threadId, (state) => addEntry(state, turnId, errorNotice(threadId, turnId, text || "Unknown error")));
+      return;
+    }
     if (method === "deprecationNotice" && stringValue(params.details)) {
       text = `${text}\n${stringValue(params.details)}`;
     }
     if (method === "model/rerouted") {
       text = `Model changed from ${stringValue(params.fromModel)} to ${stringValue(params.toModel)}${stringValue(params.reason) ? `: ${stringValue(params.reason)}` : ""}`;
     }
-    this.#upsert(threadId, {
-      id: `${method}-${threadId}-${Date.now()}`,
+    this.#update(threadId, (state) => addEntry(state, turnId, {
+      id: `${method}-${turnId ?? threadId}-${text}`,
       role: "tool",
-      kind: method === "error" ? "error" : "warning",
-      text: text || "Unknown error",
+      kind: "warning",
+      text: text || "Unknown warning",
       threadId,
-    }, turnId);
+    }));
   }
 
   #resolveRequestByRpcId(threadId: string, rpcId: string | number): void {
-    const transcript = this.#ensureTranscript(threadId);
-    const message = transcript.messages.find((candidate) =>
+    const request = this.#state(threadId)?.requests.find((candidate) =>
       String(candidate.approval?.rpcId ?? candidate.userInputRequest?.rpcId ?? "") === String(rpcId));
-    if (message) this.#resolveRequest(threadId, message.id);
-  }
-
-  #resolveRequest(threadId: string, messageId: string): void {
-    this.#setTranscript(threadId, removeTranscriptMessage(this.#ensureTranscript(threadId), messageId));
+    if (request) this.#update(threadId, (state) => removeRequest(state, request.id));
   }
 
   #findApproval(approvalId: string): {
@@ -540,27 +499,31 @@ class MessagesStore {
     messageId: string;
     approval: ApprovalRequest;
   } | null {
-    for (const [threadId, transcript] of this.#transcripts) {
-      const message = transcript.messages.find((candidate) => candidate.approval?.id === approvalId);
-      if (message?.approval) return { threadId, messageId: message.id, approval: message.approval };
+    for (const [threadId, state] of this.#threads) {
+      const request = state.requests.find((candidate) => candidate.approval?.id === approvalId);
+      if (request?.approval) return { threadId, messageId: request.id, approval: request.approval };
     }
     return null;
   }
 
-  #upsert(threadId: string, message: Message, turnId?: string | null): void {
-    this.#setTranscript(threadId, upsertTranscriptMessage(this.#ensureTranscript(threadId), message, turnId));
+  #activeTurnId(threadId: string): string | null {
+    const state = this.#state(threadId);
+    return state ? activeTurn(state)?.id ?? null : null;
   }
 
-  #transcript(threadId: string | null): ThreadTranscript | null {
-    return threadId ? this.#transcripts.get(threadId) ?? null : null;
+  #state(threadId: string | null): ThreadState | null {
+    return threadId ? this.#threads.get(threadId) ?? null : null;
   }
 
-  #ensureTranscript(threadId: string): ThreadTranscript {
-    return this.#transcripts.get(threadId) ?? createThreadTranscript(threadId);
+  #update(threadId: string, update: (state: ThreadState) => ThreadState): void {
+    const current = this.#threads.get(threadId) ?? createThreadState(threadId);
+    const next = update(current);
+    if (next !== current) this.#threads = new Map(this.#threads).set(threadId, next);
   }
 
-  #setTranscript(threadId: string, transcript: ThreadTranscript): void {
-    this.#transcripts = new Map(this.#transcripts).set(threadId, transcript);
+  #setHistory(threadId: string, update: Partial<HistoryState>): void {
+    const current = this.#history.get(threadId) ?? { loaded: false, error: null, olderCursor: null, loadingOlder: false };
+    this.#history = new Map(this.#history).set(threadId, { ...current, ...update });
   }
 
   #view(threadId: string | null): ThreadPresentation {
@@ -573,7 +536,7 @@ class MessagesStore {
 }
 
 function emptyPresentation(): ThreadPresentation {
-  return { plan: [], planExplanation: null, statusDetail: null, reasoningItemId: null };
+  return { plan: [], planExplanation: null };
 }
 
 function extractThreadId(params: Record<string, unknown>): string | null {
@@ -585,17 +548,9 @@ function extractTurnId(params: Record<string, unknown>): string | null {
   return firstString(params.turnId, params.turn_id, turn?.id);
 }
 
-function itemIdFromParams(params: Record<string, unknown>, fallback: string): string {
-  return firstString(params.itemId, params.item_id) ?? fallback;
-}
-
 function stableRequestId(prefix: string, rpcId: string | number, params: Record<string, unknown>): string {
   return firstString(params.approvalId, params.itemId, params.item_id, params.callId, params.call_id)
     ?? `${prefix}-${String(rpcId)}`;
-}
-
-function isPendingRequest(message: Message): boolean {
-  return message.approval?.status === "pending" || message.userInputRequest?.status === "pending";
 }
 
 function isApprovalMethod(method: string): boolean {
@@ -693,7 +648,7 @@ function getStore(): MessagesStore {
     const store = new MessagesStore();
     global[STORE_KEY] = store;
     socket.onMessage((message) => store.handleMessage(message));
-    threads.onLoaded((threadId, turns) => store.hydrateThread(threadId, turns));
+    threads.onResumed((threadId) => void store.loadLatest(threadId));
   }
   return global[STORE_KEY] as MessagesStore;
 }

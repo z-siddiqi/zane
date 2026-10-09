@@ -13,26 +13,34 @@ describe("Anchor partial-turn replay", () => {
   beforeEach(clearRelaySnapshots);
   afterEach(clearRelaySnapshots);
 
-  test("retains streamed text until the turn completes", () => {
+  test("holds only items that are still streaming", () => {
     recordRelayMessage({
       method: "turn/started",
       params: { threadId, turn: { id: turnId, status: "inProgress" } },
     });
     recordRelayMessage({
       method: "item/started",
-      params: {
-        threadId,
-        turnId,
-        item: {
-          id: "user-1",
-          type: "userMessage",
-          content: [{ type: "text", text: "Do the thing", text_elements: [] }],
-        },
-      },
+      params: { threadId, turnId, item: { id: "user-1", type: "userMessage", content: [] } },
+    });
+    recordRelayMessage({
+      method: "item/started",
+      params: { threadId, turnId, item: { id: "cmd-1", type: "commandExecution", command: "ls" } },
+    });
+    recordRelayMessage({
+      method: "item/commandExecution/outputDelta",
+      params: { threadId, turnId, itemId: "cmd-1", delta: "a.txt\n" },
+    });
+    recordRelayMessage({
+      method: "item/started",
+      params: { threadId, turnId, item: { id: "agent-1", type: "agentMessage", text: "" } },
     });
     recordRelayMessage({
       method: "item/agentMessage/delta",
       params: { threadId, turnId, itemId: "agent-1", delta: "One" },
+    });
+    recordRelayMessage({
+      method: "item/completed",
+      params: { threadId, turnId, item: { id: "cmd-1", type: "commandExecution", command: "ls" } },
     });
     recordRelayMessage({
       method: "item/agentMessage/delta",
@@ -44,7 +52,12 @@ describe("Anchor partial-turn replay", () => {
       params: {
         threadId,
         turnId,
-        items: [{ itemId: "agent-1", role: "assistant", text: "One steady" }],
+        items: [{
+          itemId: "agent-1",
+          role: "assistant",
+          text: "One steady",
+          item: { id: "agent-1", type: "agentMessage", text: "" },
+        }],
       },
     });
 

@@ -14,7 +14,6 @@
     import UserInputPrompt from "../lib/components/UserInputPrompt.svelte";
     import PlanCard from "../lib/components/PlanCard.svelte";
     import WorkingStatus from "../lib/components/WorkingStatus.svelte";
-    import Reasoning from "../lib/components/Reasoning.svelte";
     import PromptInput from "../lib/components/PromptInput.svelte";
 
     const themeIcons = { system: "◐", light: "○", dark: "●" } as const;
@@ -28,13 +27,13 @@
     let modeUserOverride = false;
     let trackedPlanId: string | null = null;
     let container: HTMLDivElement | undefined;
-    let turnStartTime = $state<number | undefined>(undefined);
     let sendError = $state<string | null>(null);
     let queuedMessage = $state<{ text: string } | null>(null);
     let availableSkills = $state<Skill[]>([]);
 
     const threadId = $derived(route.params.id);
     const cwd = $derived(threads.info(threadId ?? null)?.cwd);
+    const turnActive = $derived(messages.turnStatus === "InProgress");
     const selectedModelOption = $derived(models.options.find((option) => option.value === model) ?? null);
 
 
@@ -89,14 +88,6 @@
     $effect(() => {
         if (messages.current.length && container) {
             container.scrollTop = container.scrollHeight;
-        }
-    });
-
-    $effect(() => {
-        if ((messages.turnStatus ?? "").toLowerCase() === "inprogress" && !turnStartTime) {
-            turnStartTime = Date.now();
-        } else if ((messages.turnStatus ?? "").toLowerCase() !== "inprogress") {
-            turnStartTime = undefined;
         }
     });
 
@@ -200,8 +191,7 @@
 
     // Handle queued follow-up: when turn completes, auto-send the queued message
     $effect(() => {
-        const status = (messages.turnStatus ?? "").toLowerCase();
-        if (status !== "inprogress" && queuedMessage && threadId) {
+        if (!turnActive && queuedMessage && threadId) {
             const queued = queuedMessage;
             queuedMessage = null;
             handleSubmit(queued.text);
@@ -232,9 +222,28 @@
         {#if messages.current.length === 0}
             <div class="empty row">
                 <span class="empty-prompt">&gt;</span>
-                <span class="empty-text">No messages yet. Start a conversation.</span>
+                {#if messages.loadError}
+                    <span class="empty-text">Couldn't load this thread: {messages.loadError}</span>
+                    {#if threadId}
+                        <button type="button" class="retry-btn" onclick={() => messages.loadLatest(threadId)}>Retry</button>
+                    {/if}
+                {:else}
+                    <span class="empty-text">
+                        {messages.isLoading ? "Loading…" : "No messages yet. Start a conversation."}
+                    </span>
+                {/if}
             </div>
         {:else}
+            {#if messages.canLoadOlder && threadId}
+                <button
+                    type="button"
+                    class="load-older"
+                    disabled={messages.isLoadingOlder}
+                    onclick={() => messages.loadOlder(threadId)}
+                >
+                    {messages.isLoadingOlder ? "Loading…" : "Load earlier"}
+                </button>
+            {/if}
             {#each messages.current as message (message.id)}
                 {#if message.role === "approval" && message.approval}
                     <ApprovalPrompt
@@ -262,7 +271,7 @@
                 {:else if message.kind === "plan"}
                     <PlanCard
                         {message}
-                        disabled={(messages.turnStatus ?? "").toLowerCase() === "inprogress" || !socket.isHealthy}
+                        disabled={turnActive || !socket.isHealthy}
                         latest={message.id === lastPlanId}
                         onApprove={() => handlePlanApprove(message.id)}
                     />
@@ -271,21 +280,11 @@
                 {/if}
             {/each}
 
-            {#if messages.isReasoningStreaming}
-                <div class="streaming-reasoning">
-                    <Reasoning
-                        content={messages.streamingReasoningText}
-                        isStreaming={true}
-                        defaultOpen={true}
-                    />
-                </div>
-            {/if}
-
-            {#if (messages.turnStatus ?? "").toLowerCase() === "inprogress" && !messages.isReasoningStreaming}
+            {#if turnActive && !messages.isReasoningStreaming}
                 <WorkingStatus
-                    detail={messages.statusDetail ?? messages.planExplanation}
+                    detail={messages.planExplanation}
                     plan={messages.plan}
-                    startTime={turnStartTime}
+                    startTime={messages.activeTurnStartedAt ?? undefined}
                 />
             {/if}
         {/if}
@@ -319,10 +318,10 @@
         {mode}
         modelOptions={models.options}
         modelsLoading={models.status === "loading"}
-        turnActive={(messages.turnStatus ?? "").toLowerCase() === "inprogress"}
+        {turnActive}
         skills={availableSkills}
         {cwd}
-        onStop={(messages.turnStatus ?? "").toLowerCase() === "inprogress" ? handleStop : undefined}
+        onStop={turnActive ? handleStop : undefined}
         onSubmit={handleSubmit}
         onSteer={threadId ? (text) => {
             messages.steer(threadId, text).catch((error) => {
@@ -360,8 +359,22 @@
         padding: var(--space-sm) 0;
     }
 
-    .streaming-reasoning {
-        padding: var(--space-xs) var(--space-md);
+    .load-older {
+        display: block;
+        margin: 0 auto var(--space-sm);
+        padding: var(--space-xs) var(--space-sm);
+        background: transparent;
+        border: 1px solid var(--cli-border);
+        border-radius: var(--radius-sm);
+        color: var(--cli-text-muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        cursor: pointer;
+    }
+
+    .load-older:hover:not(:disabled) {
+        background: var(--cli-bg-hover);
+        color: var(--cli-text);
     }
 
     .empty {
