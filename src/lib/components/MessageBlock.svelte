@@ -16,8 +16,10 @@
   let messageEl: HTMLDivElement | undefined;
 
   const isReasoning = $derived(message.role === "assistant" && message.kind === "reasoning");
+  const isNotice = $derived(message.kind === "error" || message.kind === "warning");
   const isTool = $derived(
     message.role === "tool" &&
+    !isNotice &&
     message.kind !== "terminal" &&
     message.kind !== "wait" &&
     message.kind !== "compaction"
@@ -93,6 +95,11 @@
       <div class="wait-line row">
         <span class="text dim">{message.text}</span>
       </div>
+    </div>
+  {:else if isNotice}
+    <div class="message-line notice row">
+      <span class="prefix" style:color={message.kind === "error" ? "var(--cli-error)" : "var(--cli-warning)"}>!</span>
+      <span class="text" class:dim={message.kind === "warning"}>{message.text}</span>
     </div>
   {:else if isCompaction}
     <div class="message-line compaction row">

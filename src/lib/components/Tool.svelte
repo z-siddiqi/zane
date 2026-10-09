@@ -78,6 +78,10 @@
       return { title: match?.[1] || "Image", content: "" };
     }
 
+    if (kind === "diff") {
+      return { title: "Changes", content: text };
+    }
+
     if (kind === "plan") {
       return { title: "Proposed Plan", content: text };
     }
@@ -92,6 +96,8 @@
 
   const statusConfig = $derived.by(() => {
     const exitCode = message.metadata?.exitCode;
+    // Only actions have an outcome; searches, diffs, plans and the like don't.
+    const isAction = message.kind === "command" || message.kind === "file" || message.kind === "mcp";
     if (message.awaitingApproval) {
       return { icon: "pending", label: "Awaiting approval", color: "var(--cli-warning)" };
     }
@@ -107,7 +113,7 @@
     if (exitCode !== undefined && exitCode !== 0) {
       return { icon: "x", label: `Exit ${exitCode}`, color: "var(--cli-error)" };
     }
-    return { icon: "check", label: "Done", color: "var(--cli-success)" };
+    return isAction ? { icon: "check", label: "Done", color: "var(--cli-success)" } : null;
   });
 
   const hasContent = $derived(toolInfo.content && toolInfo.content.trim().length > 0);
@@ -174,21 +180,23 @@
 
     <span class="tool-title">{toolInfo.title}</span>
 
-    <span class="tool-status row" style:color={statusConfig.color}>
-      {#if statusConfig.icon === "check"}
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <polyline points="20 6 9 17 4 12"/>
-        </svg>
-      {:else if statusConfig.icon === "x"}
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="M18 6 6 18"/>
-          <path d="m6 6 12 12"/>
-        </svg>
-      {:else}
-        <ShimmerDot color={statusConfig.color} />
-      {/if}
-      <span class="status-label">{statusConfig.label}</span>
-    </span>
+    {#if statusConfig}
+      <span class="tool-status row" style:color={statusConfig.color}>
+        {#if statusConfig.icon === "check"}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        {:else if statusConfig.icon === "x"}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        {:else}
+          <ShimmerDot color={statusConfig.color} />
+        {/if}
+        <span class="status-label">{statusConfig.label}</span>
+      </span>
+    {/if}
 
     {#if hasContent}
       <svg
