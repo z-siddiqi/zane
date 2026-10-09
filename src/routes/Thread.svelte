@@ -123,9 +123,7 @@
             params.collaborationMode = collaboration;
         }
 
-        socket.request("turn/start", params).catch((error) => {
-            sendError = error instanceof Error ? error.message : "Failed to send message";
-        });
+        messages.startTurn(threadId, inputText, params);
     }
 
     function collaborationMode() {
@@ -254,6 +252,13 @@
                     />
                 {:else}
                     <MessageBlock {message} />
+                    {#if message.delivery?.error && threadId}
+                        <div class="send-failed row">
+                            <span class="error-text">Not sent: {message.delivery.error}</span>
+                            <button type="button" class="retry-btn" onclick={() => messages.retrySend(threadId, message.id)}>Retry</button>
+                            <button type="button" class="retry-btn" onclick={() => messages.discardSend(threadId, message.id)}>Discard</button>
+                        </div>
+                    {/if}
                 {/if}
             {/each}
 
@@ -342,6 +347,13 @@
         overflow-y: auto;
         overflow-x: hidden;
         padding: var(--space-sm) 0;
+    }
+
+    .send-failed {
+        --row-gap: var(--space-sm);
+        padding: var(--space-xs) var(--space-md);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
     }
 
     .load-older {

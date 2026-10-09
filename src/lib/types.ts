@@ -143,6 +143,8 @@ export interface Message {
   streaming?: boolean;
   /** A pending approval is holding this item. */
   awaitingApproval?: boolean;
+  /** Sent by us but not yet recorded by codex; `error` is set if sending failed. */
+  delivery?: { error: string | null };
 }
 
 // JSON-RPC style message envelope

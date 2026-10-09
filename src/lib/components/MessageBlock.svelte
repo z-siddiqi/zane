@@ -80,7 +80,7 @@
   });
 </script>
 
-<div class="message-block {prefixConfig.bgClass}" bind:this={messageEl}>
+<div class="message-block {prefixConfig.bgClass}" class:sending={!!message.delivery && !message.delivery.error} bind:this={messageEl}>
   {#if isReasoning}
     <Reasoning
       content={message.text}
@@ -136,6 +136,10 @@
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: 1.6;
+  }
+
+  .message-block.sending {
+    opacity: 0.6;
   }
 
   .message-block.user-bg {

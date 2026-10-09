@@ -24,7 +24,7 @@ import {
   type TurnSnapshot,
 } from "./thread-state";
 import { codexTextInput } from "./codex-input";
-import { ConnectionError, socket } from "./socket.svelte";
+import { ConnectionError, randomId, socket } from "./socket.svelte";
 import { threads } from "./threads.svelte";
 
 const STORE_KEY = "__zane_messages_store__";
@@ -45,6 +45,16 @@ interface HistoryState {
   loadingOlder: boolean;
 }
 
+/** A prompt we've sent that codex hasn't recorded yet. */
+interface OutgoingMessage {
+  id: string;
+  text: string;
+  /** Full `turn/start` params, kept for retries. */
+  params: Record<string, unknown>;
+  turnId: string | null;
+  error: string | null;
+}
+
 interface TurnsPage {
   data: TurnSnapshot[];
   nextCursor: string | null;
@@ -60,6 +70,7 @@ class MessagesStore {
   #history = $state<Map<string, HistoryState>>(new Map());
   #presentation = $state<Map<string, ThreadPresentation>>(new Map());
   #approvedPlanIds = $state<Set<string>>(new Set());
+  #outbox = $state<Map<string, OutgoingMessage[]>>(new Map());
   #interruptPending = new Set<string>();
   #execCommands = new Map<string, string>();
 
@@ -67,13 +78,19 @@ class MessagesStore {
     const state = this.#state(threads.currentId);
     if (!state) return [];
     const gated = new Set(state.requests.map((request) => request.approval?.itemId).filter(Boolean));
-    const messages = threadMessages(state);
-    if (gated.size === 0 && this.#approvedPlanIds.size === 0) return messages;
-    return messages.map((message) => {
+    const outgoing: Message[] = this.#outgoing(state.threadId).map((entry) => ({
+      id: entry.id,
+      threadId: state.threadId,
+      role: "user",
+      text: entry.text,
+      delivery: { error: entry.error },
+    }));
+    const messages = threadMessages(state).map((message): Message => {
       if (this.#approvedPlanIds.has(message.id)) return { ...message, planStatus: "approved" };
       if (gated.has(message.id)) return { ...message, awaitingApproval: true };
       return message;
     });
+    return [...messages, ...outgoing];
   }
 
   /** Pending approvals and questions for the current thread, oldest first. */
@@ -161,6 +178,7 @@ class MessagesStore {
       ...(extendsHistory ? { olderCursor: page.nextCursor } : {}),
     });
     this.#afterSnapshot(threadId);
+    this.#pruneOutbox(threadId);
   }
 
   async loadOlder(threadId: string): Promise<void> {
@@ -176,6 +194,22 @@ class MessagesStore {
     } finally {
       this.#setHistory(threadId, { loadingOlder: false });
     }
+  }
+
+  /** Start a turn, showing `text` straight away until codex records the real user message. */
+  startTurn(threadId: string, text: string, params: Record<string, unknown>): void {
+    const entry: OutgoingMessage = { id: `outgoing-${randomId()}`, text, params, turnId: null, error: null };
+    this.#setOutgoing(threadId, [...this.#outgoing(threadId), entry]);
+    void this.#deliver(threadId, entry.id);
+  }
+
+  retrySend(threadId: string, id: string): void {
+    this.#updateOutgoing(threadId, id, { error: null });
+    void this.#deliver(threadId, id);
+  }
+
+  discardSend(threadId: string, id: string): void {
+    this.#setOutgoing(threadId, this.#outgoing(threadId).filter((entry) => entry.id !== id));
   }
 
   async steer(threadId: string, text: string): Promise<void> {
@@ -354,10 +388,51 @@ class MessagesStore {
     return false;
   }
 
+  async #deliver(threadId: string, id: string): Promise<void> {
+    const entry = this.#outgoing(threadId).find((candidate) => candidate.id === id);
+    if (!entry) return;
+    try {
+      const { turn } = await socket.request<{ turn?: { id?: string } }>("turn/start", entry.params);
+      if (turn?.id) {
+        this.#updateOutgoing(threadId, id, { turnId: turn.id });
+        this.#pruneOutbox(threadId);
+      } else {
+        this.discardSend(threadId, id);
+      }
+    } catch (error) {
+      this.#updateOutgoing(threadId, id, { error: error instanceof Error ? error.message : "Failed to send" });
+    }
+  }
+
+  /** Drop outgoing prompts whose turn now carries codex's own user message. */
+  #pruneOutbox(threadId: string): void {
+    const outgoing = this.#outgoing(threadId);
+    const state = this.#state(threadId);
+    if (!outgoing.length || !state) return;
+    const recorded = new Set(state.turns
+      .filter((turn) => turn.items.some((item) => item.role === "user"))
+      .map((turn) => turn.id));
+    const pending = outgoing.filter((entry) => !entry.turnId || !recorded.has(entry.turnId));
+    if (pending.length !== outgoing.length) this.#setOutgoing(threadId, pending);
+  }
+
+  #outgoing(threadId: string): OutgoingMessage[] {
+    return this.#outbox.get(threadId) ?? [];
+  }
+
+  #setOutgoing(threadId: string, entries: OutgoingMessage[]): void {
+    this.#outbox = new Map(this.#outbox).set(threadId, entries);
+  }
+
+  #updateOutgoing(threadId: string, id: string, update: Partial<OutgoingMessage>): void {
+    this.#setOutgoing(threadId, this.#outgoing(threadId).map((entry) => entry.id === id ? { ...entry, ...update } : entry));
+  }
+
   /** Store-side effects of transcript events; the transcript itself is handled by `applyNotification`. */
   #afterTranscriptEvent(threadId: string, method: string, params: Record<string, unknown>): void {
     const item = isRecord(params.item) ? params.item : null;
     const itemId = typeof item?.id === "string" ? item.id : null;
+    if (item?.type === "userMessage") this.#pruneOutbox(threadId);
     if (method === "turn/started") {
       this.#interruptPending.delete(threadId);
       this.#presentation = new Map(this.#presentation).set(threadId, emptyPresentation());
