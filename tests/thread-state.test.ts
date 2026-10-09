@@ -171,7 +171,14 @@ describe("live streaming", () => {
     expect(latestTurnStatus(state)).toBe("Interrupted");
     expect(threadMessages(state).some((message) => message.streaming)).toBe(false);
     expect(state.requests).toEqual([]);
-    expect(texts(state).at(-1)).toBe("Half way");
+    expect(texts(state).slice(-2)).toEqual(["Half way", "Interrupted"]);
+  });
+
+  test("an interrupted turn stays marked after a reload", () => {
+    const state = applySnapshot(createThreadState(threadId), [
+      { id: turn1, status: "interrupted", items: [user("u1", "Do it")] },
+    ], { latest: true });
+    expect(texts(state)).toEqual(["Do it", "Interrupted"]);
   });
 
   test("an error notification and the turn's error render once", () => {

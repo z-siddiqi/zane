@@ -197,8 +197,8 @@ export function turnCompleted(state: ThreadState, turn: TurnSnapshot): ThreadSta
     status: normalizeStatus(turn.status) ?? "Completed",
     items: current.items.map((item) => item.streaming ? { ...item, streaming: false } : item),
   }));
-  const error = turnErrorMessage(state.threadId, turnId, turn);
-  if (error) next = addEntry(next, turnId, error);
+  const outcome = turnOutcome(state.threadId, turnId, turn);
+  if (outcome) next = addEntry(next, turnId, outcome);
   // Requests die with their turn; codex will not accept answers to them anymore.
   return { ...next, requests: next.requests.filter((request) => request.turnId !== turnId) };
 }
@@ -312,8 +312,8 @@ function turnFromSnapshot(threadId: string, turn: TurnSnapshot): TurnState | nul
     const message = messageFromItem(threadId, turn.id, item);
     if (message) items.push(message);
   }
-  const error = turnErrorMessage(threadId, turn.id, turn);
-  if (error) items.push({ ...error, turnId: turn.id, local: true });
+  const outcome = turnOutcome(threadId, turn.id, turn);
+  if (outcome) items.push({ ...outcome, turnId: turn.id, local: true });
   return {
     id: turn.id,
     status: normalizeStatus(turn.status) ?? "Completed",
@@ -322,9 +322,12 @@ function turnFromSnapshot(threadId: string, turn: TurnSnapshot): TurnState | nul
   };
 }
 
-function turnErrorMessage(threadId: string, turnId: string, turn: TurnSnapshot): Message | null {
-  const text = turn.error?.message;
-  return text ? errorNotice(threadId, turnId, text) : null;
+/** A note for turns that didn't finish normally: its error, or that it was interrupted. */
+function turnOutcome(threadId: string, turnId: string, turn: TurnSnapshot): Message | null {
+  const error = turn.error?.message;
+  if (error) return errorNotice(threadId, turnId, error);
+  if (normalizeStatus(turn.status) !== "Interrupted") return null;
+  return { id: `interrupted-${turnId}`, threadId, role: "tool", kind: "warning", text: "Interrupted" };
 }
 
 /** Shared id so the `error` notification and `turn.error` render once. */
