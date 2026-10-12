@@ -111,8 +111,9 @@ class MessagesStore {
   }
 
   /** True until the current thread's first page of history arrives. */
+  /** True until the current thread's first page of history arrives, including before it's attached. */
   get isLoading(): boolean {
-    return !!threads.currentId && !this.#history.get(threads.currentId)?.loaded;
+    return !threads.currentId || !this.#history.get(threads.currentId)?.loaded;
   }
 
   get loadError(): string | null {
