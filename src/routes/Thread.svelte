@@ -223,7 +223,7 @@
                 {#if messages.loadError}
                     <span class="empty-text">Couldn't load this thread: {messages.loadError}</span>
                     {#if threadId}
-                        <button type="button" class="retry-btn" onclick={() => messages.loadLatest(threadId)}>Retry</button>
+                        <button type="button" class="retry-btn" onclick={() => threads.open(threadId)}>Retry</button>
                     {/if}
                 {:else}
                     <span class="empty-text">

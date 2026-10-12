@@ -30,7 +30,8 @@ export interface StartThreadOptions {
   personality?: Personality;
 }
 
-type ThreadResumedHandler = (threadId: string) => void;
+/** `error` is set when the thread couldn't be attached (and won't be retried automatically). */
+type ThreadResumedHandler = (threadId: string, error: Error | null) => void;
 
 const DEFAULT_SETTINGS: ThreadSettings = {
   model: "",
@@ -80,7 +81,7 @@ class ThreadsStore {
     return this.#infoById.get(threadId) ?? this.list.find((thread) => thread.id === threadId) ?? null;
   }
 
-  /** Called whenever a thread is (re)attached, so its history can be (re)loaded. */
+  /** Called whenever a thread is (re)attached, so its history can be (re)loaded, or fails to attach. */
   onResumed(handler: ThreadResumedHandler): () => void {
     this.#resumedHandlers.add(handler);
     return () => this.#resumedHandlers.delete(handler);
@@ -378,9 +379,10 @@ class ThreadsStore {
         this.#resumeRetryTimers.set(threadId, timer);
         return;
       }
-      // A dropped connection resumes again on reconnect.
+      // A dropped connection resumes again on reconnect; anything else is reported.
       if (!(error instanceof ConnectionError)) {
-        console.warn(`Failed to resume thread ${threadId}:`, error);
+        const failure = error instanceof Error ? error : new Error(String(error));
+        for (const handler of this.#resumedHandlers) handler(threadId, failure);
       }
     }
   }
@@ -417,7 +419,7 @@ class ThreadsStore {
     const { turns: _turns, ...info } = thread;
     this.#infoById = new Map(this.#infoById).set(info.id, info);
     if (isNew || this.list.some((candidate) => candidate.id === info.id)) this.#upsertThread(info);
-    for (const handler of this.#resumedHandlers) handler(info.id);
+    for (const handler of this.#resumedHandlers) handler(info.id, null);
   }
 
   #upsertThread(thread: ThreadInfo) {

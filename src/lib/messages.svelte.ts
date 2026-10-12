@@ -181,6 +181,11 @@ class MessagesStore {
     this.#pruneOutbox(threadId);
   }
 
+  /** The thread couldn't be attached at all, so there's no history to load. */
+  failLoad(threadId: string, message: string): void {
+    this.#setHistory(threadId, { error: message });
+  }
+
   async loadOlder(threadId: string): Promise<void> {
     const history = this.#history.get(threadId);
     if (!history?.olderCursor || history.loadingOlder) return;
@@ -732,7 +737,10 @@ function getStore(): MessagesStore {
     const store = new MessagesStore();
     global[STORE_KEY] = store;
     socket.onMessage((message) => store.handleMessage(message));
-    threads.onResumed((threadId) => void store.loadLatest(threadId));
+    threads.onResumed((threadId, error) => {
+      if (error) store.failLoad(threadId, error.message);
+      else void store.loadLatest(threadId);
+    });
   }
   return global[STORE_KEY] as MessagesStore;
 }
