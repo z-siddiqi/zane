@@ -167,33 +167,6 @@ export interface PlanStep {
   status: PlanStepStatus;
 }
 
-// Planning questions
-export type PlanningQuestionType = "choice" | "multi" | "text" | "scale" | "confirm";
-
-export interface PlanningQuestionOption {
-  id: string;
-  label: string;
-  description?: string;
-}
-
-export interface PlanningQuestion {
-  id: string;
-  type: PlanningQuestionType;
-  question: string;
-  options?: PlanningQuestionOption[];
-  min?: number;
-  max?: number;
-  labels?: [string, string];
-  placeholder?: string;
-}
-
-export interface PlanningAnswer {
-  questionId: string;
-  value: string | string[] | number | boolean;
-}
-
-export type PlanningPhase = "design" | "review" | "final";
-
 export type ModeKind = "plan" | "code";
 
 export interface CollaborationMode {

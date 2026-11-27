@@ -1,4 +1,4 @@
-import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, RpcMessage, ThreadSettings, TokenUsage, ThreadStatus as ThreadStatusType } from "./types";
+import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, RpcMessage, ThreadSettings } from "./types";
 import { codexTextInput } from "./codex-input";
 import { ConnectionError, socket } from "./socket.svelte";
 import { models } from "./models.svelte";
@@ -47,8 +47,6 @@ class ThreadsStore {
   currentId = $state<string | null>(null);
   loading = $state(false);
   nextCursor = $state<string | null>(null);
-  #threadStatusById = $state<Map<string, ThreadStatusType>>(new Map());
-  #tokenUsageById = $state<Map<string, TokenUsage>>(new Map());
   #infoById = $state<Map<string, ThreadInfo>>(new Map());
 
   #settings = $state<Map<string, ThreadSettings>>(new Map());
@@ -56,16 +54,6 @@ class ThreadsStore {
   #resumedHandlers = new Set<ThreadResumedHandler>();
   #unsentTurn: { threadId: string; params: Record<string, unknown> } | null = null;
   #collaborationPresets: CollaborationModeMask[] = [];
-
-  get currentThreadStatus(): ThreadStatusType | null {
-    if (!this.currentId) return null;
-    return this.#threadStatusById.get(this.currentId) ?? null;
-  }
-
-  get currentTokenUsage(): TokenUsage | null {
-    if (!this.currentId) return null;
-    return this.#tokenUsageById.get(this.currentId) ?? null;
-  }
 
   constructor() {
     this.#loadSettings();
@@ -226,20 +214,6 @@ class ThreadsStore {
     };
   }
 
-  setName(threadId: string, name: string) {
-    // Optimistic update
-    this.list = this.list.map((t) => (t.id === threadId ? { ...t, name } : t));
-    socket.request("thread/name/set", { threadId, name }).catch((error) => {
-      console.warn("Failed to rename thread:", error);
-    });
-  }
-
-  compact(threadId: string) {
-    socket.request("thread/compact/start", { threadId }).catch((error) => {
-      console.warn("Failed to compact thread:", error);
-    });
-  }
-
   archive(threadId: string) {
     socket.unsubscribeThread(threadId);
     socket.request("thread/archive", { threadId }).catch((error) => {
@@ -264,15 +238,6 @@ class ThreadsStore {
       navigate("/thread/:id", { params: { id: result.thread.id } });
     } catch (error) {
       console.warn("Failed to fork thread:", error);
-    }
-  }
-
-  async rollback(threadId: string, numTurns = 1) {
-    try {
-      await socket.request("thread/rollback", { threadId, numTurns });
-      await this.#resumeThread(threadId);
-    } catch (error) {
-      console.warn("Failed to roll back thread:", error);
     }
   }
 
@@ -317,35 +282,6 @@ class ThreadsStore {
         this.list = this.list.map((t) =>
           t.id === params.threadId ? { ...t, name: params.name } : t,
         );
-      }
-      return;
-    }
-
-    if (msg.method === "thread/status/changed") {
-      const params = msg.params as { threadId: string; status: ThreadStatusType };
-      if (params?.threadId) {
-        this.#threadStatusById = new Map(this.#threadStatusById).set(params.threadId, params.status);
-      }
-      return;
-    }
-
-    if (msg.method === "thread/tokenUsage/updated") {
-      const params = msg.params as Record<string, unknown> | undefined;
-      const threadId = (params?.threadId as string) || null;
-      if (threadId) {
-        this.#tokenUsageById = new Map(this.#tokenUsageById).set(threadId, {
-          inputTokens: params?.inputTokens as number | undefined,
-          outputTokens: params?.outputTokens as number | undefined,
-          totalTokens: params?.totalTokens as number | undefined,
-        });
-      }
-      return;
-    }
-
-    if (msg.method === "thread/closed") {
-      const params = msg.params as { threadId: string };
-      if (params?.threadId) {
-        this.#threadStatusById = new Map(this.#threadStatusById).set(params.threadId, "NotLoaded");
       }
       return;
     }
