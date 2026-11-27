@@ -52,6 +52,10 @@ export const server = Bun.serve({
       // Forward orbit protocol messages to orbit
       try {
         const obj = JSON.parse(text) as Record<string, unknown>;
+        if (obj.type === "ping") {
+          (ws as WsClient).send(JSON.stringify({ type: "pong" }));
+          return;
+        }
         if (typeof obj.type === "string" && (obj.type as string).startsWith("orbit.")) {
           if (obj.type === "orbit.subscribe" && typeof obj.threadId === "string") {
             const snapshot = relaySnapshot(obj.threadId);
