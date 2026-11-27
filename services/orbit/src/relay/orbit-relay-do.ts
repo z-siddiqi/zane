@@ -53,6 +53,8 @@ export class OrbitRelay extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // Answered at the edge, so heartbeats don't wake a hibernated relay.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
     this.#rebuildFromAttachments();
   }
 
@@ -94,7 +96,6 @@ export class OrbitRelay extends DurableObject<Env> {
       return;
     }
     this.#userId = attachment.userId;
-    if (this.#handlePing(socket, data)) return;
 
     const text = this.#text(data);
     const message = text ? parseJsonMessage(text) : null;
@@ -470,12 +471,6 @@ export class OrbitRelay extends DurableObject<Env> {
     if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
     if (data instanceof Uint8Array) return new TextDecoder().decode(data);
     return null;
-  }
-
-  #handlePing(socket: WebSocket, data: unknown): boolean {
-    if (this.#text(data)?.trim() !== '{"type":"ping"}') return false;
-    this.#send(socket, '{"type":"pong"}');
-    return true;
   }
 
   #pushWorthy(method: string): boolean {
