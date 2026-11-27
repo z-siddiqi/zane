@@ -41,7 +41,7 @@ class ConnectionManager {
     if (socket.status === "connected" || socket.status === "connecting" || socket.status === "reconnecting") {
       return;
     }
-    socket.connect(config.url, auth.token);
+    socket.connect(config.url, () => auth.token);
   }
 
   #clearPendingConnect(): void {

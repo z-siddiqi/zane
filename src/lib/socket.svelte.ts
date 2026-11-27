@@ -43,7 +43,7 @@ class SocketStore {
 
   #socket: WebSocket | null = null;
   #url = "";
-  #token: string | null = null;
+  #getToken: () => string | null = () => null;
   #messageHandlers = new Set<(msg: RpcMessage) => void>();
   #connectHandlers = new Set<() => void>();
   #protocolHandlers = new Set<(msg: Record<string, unknown>) => void>();
@@ -73,12 +73,14 @@ class SocketStore {
     return this.status === "connected" && this.#socket?.readyState === WebSocket.OPEN;
   }
 
-  connect(url: string, token?: string | null) {
+  /** `getToken` is read on every (re)connect so refreshed credentials are picked up. */
+  connect(url: string, getToken: () => string | null = () => null) {
     this.#intentionalDisconnect = false;
-    this.#connect(url, token ?? null);
+    this.#getToken = getToken;
+    this.#connect(url);
   }
 
-  #connect(url: string, token: string | null) {
+  #connect(url: string) {
     if (this.#socket) {
       this.#cleanup();
     }
@@ -92,7 +94,7 @@ class SocketStore {
     }
 
     this.#url = trimmed;
-    this.#token = token;
+    const token = this.#getToken();
     this.status = "connecting";
     this.error = null;
 
@@ -245,7 +247,7 @@ class SocketStore {
     if (this.status === "connected" || this.status === "connecting") return;
     this.#intentionalDisconnect = false;
     this.#clearReconnectTimeout();
-    this.#connect(this.#url, this.#token);
+    this.#connect(this.#url);
   }
 
   subscribeThread(threadId: string): boolean {
@@ -318,7 +320,7 @@ class SocketStore {
       return;
     }
     if (this.#socket?.readyState !== WebSocket.CONNECTING) {
-      this.#connect(this.#url, this.#token);
+      this.#connect(this.#url);
     }
   }
 
@@ -372,7 +374,7 @@ class SocketStore {
     this.#reconnectTimeout = setTimeout(() => {
       this.#reconnectTimeout = null;
       if (!this.#intentionalDisconnect) {
-        this.#connect(this.#url, this.#token);
+        this.#connect(this.#url);
       }
     }, RECONNECT_DELAY);
   }
