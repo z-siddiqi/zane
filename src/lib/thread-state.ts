@@ -207,7 +207,12 @@ export function turnCompleted(state: ThreadState, turn: TurnSnapshot): ThreadSta
   let next = updateTurn(ensureTurn(state, turnId), turnId, (current) => ({
     ...current,
     status: normalizeStatus(turn.status) ?? "Completed",
-    items: current.items.map((item) => item.streaming ? { ...item, streaming: false } : item),
+    items: current.items.map((item) => {
+      if (!item.streaming && item.metadata?.status !== "inProgress") return item;
+      // Whatever was still running ended with the turn (an interrupt kills it, as history later shows).
+      const status = item.metadata?.status === "inProgress" ? "failed" : item.metadata?.status;
+      return { ...item, streaming: false, metadata: item.metadata && { ...item.metadata, status } };
+    }),
   }));
   const outcome = turnOutcome(state.threadId, turnId, turn);
   if (outcome) next = addEntry(next, turnId, outcome);

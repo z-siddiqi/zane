@@ -87,10 +87,19 @@ describe("traceOf", () => {
     ]);
     expect(trace.running?.id).toBe("c2");
     expect(trace.earlier.map((s) => s.id)).toEqual(["f1", "c1"]);
-    expect(trace.diff).toBe("+++ b/a.go\n+x");
+    expect(trace.changes?.diff).toBe("+++ b/a.go\n+x");
+  });
+
+  test("falls back to file edits when there's no live diff", () => {
+    const trace = traceOf([
+      msg("u", { role: "user", text: "go" }),
+      msg("f1", { kind: "file", text: "a.go\n-x\n+y" }),
+      msg("f2", { kind: "file", text: "b.go\n+z\n\na.go\n+w" }),
+    ]);
+    expect(trace.changes?.stats).toEqual({ files: 2, added: 3, removed: 1 });
   });
 
   test("is empty before any steps", () => {
-    expect(traceOf([msg("u", { role: "user", text: "hi" })])).toEqual({ running: null, earlier: [], diff: null });
+    expect(traceOf([msg("u", { role: "user", text: "hi" })])).toEqual({ running: null, earlier: [], changes: null });
   });
 });

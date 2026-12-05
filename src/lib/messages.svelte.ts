@@ -24,6 +24,7 @@ import {
   type TurnSnapshot,
 } from "./thread-state";
 import { codexTextInput } from "./codex-input";
+import { unwrapShell } from "./labels";
 import { ConnectionError, RpcError, randomId, socket } from "./socket.svelte";
 import { threads } from "./threads.svelte";
 
@@ -537,7 +538,10 @@ class MessagesStore {
       itemId: firstString(params.itemId, params.item_id) ?? undefined,
       type,
       description: stringValue(params.reason) || stringValue(request?.message) || approvalDescription(type),
-      command: Array.isArray(rawCommand) ? rawCommand.map(String).join(" ") : stringValue(rawCommand) || undefined,
+      // Show what a person would have typed, not Codex's `zsh -lc '…'` wrapper.
+      command: (Array.isArray(rawCommand)
+        ? (rawCommand.length === 3 && /-l?c$/.test(String(rawCommand[1])) ? String(rawCommand[2]) : rawCommand.map(String).join(" "))
+        : unwrapShell(stringValue(rawCommand))) || undefined,
       cwd: stringValue(params.cwd) || undefined,
       grantRoot: stringValue(params.grantRoot) || undefined,
       toolName: stringValue(params.serverName) || undefined,

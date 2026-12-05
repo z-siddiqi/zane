@@ -1,7 +1,7 @@
 <script lang="ts">
   import { route } from "../router";
   import { agentName } from "../lib/home";
-  import { diffStats, latestThought, traceOf } from "../lib/labels";
+  import { latestThought, traceOf } from "../lib/labels";
   import { messages } from "../lib/messages.svelte";
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
@@ -26,7 +26,7 @@
         : { title: latestThought(messages.current) ?? "Thinking", detail: "" }),
   );
   const tail = $derived(trace.running?.body.trimEnd().split("\n").slice(-TAIL_LINES) ?? []);
-  const stats = $derived(trace.diff ? diffStats(trace.diff) : null);
+  const stats = $derived(trace.changes?.stats);
   const elapsed = $derived.by(() => {
     const started = messages.activeTurnStartedAt;
     if (!turnActive || !started) return null;
@@ -88,7 +88,7 @@
       <p class="empty">{messages.isLoading ? "Loading…" : "No steps in this turn yet."}</p>
     {/if}
 
-    {#if trace.diff && stats}
+    {#if trace.changes && stats}
       <section class="card diff" aria-label="Changes">
         <div class="summary">
           <span class="what">
@@ -100,7 +100,7 @@
           </button>
         </div>
         {#if showDiff}
-          <pre class="patch">{#each trace.diff.split("\n") as line, i (i)}<span class={{ added: /^\+(?!\+\+)/.test(line), removed: /^-(?!--)/.test(line) }}>{line}</span>{"\n"}{/each}</pre>
+          <pre class="patch">{#each trace.changes.diff.split("\n") as line, i (i)}<span class={{ added: /^\+(?!\+\+)/.test(line), removed: /^-(?!--)/.test(line) }}>{line}</span>{"\n"}{/each}</pre>
         {/if}
       </section>
     {/if}
