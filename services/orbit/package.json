@@ -8,8 +8,7 @@
     "types": "bunx wrangler types"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250909.0",
-    "wrangler": "^3.100.0"
+    "wrangler": "4"
   },
   "dependencies": {
     "@simplewebauthn/server": "^11.0.0",

@@ -1,6 +1,6 @@
 name = "orbit"
 main = "src/index.ts"
-compatibility_date = "2025-01-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
@@ -17,15 +17,7 @@ binding = "DB"
 database_name = "zane"
 database_id = "18a74ed9-eb94-4994-99f3-b4ebe5162046"
 
-[[migrations]]
-tag = "v1"
-new_classes = ["OrbitRelay"]
-
-[[migrations]]
-tag = "v2"
-new_classes = ["PasskeyChallengeStore"]
-
-# Auth challenges and device codes moved to D1 (auth_challenges and device_codes tables).
-[[migrations]]
-tag = "v3"
-deleted_classes = ["PasskeyChallengeStore"]
+# SQLite-backed: new Cloudflare accounts can't create key-value Durable Objects.
+[exports.OrbitRelay]
+type = "durable-object"
+storage = "sqlite"

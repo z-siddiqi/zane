@@ -73,11 +73,14 @@ retry_capture() {
 }
 
 wrangler_tty() {
+  # Prefer the project-pinned wrangler (Orbit needs v4 for its Durable Object exports).
+  local bin=wrangler
+  [[ -x node_modules/.bin/wrangler ]] && bin=node_modules/.bin/wrangler
   # Installer is often run via curl|bash (stdin is a pipe). Force tty stdin for wrangler auth flows.
   if [[ -r /dev/tty ]]; then
-    wrangler "$@" < /dev/tty
+    "$bin" "$@" < /dev/tty
   else
-    wrangler "$@"
+    "$bin" "$@"
   fi
 }
 
