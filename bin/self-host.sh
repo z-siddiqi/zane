@@ -388,7 +388,7 @@ echo "$orbit_output"
 orbit_url=$(echo "$orbit_output" | grep -oE 'https://[^ ]+\.workers\.dev' | head -1 || true)
 if ! is_https_url "$orbit_url"; then
   warn "Could not detect orbit URL from deploy output."
-  prompt_for_required_url orbit_url "  Enter your orbit worker URL (e.g. https://orbit.your-subdomain.workers.dev): "
+  prompt_for_required_url orbit_url "  Enter your orbit worker URL (e.g. https://zane.your-subdomain.workers.dev): "
 fi
 pass "Orbit worker deployed: $orbit_url"
 
