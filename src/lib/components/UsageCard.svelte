@@ -78,38 +78,38 @@
   }
 
   .limit-label {
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   .limit-value {
-    color: var(--cli-text);
+    color: var(--text);
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
 
   .limit-reset {
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .bar {
     height: 4px;
     border-radius: 2px;
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
     overflow: hidden;
   }
 
   .bar-fill {
     height: 100%;
-    background: var(--cli-prefix-agent);
+    background: var(--green);
     transition: width var(--transition-fast);
   }
 
   .bar-fill.warning {
-    background: var(--cli-warning);
+    background: var(--amber);
   }
 
   .limit-value.warning {
-    color: var(--cli-warning);
+    color: var(--amber);
   }
 
   .activity {

@@ -52,22 +52,22 @@
 <style>
   .section {
     --stack-gap: 0;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     overflow: hidden;
   }
 
   .section-header {
     padding: var(--space-sm) var(--space-md);
-    background: var(--cli-bg-elevated);
-    border-bottom: 1px solid var(--cli-border);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
   }
 
   .section-title {
     font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   .section-body {
@@ -84,15 +84,15 @@
 
   .setting-label {
     font-size: var(--text-xs);
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .setting-btn {
     padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -100,9 +100,9 @@
   }
 
   .setting-btn:hover {
-    background: var(--cli-selection);
-    color: var(--cli-text);
-    border-color: var(--cli-text-muted);
+    background: var(--green-surface);
+    color: var(--text);
+    border-color: var(--muted);
   }
 
   .btn-group {
@@ -111,13 +111,13 @@
   }
 
   .hint {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
     line-height: 1.5;
     margin: 0;
   }
 
   .hint strong {
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 </style>

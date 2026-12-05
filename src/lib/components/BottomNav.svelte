@@ -48,8 +48,8 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--cli-bg-elevated);
-    border-top: 1px solid var(--cli-border);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
   }
 
   @media (min-width: 640px) {
@@ -64,7 +64,7 @@
     align-items: center;
     gap: 2px;
     padding: var(--space-sm) 0;
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-decoration: none;
@@ -72,7 +72,7 @@
   }
 
   .tab.active {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .icon {
@@ -92,8 +92,8 @@
     min-width: 1rem;
     padding: 0 3px;
     border-radius: 999px;
-    background: var(--cli-warning);
-    color: var(--cli-bg);
+    background: var(--amber);
+    color: var(--bg);
     font-size: 10px;
     font-weight: 600;
     line-height: 1rem;

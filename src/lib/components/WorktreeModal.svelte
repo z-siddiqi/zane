@@ -285,8 +285,8 @@
     z-index: 501;
     width: calc(100% - var(--space-md) * 2);
     max-width: 480px;
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-popover);
     display: flex;
@@ -297,7 +297,7 @@
   .modal-header {
     --split-gap: var(--space-sm);
     padding: var(--space-sm) var(--space-md);
-    border-bottom: 1px solid var(--cli-border);
+    border-bottom: 1px solid var(--line);
   }
 
   .step-indicators {
@@ -311,14 +311,14 @@
     border: none;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     cursor: pointer;
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
 
   .step-tab.active {
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .step-tab:disabled {
@@ -328,7 +328,7 @@
 
   .step-arrow {
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .modal-close {
@@ -339,15 +339,15 @@
     place-items: center;
     background: transparent;
     border: none;
-    color: var(--cli-text-muted);
-    font-size: var(--text-base);
+    color: var(--muted);
+    font-size: var(--text-lg);
     cursor: pointer;
     border-radius: var(--radius-sm);
   }
 
   .modal-close:hover {
-    background: var(--cli-bg-hover);
-    color: var(--cli-text);
+    background: var(--surface-2);
+    color: var(--text);
   }
 
   .modal-body {
@@ -360,9 +360,9 @@
   /* Directory browser (step 1) */
 
   .dir-browser {
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: var(--cli-bg);
+    background: var(--bg);
     max-height: 280px;
     display: flex;
     flex-direction: column;
@@ -373,13 +373,13 @@
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-xs) var(--space-sm);
-    border-bottom: 1px solid var(--cli-border);
+    border-bottom: 1px solid var(--line);
   }
 
   .dir-path {
     font-size: var(--text-xs);
     font-family: var(--font-mono);
-    color: var(--cli-text-dim);
+    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -388,7 +388,7 @@
 
   .dir-hint {
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     flex-shrink: 0;
   }
 
@@ -407,24 +407,24 @@
     padding: var(--space-xs) var(--space-sm);
     background: transparent;
     border: none;
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
   }
 
   .dir-item:hover {
-    background: var(--cli-selection);
+    background: var(--green-surface);
   }
 
   .dir-status {
     padding: var(--space-sm);
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .dir-error {
-    color: var(--cli-error);
+    color: var(--red);
   }
 
   /* Worktree list (step 2) */
@@ -446,8 +446,8 @@
   }
 
   .worktree-item.selected {
-    border-color: var(--cli-prefix-agent);
-    background: color-mix(in srgb, var(--cli-prefix-agent) 10%, transparent);
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 10%, transparent);
   }
 
   .worktree-select {
@@ -461,18 +461,18 @@
     padding: var(--space-xs) var(--space-sm);
     background: transparent;
     border: none;
-    color: var(--cli-text);
+    color: var(--text);
     cursor: pointer;
   }
 
   .worktree-branch {
     font-size: var(--text-xs);
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .worktree-path {
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -496,14 +496,14 @@
   .cancel-btn,
   .back-btn {
     background: transparent;
-    color: var(--cli-text-dim);
-    border: 1px solid var(--cli-border);
+    color: var(--muted);
+    border: 1px solid var(--line);
   }
 
   .confirm-btn {
-    background: var(--cli-prefix-agent);
+    background: var(--green);
     border: none;
-    color: var(--cli-bg);
+    color: var(--bg);
   }
 
   .small-btn:disabled,
@@ -516,21 +516,21 @@
 
   .status-msg {
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .status-error {
-    color: var(--cli-error);
+    color: var(--red);
   }
 
   .status-ok {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .modal-footer {
     --split-gap: var(--space-sm);
     padding: var(--space-sm) var(--space-md);
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
   }
 
   .footer-actions {

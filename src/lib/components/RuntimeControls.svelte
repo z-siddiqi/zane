@@ -190,7 +190,7 @@
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -198,13 +198,13 @@
   }
 
   .tool-btn:hover {
-    background: var(--cli-bg-hover);
-    color: var(--cli-text);
+    background: var(--surface-2);
+    color: var(--text);
   }
 
   .tool-btn.active {
-    background: color-mix(in srgb, var(--cli-prefix-agent) 15%, transparent);
-    color: var(--cli-prefix-agent);
+    background: color-mix(in srgb, var(--green) 15%, transparent);
+    color: var(--green);
   }
 
   .tool-btn svg {
@@ -228,8 +228,8 @@
     overflow-y: auto;
     margin-bottom: var(--space-xs);
     padding: var(--space-xs);
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-popover);
     z-index: 110;
@@ -254,7 +254,7 @@
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-align: left;
@@ -262,12 +262,12 @@
   }
 
   .dropdown-item:hover {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .dropdown-item.selected,
   .check {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   @media (max-width: 560px) {

@@ -342,7 +342,7 @@
         --stack-gap: 0;
         height: 100%;
         padding-bottom: env(safe-area-inset-bottom, 0px);
-        background: var(--cli-bg);
+        background: var(--bg);
     }
 
     /* Transcript */
@@ -365,50 +365,50 @@
         margin: 0 auto var(--space-sm);
         padding: var(--space-xs) var(--space-sm);
         background: transparent;
-        border: 1px solid var(--cli-border);
+        border: 1px solid var(--line);
         border-radius: var(--radius-sm);
-        color: var(--cli-text-muted);
+        color: var(--muted);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         cursor: pointer;
     }
 
     .load-older:hover:not(:disabled) {
-        background: var(--cli-bg-hover);
-        color: var(--cli-text);
+        background: var(--surface-2);
+        color: var(--text);
     }
 
     .empty {
         --row-gap: var(--space-sm);
         padding: var(--space-xl) var(--space-md);
         font-family: var(--font-mono);
-        font-size: var(--text-sm);
+        font-size: var(--text-md);
     }
 
     .empty-prompt {
-        color: var(--cli-prefix-agent);
+        color: var(--green);
     }
 
     .empty-text {
-        color: var(--cli-text-muted);
+        color: var(--muted);
     }
 
     .connection-error {
         --row-gap: var(--space-sm);
         margin: var(--space-sm) var(--space-md);
         padding: var(--space-sm) var(--space-md);
-        background: var(--cli-error-bg);
-        border: 1px solid var(--cli-error);
+        background: var(--red-surface);
+        border: 1px solid var(--red);
         border-radius: var(--radius-md);
         font-family: var(--font-mono);
-        font-size: var(--text-sm);
+        font-size: var(--text-md);
     }
 
     .error-icon {
         justify-content: center;
         width: 1.25rem;
         height: 1.25rem;
-        background: var(--cli-error);
+        background: var(--red);
         color: white;
         border-radius: 50%;
         font-size: var(--text-xs);
@@ -418,16 +418,16 @@
     }
 
     .error-text {
-        color: var(--cli-error);
+        color: var(--red);
         flex: 1;
     }
 
     .retry-btn {
         padding: var(--space-xs) var(--space-sm);
         background: transparent;
-        border: 1px solid var(--cli-error);
+        border: 1px solid var(--red);
         border-radius: var(--radius-sm);
-        color: var(--cli-error);
+        color: var(--red);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         cursor: pointer;
@@ -435,7 +435,7 @@
     }
 
     .retry-btn:hover {
-        background: var(--cli-error);
+        background: var(--red);
         color: white;
     }
 
@@ -444,28 +444,28 @@
         align-items: center;
         gap: var(--space-sm);
         padding: var(--space-xs) var(--space-md);
-        background: color-mix(in srgb, var(--cli-prefix-agent) 10%, var(--cli-bg));
-        border-top: 1px solid var(--cli-border);
+        background: color-mix(in srgb, var(--green) 10%, var(--bg));
+        border-top: 1px solid var(--line);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
-        color: var(--cli-text-muted);
+        color: var(--muted);
     }
 
     .cancel-queue {
         margin-left: auto;
         padding: 2px var(--space-sm);
         background: transparent;
-        border: 1px solid var(--cli-border);
+        border: 1px solid var(--line);
         border-radius: var(--radius-sm);
-        color: var(--cli-text-muted);
+        color: var(--muted);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         cursor: pointer;
     }
 
     .cancel-queue:hover {
-        background: var(--cli-bg-hover);
-        color: var(--cli-text);
+        background: var(--surface-2);
+        color: var(--text);
     }
 
 </style>

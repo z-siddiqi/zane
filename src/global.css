@@ -1,9 +1,10 @@
 @import "./lib/styles/tokens.css";
 @import "./lib/styles/layout.css";
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
 @import "@fontsource/geist-mono/400.css";
 @import "@fontsource/geist-mono/500.css";
-@import "@fontsource/geist-mono/600.css";
-@import "@fontsource/geist-mono/700.css";
 
 * {
   box-sizing: border-box;
@@ -14,9 +15,9 @@ body {
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: var(--font-mono);
-  color: var(--cli-text);
-  background: var(--cli-bg);
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
   transition:
     background var(--transition-fast),
     color var(--transition-fast);
@@ -30,7 +31,6 @@ html {
 #app {
   height: 100%;
 }
-
 
 /* Smooth theme transitions */
 *,
@@ -49,6 +49,13 @@ select {
   font-size: 1rem;
 }
 
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;
@@ -60,10 +67,10 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--cli-border);
+  background: var(--line);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--cli-text-muted);
+  background: var(--faint);
 }

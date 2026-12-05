@@ -69,13 +69,13 @@
     grid-template-columns: minmax(0, 1fr) auto;
     padding: var(--space-xs) 0;
     text-decoration: none;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
     transition: color var(--transition-fast);
   }
 
   .recent-item:hover {
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .recent-preview {
@@ -86,14 +86,14 @@
   }
 
   .recent-time {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     white-space: nowrap;
     font-size: var(--text-xs);
   }
 
   .loading,
   .empty {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 </style>

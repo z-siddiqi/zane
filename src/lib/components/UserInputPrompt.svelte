@@ -154,11 +154,11 @@
 <style>
   .input-card {
     margin: var(--space-xs) var(--space-md);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     overflow: hidden;
   }
 
@@ -168,11 +168,11 @@
 
   .card-header {
     padding: var(--space-sm) var(--space-md);
-    border-bottom: 1px solid var(--cli-border);
+    border-bottom: 1px solid var(--line);
   }
 
   .header-label {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
     font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
@@ -187,16 +187,16 @@
   }
 
   .question-section.has-border {
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
   }
 
   .question-header {
-    color: var(--cli-text);
+    color: var(--text);
     font-weight: 500;
   }
 
   .question-text {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
@@ -215,9 +215,9 @@
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     text-align: left;
     cursor: pointer;
     transition: all var(--transition-fast);
@@ -225,17 +225,17 @@
   }
 
   .option-btn:hover:not(:disabled) {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .option-btn.focused {
-    border-color: var(--cli-border);
-    background: var(--cli-bg-hover);
+    border-color: var(--line);
+    background: var(--surface-2);
   }
 
   .option-btn.chosen {
-    border-color: var(--cli-prefix-agent);
-    background: color-mix(in srgb, var(--cli-prefix-agent) 8%, transparent);
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 8%, transparent);
   }
 
   .option-btn:disabled {
@@ -243,13 +243,13 @@
   }
 
   .radio {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     flex-shrink: 0;
     line-height: 1.6;
   }
 
   .option-btn.chosen .radio {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .option-content {
@@ -260,17 +260,17 @@
   }
 
   .option-label {
-    color: var(--cli-text);
+    color: var(--text);
     white-space: normal;
     word-break: break-word;
   }
 
   .option-btn.chosen .option-label {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .option-desc {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
     white-space: normal;
     word-break: break-word;
@@ -283,18 +283,18 @@
   .text-input {
     width: 100%;
     padding: var(--space-xs) var(--space-sm);
-    background: var(--cli-bg);
-    border: 1px solid var(--cli-border);
+    background: var(--bg);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     box-sizing: border-box;
   }
 
   .text-input:focus {
     outline: none;
-    border-color: var(--cli-prefix-agent);
+    border-color: var(--green);
   }
 
   .text-input:disabled {
@@ -303,17 +303,17 @@
 
   .card-footer {
     padding: var(--space-sm) var(--space-md);
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
     display: flex;
     align-items: center;
   }
 
   .submit-btn {
     padding: var(--space-xs) var(--space-md);
-    background: var(--cli-prefix-agent);
+    background: var(--green);
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-bg);
+    color: var(--bg);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -331,7 +331,7 @@
   }
 
   .status-badge {
-    color: var(--cli-success);
+    color: var(--green);
     font-size: var(--text-xs);
     font-weight: 600;
   }

@@ -23,11 +23,11 @@
     let mobileMenuOpen = $state(false);
 
     const statusConfig: Record<ConnectionStatus, { icon: string; color: string; label: string }> = {
-        connected: { icon: "●", color: "var(--cli-success)", label: "connected" },
-        connecting: { icon: "○", color: "var(--cli-text-dim)", label: "connecting" },
-        reconnecting: { icon: "◐", color: "var(--cli-warning)", label: "reconnecting" },
-        disconnected: { icon: "○", color: "var(--cli-text-dim)", label: "disconnected" },
-        error: { icon: "✗", color: "var(--cli-error)", label: "error" },
+        connected: { icon: "●", color: "var(--green)", label: "connected" },
+        connecting: { icon: "○", color: "var(--muted)", label: "connecting" },
+        reconnecting: { icon: "◐", color: "var(--amber)", label: "reconnecting" },
+        disconnected: { icon: "○", color: "var(--muted)", label: "disconnected" },
+        error: { icon: "✗", color: "var(--red)", label: "error" },
     };
 
     const sandboxOptions: { value: SandboxMode; label: string }[] = [
@@ -206,11 +206,11 @@
         width: 100vw;
         margin-left: calc(50% - 50vw);
         padding-top: env(safe-area-inset-top, 0px);
-        background: var(--cli-bg-elevated);
-        border-bottom: 1px solid var(--cli-border);
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
         font-family: var(--font-mono);
-        font-size: var(--text-sm);
-        color: var(--cli-text);
+        font-size: var(--text-md);
+        color: var(--text);
     }
 
     .app-header-inner {
@@ -222,7 +222,7 @@
 
     .brand {
         font-weight: 600;
-        color: var(--cli-prefix-agent);
+        color: var(--green);
         text-decoration: none;
         transition: opacity var(--transition-fast);
     }
@@ -232,7 +232,7 @@
     }
 
     .separator {
-        color: var(--cli-text-muted);
+        color: var(--muted);
     }
 
     .status-icon {
@@ -252,7 +252,7 @@
     }
 
     .thread-id {
-        color: var(--cli-text-dim);
+        color: var(--muted);
         font-size: var(--text-xs);
     }
 
@@ -265,15 +265,15 @@
         align-items: center;
         gap: var(--space-xs);
         padding: var(--space-xs) var(--space-sm);
-        border: 1px solid var(--cli-warning);
+        border: 1px solid var(--amber);
         border-radius: var(--radius-sm);
-        color: var(--cli-warning);
+        color: var(--amber);
         font-size: var(--text-xs);
         text-decoration: none;
     }
 
     .pending-request:hover {
-        background: var(--cli-selection);
+        background: var(--green-surface);
     }
 
     .pending-label {
@@ -295,9 +295,9 @@
         --row-gap: var(--space-xs);
         padding: var(--space-xs) var(--space-sm);
         background: transparent;
-        border: 1px solid var(--cli-border);
+        border: 1px solid var(--line);
         border-radius: var(--radius-sm);
-        color: var(--cli-text-dim);
+        color: var(--muted);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         cursor: pointer;
@@ -317,18 +317,18 @@
     }
 
     .sandbox-btn:hover {
-        background: var(--cli-selection);
-        color: var(--cli-text);
-        border-color: var(--cli-text-muted);
+        background: var(--green-surface);
+        color: var(--text);
+        border-color: var(--muted);
     }
 
     .sandbox-btn.danger {
-        color: var(--cli-error);
-        border-color: var(--cli-error);
+        color: var(--red);
+        border-color: var(--red);
     }
 
     .sandbox-btn.danger:hover {
-        background: var(--cli-error-bg);
+        background: var(--red-surface);
     }
 
     .shield-icon {
@@ -350,8 +350,8 @@
         min-width: 140px;
         margin-top: var(--space-xs);
         padding: var(--space-xs);
-        background: var(--cli-bg-elevated);
-        border: 1px solid var(--cli-border);
+        background: var(--surface);
+        border: 1px solid var(--line);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-popover);
         z-index: 100;
@@ -376,7 +376,7 @@
         background: transparent;
         border: none;
         border-radius: var(--radius-sm);
-        color: var(--cli-text);
+        color: var(--text);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         text-align: left;
@@ -385,15 +385,15 @@
     }
 
     .sandbox-item:hover {
-        background: var(--cli-bg-hover);
+        background: var(--surface-2);
     }
 
     .sandbox-item.selected {
-        color: var(--cli-prefix-agent);
+        color: var(--green);
     }
 
     .sandbox-item.danger {
-        color: var(--cli-error);
+        color: var(--red);
     }
 
     .sandbox-item svg {
@@ -417,10 +417,10 @@
     .desktop-actions :global(a),
     .desktop-actions :global(button) {
         padding: var(--space-xs) var(--space-sm);
-        border: 1px solid var(--cli-border);
+        border: 1px solid var(--line);
         border-radius: var(--radius-sm);
         background: transparent;
-        color: var(--cli-text-dim);
+        color: var(--muted);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         text-decoration: none;
@@ -430,9 +430,9 @@
 
     .desktop-actions :global(a:hover),
     .desktop-actions :global(button:hover) {
-        background: var(--cli-selection);
-        color: var(--cli-text);
-        border-color: var(--cli-text-muted);
+        background: var(--green-surface);
+        color: var(--text);
+        border-color: var(--muted);
     }
 
     /* Hamburger button */
@@ -442,17 +442,17 @@
         height: 2rem;
         padding: 0;
         background: transparent;
-        border: 1px solid var(--cli-border);
+        border: 1px solid var(--line);
         border-radius: var(--radius-sm);
-        color: var(--cli-text-dim);
+        color: var(--muted);
         cursor: pointer;
         transition: all var(--transition-fast);
     }
 
     .hamburger-btn:hover {
-        background: var(--cli-selection);
-        color: var(--cli-text);
-        border-color: var(--cli-text-muted);
+        background: var(--green-surface);
+        color: var(--text);
+        border-color: var(--muted);
     }
 
     .hamburger-btn svg {
@@ -484,8 +484,8 @@
         top: 100%;
         left: 0;
         right: 0;
-        background: var(--cli-bg-elevated);
-        border-bottom: 1px solid var(--cli-border);
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
         z-index: 100;
         animation: slideDown 0.15s ease;
         --stack-gap: 0;
@@ -509,11 +509,11 @@
         padding: var(--space-md);
         background: transparent;
         border: none;
-        border-top: 1px solid var(--cli-border);
+        border-top: 1px solid var(--line);
         border-radius: 0;
-        color: var(--cli-text);
+        color: var(--text);
         font-family: var(--font-mono);
-        font-size: var(--text-sm);
+        font-size: var(--text-md);
         text-decoration: none;
         text-align: left;
         cursor: pointer;
@@ -527,7 +527,7 @@
 
     .mobile-menu :global(a:hover),
     .mobile-menu :global(button:hover) {
-        background: var(--cli-selection);
+        background: var(--green-surface);
     }
 
     @media (min-width: 640px) {

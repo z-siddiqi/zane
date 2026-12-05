@@ -75,10 +75,10 @@
 <style>
   .inbox {
     min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     --stack-gap: 0;
   }
 
@@ -91,7 +91,7 @@
   }
 
   .section-title {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -99,7 +99,7 @@
 
   .empty {
     margin: 0;
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
@@ -115,15 +115,15 @@
   .request {
     --stack-gap: var(--space-xs);
     padding: var(--space-sm) var(--space-md);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     text-decoration: none;
     transition: background var(--transition-fast);
   }
 
   .request:hover {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .request-meta {
@@ -133,11 +133,11 @@
   }
 
   .request-type {
-    color: var(--cli-warning);
+    color: var(--amber);
   }
 
   .request-thread {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     text-align: right;
     white-space: nowrap;
     overflow: hidden;

@@ -193,15 +193,15 @@
   .input-card {
     --stack-gap: 0;
     width: 100%;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
-    background: var(--cli-bg);
+    background: var(--bg);
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .input-card:focus-within {
-    border-color: var(--cli-text-muted);
-    box-shadow: var(--shadow-focus);
+    border-color: var(--muted);
+    box-shadow: 0 0 0 3px var(--green-surface);
   }
 
   .input-card textarea {
@@ -211,7 +211,7 @@
     padding: var(--space-md);
     background: transparent;
     border: none;
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: 16px;
     line-height: 1.6;
@@ -224,7 +224,7 @@
   }
 
   .input-card textarea::placeholder {
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .input-card textarea:disabled {
@@ -235,7 +235,7 @@
   .input-footer {
     --split-gap: var(--space-sm);
     padding: var(--space-sm) var(--space-md);
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
   }
 
   .tools {
@@ -249,7 +249,7 @@
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -257,8 +257,8 @@
   }
 
   .tool-btn:hover {
-    background: var(--cli-bg-hover);
-    color: var(--cli-text);
+    background: var(--surface-2);
+    color: var(--text);
   }
 
   .tool-btn svg {
@@ -274,8 +274,8 @@
   }
 
   .mode-toggle.active {
-    background: color-mix(in srgb, var(--cli-prefix-agent) 15%, transparent);
-    color: var(--cli-prefix-agent);
+    background: color-mix(in srgb, var(--green) 15%, transparent);
+    color: var(--green);
   }
 
   .submit-btn {
@@ -283,7 +283,7 @@
     width: 2rem;
     height: 2rem;
     padding: 0;
-    background: var(--cli-prefix-agent);
+    background: var(--green);
     border: none;
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -294,7 +294,7 @@
   .submit-btn svg {
     width: 1rem;
     height: 1rem;
-    color: var(--cli-bg);
+    color: var(--bg);
   }
 
   .submit-btn:hover:not(:disabled) {
@@ -315,10 +315,10 @@
     gap: var(--space-xs);
     max-width: 16rem;
     padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -326,9 +326,9 @@
   }
 
   .chip:hover {
-    background: var(--cli-bg-hover);
-    color: var(--cli-text);
-    border-color: var(--cli-text-muted);
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--muted);
   }
 
   .chip-icon {
@@ -358,8 +358,8 @@
     overflow-y: auto;
     margin-top: var(--space-xs);
     padding: var(--space-xs);
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-popover);
     z-index: 100;
@@ -373,7 +373,7 @@
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-align: left;
@@ -382,11 +382,11 @@
   }
 
   .dropdown-item:hover {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .dropdown-item.selected {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .dropdown-item svg {
@@ -397,7 +397,7 @@
 
   .dropdown-empty {
     padding: var(--space-sm);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-align: center;

@@ -216,10 +216,10 @@
 <style>
   .home {
     min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     --stack-gap: 0;
   }
 
@@ -253,9 +253,9 @@
   .error {
     --row-gap: var(--space-sm);
     padding: var(--space-sm) var(--space-md);
-    background: var(--cli-error-bg);
-    border-bottom: 1px solid var(--cli-border);
-    color: var(--cli-error);
+    background: var(--red-surface);
+    border-bottom: 1px solid var(--line);
+    color: var(--red);
   }
 
   .error-icon {

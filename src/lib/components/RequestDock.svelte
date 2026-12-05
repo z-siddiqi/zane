@@ -52,14 +52,14 @@
     max-height: 45vh;
     overflow-y: auto;
     padding: var(--space-xs) 0;
-    border-top: 1px solid var(--cli-border);
-    background: var(--cli-bg);
+    border-top: 1px solid var(--line);
+    background: var(--bg);
   }
 
   .queue-count {
     padding: 0 var(--space-md);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 </style>

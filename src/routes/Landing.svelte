@@ -84,8 +84,8 @@
 <style>
   .landing {
     min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
     padding: var(--space-lg) var(--space-md);
   }
@@ -106,13 +106,13 @@
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .icon-btn {
     background: transparent;
-    border: 1px solid var(--cli-border);
-    color: var(--cli-text);
+    border: 1px solid var(--line);
+    color: var(--text);
     border-radius: var(--radius-sm);
     padding: var(--space-xs) var(--space-sm);
     display: inline-flex;
@@ -123,7 +123,7 @@
 
   .icon-glyph {
     display: block;
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: 1;
     font-family: var(--font-mono);
   }
@@ -146,7 +146,7 @@
 
   .hero p {
     margin: 0;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     line-height: 1.6;
   }
 
@@ -157,7 +157,7 @@
 
   .local-mode-hint {
     font-size: var(--text-xs);
-    color: var(--cli-success, #4ade80);
+    color: var(--green, #4ade80);
     margin: 0;
   }
 
@@ -166,22 +166,22 @@
     padding: var(--space-xs) var(--space-sm);
     border-radius: var(--radius-sm);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: 1;
     cursor: pointer;
     text-decoration: none;
   }
 
   .primary-btn {
-    border: 1px solid var(--cli-border);
-    background: var(--color-btn-primary-bg, var(--cli-prefix-agent));
-    color: var(--color-btn-primary-text, var(--cli-bg));
+    border: 1px solid var(--line);
+    background: var(--text, var(--green));
+    color: var(--bg, var(--bg));
   }
 
   .ghost-btn {
     background: transparent;
-    border: 1px solid var(--cli-border);
-    color: var(--cli-text-dim);
+    border: 1px solid var(--line);
+    color: var(--muted);
   }
 
   .primary-btn:hover {
@@ -189,9 +189,9 @@
   }
 
   .ghost-btn:hover {
-    background: var(--cli-selection);
-    color: var(--cli-text);
-    border-color: var(--cli-text-muted);
+    background: var(--green-surface);
+    color: var(--text);
+    border-color: var(--muted);
   }
 
   /* Features */
@@ -220,14 +220,14 @@
     font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--cli-prefix-agent);
+    color: var(--green);
     font-weight: 600;
   }
 
   .feature p {
     margin: 0;
-    font-size: var(--text-sm);
-    color: var(--cli-text-dim);
+    font-size: var(--text-md);
+    color: var(--muted);
     line-height: 1.5;
   }
 
@@ -241,12 +241,12 @@
 
   .footer-link {
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     text-decoration: none;
     letter-spacing: 0.04em;
   }
 
   .footer-link:hover {
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 </style>

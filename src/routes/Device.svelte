@@ -73,8 +73,8 @@
 <style>
   .device-shell {
     min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
     align-items: center;
     justify-content: center;
@@ -92,25 +92,25 @@
 
   .check {
     font-size: 2rem;
-    color: var(--cli-success);
+    color: var(--green);
   }
 
   .title {
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     font-weight: 600;
   }
 
   .subtitle {
-    color: var(--cli-text-dim);
-    font-size: var(--text-sm);
+    color: var(--muted);
+    font-size: var(--text-md);
   }
 
   .error {
     padding: var(--space-sm);
     border-radius: var(--radius-sm);
-    background: var(--cli-error-bg);
-    color: var(--cli-error);
-    font-size: var(--text-sm);
+    background: var(--red-surface);
+    color: var(--red);
+    font-size: var(--text-md);
   }
 
   .form {
@@ -119,34 +119,34 @@
 
   .code-input {
     padding: var(--space-md);
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     text-align: center;
     letter-spacing: 0.15em;
     outline: none;
   }
 
   .code-input:focus {
-    border-color: var(--cli-prefix-agent);
+    border-color: var(--green);
   }
 
   .code-input::placeholder {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     letter-spacing: 0.15em;
   }
 
   button.primary {
     padding: var(--space-sm) var(--space-md);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--cli-border);
-    background: var(--cli-prefix-agent);
-    color: var(--cli-bg);
+    border: 1px solid var(--line);
+    background: var(--green);
+    color: var(--bg);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     cursor: pointer;
   }
 
@@ -159,11 +159,11 @@
     display: inline-block;
     padding: var(--space-sm) var(--space-md);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--cli-border);
-    background: var(--cli-prefix-agent);
-    color: var(--cli-bg);
+    border: 1px solid var(--line);
+    background: var(--green);
+    color: var(--bg);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     text-decoration: none;
     cursor: pointer;
   }

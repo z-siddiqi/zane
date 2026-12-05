@@ -364,15 +364,15 @@
 
   .input-container {
     --stack-gap: 0;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
-    background: var(--cli-bg);
+    background: var(--bg);
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .input-container:focus-within {
-    border-color: var(--cli-text-muted);
-    box-shadow: var(--shadow-focus);
+    border-color: var(--muted);
+    box-shadow: 0 0 0 3px var(--green-surface);
   }
 
   .textarea-wrapper {
@@ -385,7 +385,7 @@
     padding: var(--space-md);
     font-family: var(--font-mono);
     line-height: 1.6;
-    color: var(--cli-text);
+    color: var(--text);
     background: transparent;
     border: none;
     resize: none;
@@ -400,7 +400,7 @@
   }
 
   textarea::placeholder {
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   /* Autocomplete menu */
@@ -412,8 +412,8 @@
     max-height: 200px;
     overflow-y: auto;
     margin-bottom: var(--space-xs);
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-popover);
     z-index: 200;
@@ -428,7 +428,7 @@
     padding: var(--space-sm) var(--space-md);
     background: transparent;
     border: none;
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-align: left;
@@ -438,17 +438,17 @@
 
   .autocomplete-item:hover,
   .autocomplete-item.focused {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .ac-name {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
     font-weight: 500;
     flex-shrink: 0;
   }
 
   .ac-desc {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -457,7 +457,7 @@
   .footer {
     --split-gap: var(--space-sm);
     padding: var(--space-sm) var(--space-md);
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
   }
 
   .tools {
@@ -472,7 +472,7 @@
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -480,8 +480,8 @@
   }
 
   .tool-btn:hover {
-    background: var(--cli-bg-hover);
-    color: var(--cli-text);
+    background: var(--surface-2);
+    color: var(--text);
   }
 
   .tool-btn svg {
@@ -497,8 +497,8 @@
   }
 
   .mode-toggle.active {
-    background: color-mix(in srgb, var(--cli-prefix-agent) 15%, transparent);
-    color: var(--cli-prefix-agent);
+    background: color-mix(in srgb, var(--green) 15%, transparent);
+    color: var(--green);
   }
 
   /* Dropdown */
@@ -513,8 +513,8 @@
     min-width: 140px;
     margin-bottom: var(--space-xs);
     padding: var(--space-xs);
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-popover);
     z-index: 100;
@@ -539,7 +539,7 @@
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-align: left;
@@ -548,16 +548,16 @@
   }
 
   .dropdown-item:hover {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .dropdown-item.selected {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .dropdown-empty {
     padding: var(--space-sm);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-align: center;
@@ -579,7 +579,7 @@
     width: 2rem;
     height: 2rem;
     padding: 0;
-    background: var(--cli-prefix-agent);
+    background: var(--green);
     border: none;
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -590,7 +590,7 @@
   .submit-btn svg {
     width: 1rem;
     height: 1rem;
-    color: var(--cli-bg);
+    color: var(--bg);
   }
 
   .submit-btn:hover:not(:disabled) {
@@ -607,7 +607,7 @@
     width: 2rem;
     height: 2rem;
     padding: 0;
-    background: var(--cli-error);
+    background: var(--red);
     border: none;
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -618,7 +618,7 @@
   .stop-btn svg {
     width: 1rem;
     height: 1rem;
-    color: var(--cli-bg);
+    color: var(--bg);
   }
 
   .stop-btn:hover {

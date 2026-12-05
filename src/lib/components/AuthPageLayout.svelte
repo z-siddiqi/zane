@@ -44,8 +44,8 @@
     width: 100vw;
     position: fixed;
     inset: 0;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
   }
 
@@ -76,14 +76,14 @@
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--cli-prefix-agent);
+    color: var(--green);
     text-decoration: none;
   }
 
   .icon-btn {
     background: transparent;
-    border: 1px solid var(--cli-border);
-    color: var(--cli-text);
+    border: 1px solid var(--line);
+    color: var(--text);
     border-radius: var(--radius-sm);
     padding: var(--space-xs) var(--space-sm);
     display: inline-flex;
@@ -94,7 +94,7 @@
 
   .icon-glyph {
     display: block;
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: 1;
     font-family: var(--font-mono);
   }
@@ -111,13 +111,13 @@
 
   .footer-link {
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
     text-decoration: none;
     letter-spacing: 0.04em;
   }
 
   .footer-link:hover {
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   /* Right panel */
@@ -140,8 +140,8 @@
     padding: var(--space-xl);
     background:
       linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, transparent 50%),
-      var(--cli-bg-elevated);
-    border-left: 1px solid var(--cli-border);
+      var(--surface);
+    border-left: 1px solid var(--line);
     position: relative;
     overflow: hidden;
   }
@@ -155,15 +155,15 @@
         0deg,
         transparent,
         transparent 60px,
-        var(--cli-border) 60px,
-        var(--cli-border) 61px
+        var(--line) 60px,
+        var(--line) 61px
       ),
       repeating-linear-gradient(
         90deg,
         transparent,
         transparent 60px,
-        var(--cli-border) 60px,
-        var(--cli-border) 61px
+        var(--line) 60px,
+        var(--line) 61px
       );
     opacity: 0.5;
   }
@@ -182,8 +182,8 @@
   }
 
   .visual-desc {
-    font-size: var(--text-sm);
-    color: var(--cli-text-dim);
+    font-size: var(--text-md);
+    color: var(--muted);
     line-height: 1.5;
   }
 </style>

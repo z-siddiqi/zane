@@ -30,9 +30,9 @@
   };
 
   const statusLabels: Record<string, { text: string; color: string }> = {
-    approved: { text: "Approved", color: "var(--cli-success)" },
-    declined: { text: "Declined", color: "var(--cli-error)" },
-    cancelled: { text: "Cancelled", color: "var(--cli-text-muted)" },
+    approved: { text: "Approved", color: "var(--green)" },
+    declined: { text: "Declined", color: "var(--red)" },
+    cancelled: { text: "Cancelled", color: "var(--muted)" },
   };
 
   function handleOptionClick(index: number) {
@@ -125,11 +125,11 @@
 <style>
   .approval-card {
     margin: var(--space-xs) var(--space-md);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     overflow: hidden;
   }
 
@@ -142,11 +142,11 @@
     align-items: center;
     justify-content: space-between;
     padding: var(--space-sm) var(--space-md);
-    border-bottom: 1px solid var(--cli-border);
+    border-bottom: 1px solid var(--line);
   }
 
   .header-label {
-    color: var(--cli-prefix-tool);
+    color: var(--amber);
     font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
@@ -154,7 +154,7 @@
   }
 
   .header-type {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
@@ -169,28 +169,28 @@
     display: flex;
     gap: var(--space-sm);
     padding: var(--space-xs) var(--space-sm);
-    background: var(--cli-bg);
+    background: var(--bg);
     border-radius: var(--radius-sm);
   }
 
   .prompt {
-    color: var(--cli-prefix-reasoning);
+    color: var(--muted);
     font-weight: 600;
     flex-shrink: 0;
   }
 
   .command-text {
-    color: var(--cli-text);
+    color: var(--text);
     word-break: break-all;
   }
 
   .file-path {
-    color: var(--cli-prefix-user);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
   .description {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
@@ -198,7 +198,7 @@
     display: flex;
     gap: var(--space-xs);
     padding: var(--space-sm) var(--space-md);
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
     flex-wrap: wrap;
   }
 
@@ -208,9 +208,9 @@
     gap: var(--space-xs);
     padding: var(--space-xs) var(--space-sm);
     background: transparent;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -218,28 +218,28 @@
   }
 
   .option-btn:hover {
-    border-color: var(--cli-text-muted);
-    background: var(--cli-bg-hover);
+    border-color: var(--muted);
+    background: var(--surface-2);
   }
 
   .option-btn.focused {
-    border-color: var(--cli-prefix-agent);
-    background: color-mix(in srgb, var(--cli-prefix-agent) 10%, transparent);
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 10%, transparent);
   }
 
   .option-btn.focused .option-label {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .option-key {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
     min-width: 1.5ch;
     text-align: center;
   }
 
   .option-label {
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .status-badge {

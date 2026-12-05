@@ -86,7 +86,7 @@
 <style>
   .reasoning {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 
   .reasoning-trigger {
@@ -95,7 +95,7 @@
     padding: var(--space-xs) 0;
     background: none;
     border: none;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     cursor: pointer;
     text-align: left;
     font-family: inherit;
@@ -104,7 +104,7 @@
   }
 
   .reasoning-trigger:hover {
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .brain-icon {
@@ -141,7 +141,7 @@
   }
 
   .reasoning-text {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;

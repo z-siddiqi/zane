@@ -358,10 +358,10 @@
   .settings {
     --stack-gap: 0;
     min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 
   .content {
@@ -374,22 +374,22 @@
 
   .section {
     --stack-gap: 0;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     overflow: hidden;
   }
 
   .section-header {
     padding: var(--space-sm) var(--space-md);
-    background: var(--cli-bg-elevated);
-    border-bottom: 1px solid var(--cli-border);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
   }
 
   .section-title {
     font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   .section-body {
@@ -403,7 +403,7 @@
 
   .field label,
   .field-label {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
     text-transform: lowercase;
   }
@@ -416,8 +416,8 @@
   .mode-btn {
     padding: var(--space-xs) var(--space-sm);
     background: transparent;
-    border: 1px solid var(--cli-border);
-    color: var(--cli-text-muted);
+    border: 1px solid var(--line);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -434,33 +434,33 @@
   }
 
   .mode-btn.active {
-    background: var(--cli-bg-elevated);
-    color: var(--cli-text);
-    border-color: var(--cli-text-muted);
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--muted);
   }
 
   .mode-btn:not(.active):hover {
-    background: var(--cli-bg-hover);
-    color: var(--cli-text);
+    background: var(--surface-2);
+    color: var(--text);
   }
 
   .field input {
     padding: var(--space-sm);
-    background: var(--cli-bg);
-    border: 1px solid var(--cli-border);
+    background: var(--bg);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
   }
 
   .field input:focus {
     outline: none;
-    border-color: var(--cli-prefix-agent);
+    border-color: var(--green);
   }
 
   .field input:disabled {
     opacity: 0.6;
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
   }
 
   .connect-actions {
@@ -471,9 +471,9 @@
   .connect-btn {
     padding: var(--space-xs) var(--space-sm);
     background: transparent;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    color: var(--cli-text);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -481,8 +481,8 @@
   }
 
   .connect-btn:hover:enabled {
-    background: var(--cli-bg-hover);
-    border-color: var(--cli-text-muted);
+    background: var(--surface-2);
+    border-color: var(--muted);
   }
 
   .connect-btn:disabled {
@@ -508,7 +508,7 @@
 
   .anchor-status {
     font-size: var(--text-xs);
-    color: var(--cli-success, #4ade80);
+    color: var(--green, #4ade80);
     margin-top: 2px;
   }
 
@@ -520,39 +520,39 @@
   }
 
   .anchor-hostname {
-    color: var(--cli-text);
+    color: var(--text);
     font-weight: 500;
   }
 
   .anchor-meta {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
   .hint {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
     line-height: 1.5;
     margin: 0;
   }
 
   .hint-error {
-    color: var(--cli-error);
+    color: var(--red);
   }
 
   .hint-local {
-    color: var(--cli-success, #4ade80);
+    color: var(--green, #4ade80);
   }
 
   .hint code {
-    color: var(--cli-text-dim);
-    background: var(--cli-bg-elevated);
+    color: var(--muted);
+    background: var(--surface);
     padding: 1px 4px;
     border-radius: var(--radius-sm);
   }
 
   .hint a {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .account-info {
@@ -566,11 +566,11 @@
   }
 
   .account-label {
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   .account-value {
-    color: var(--cli-text);
+    color: var(--text);
     text-align: right;
   }
 
@@ -588,7 +588,7 @@
 
   .setting-label {
     font-size: var(--text-xs);
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .btn-group {
@@ -598,10 +598,10 @@
 
   .setting-btn {
     padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -609,9 +609,9 @@
   }
 
   .setting-btn:hover:enabled {
-    background: var(--cli-selection);
-    color: var(--cli-text);
-    border-color: var(--cli-text-muted);
+    background: var(--green-surface);
+    color: var(--text);
+    border-color: var(--muted);
   }
 
   .setting-btn:disabled {
@@ -620,12 +620,12 @@
   }
 
   .warning-btn {
-    border-color: var(--cli-warning);
-    color: var(--cli-warning);
+    border-color: var(--amber);
+    color: var(--amber);
   }
 
   .warning-value {
-    color: var(--cli-warning);
+    color: var(--amber);
   }
 
   .rate-limits {
@@ -635,14 +635,14 @@
   .limit-group {
     --stack-gap: 2px;
     padding-top: var(--space-xs);
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
   }
 
   .sign-out {
     padding: 0;
     border: none;
     background: transparent;
-    color: var(--cli-error);
+    color: var(--red);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     cursor: pointer;

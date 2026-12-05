@@ -37,15 +37,15 @@
 
   const prefixConfig = $derived.by(() => {
     if (message.role === "user") {
-      return { prefix: ">", color: "var(--cli-prefix-agent)", bgClass: "user-bg" };
+      return { prefix: ">", color: "var(--green)", bgClass: "user-bg" };
     }
     if (message.role === "assistant") {
-      return { prefix: "•", color: "var(--cli-prefix-agent)", bgClass: "" };
+      return { prefix: "•", color: "var(--green)", bgClass: "" };
     }
     if (message.role === "tool") {
-      return { prefix: "•", color: "var(--cli-prefix-tool)", bgClass: "" };
+      return { prefix: "•", color: "var(--amber)", bgClass: "" };
     }
-    return { prefix: "•", color: "var(--cli-text-dim)", bgClass: "" };
+    return { prefix: "•", color: "var(--muted)", bgClass: "" };
   });
 
   const terminalLines = $derived.by(() => {
@@ -91,14 +91,14 @@
     <Tool {message} />
   {:else if isWait}
     <div class="message-line wait row">
-      <span class="prefix" style:color={"var(--cli-warning)"}>{prefixConfig.prefix}</span>
+      <span class="prefix" style:color={"var(--amber)"}>{prefixConfig.prefix}</span>
       <div class="wait-line row">
         <span class="text dim">{message.text}</span>
       </div>
     </div>
   {:else if isNotice}
     <div class="message-line notice row">
-      <span class="prefix" style:color={message.kind === "error" ? "var(--cli-error)" : "var(--cli-warning)"}>!</span>
+      <span class="prefix" style:color={message.kind === "error" ? "var(--red)" : "var(--amber)"}>!</span>
       <span class="text" class:dim={message.kind === "warning"}>{message.text}</span>
     </div>
   {:else if isCompaction}
@@ -134,7 +134,7 @@
   .message-block {
     padding: var(--space-xs) var(--space-md);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: 1.6;
   }
 
@@ -143,7 +143,7 @@
   }
 
   .message-block.user-bg {
-    background: var(--cli-bg-user);
+    background: var(--green-surface);
     border-left: 0;
     box-shadow: none;
     padding-left: var(--space-md);
@@ -181,7 +181,7 @@
   }
 
   .compaction-icon {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
@@ -191,19 +191,19 @@
   }
 
   .text {
-    color: var(--cli-text);
+    color: var(--text);
     white-space: pre-wrap;
     word-break: break-word;
   }
 
   .text.dim {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-style: italic;
   }
 
   /* Markdown content styles */
   .markdown-content {
-    color: var(--cli-text);
+    color: var(--text);
     word-break: break-word;
     min-width: 0;
     flex: 1;
@@ -230,9 +230,9 @@
     line-height: 1.4;
   }
 
-  .markdown-content :global(h1) { font-size: var(--text-lg); }
-  .markdown-content :global(h2) { font-size: var(--text-base); }
-  .markdown-content :global(h3) { font-size: var(--text-sm); }
+  .markdown-content :global(h1) { font-size: var(--text-xl); }
+  .markdown-content :global(h2) { font-size: var(--text-lg); }
+  .markdown-content :global(h3) { font-size: var(--text-md); }
 
   .markdown-content :global(ul),
   .markdown-content :global(ol) {
@@ -246,7 +246,7 @@
 
   .markdown-content :global(code) {
     padding: 0.1em 0.3em;
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
     border-radius: var(--radius-sm);
     font-size: 0.9em;
   }
@@ -254,8 +254,8 @@
   .markdown-content :global(pre) {
     margin: 0.5em 0;
     padding: var(--space-sm) var(--space-md);
-    background: var(--cli-bg-elevated);
-    border: 1px solid var(--cli-border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     overflow-x: auto;
   }
@@ -270,8 +270,8 @@
   .markdown-content :global(blockquote) {
     margin: 0.5em 0;
     padding-left: var(--space-md);
-    border-left: 2px solid var(--cli-border);
-    color: var(--cli-text-dim);
+    border-left: 2px solid var(--line);
+    color: var(--muted);
   }
 
   .markdown-content :global(strong) {
@@ -279,14 +279,14 @@
   }
 
   .markdown-content :global(a) {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
     text-decoration: underline;
   }
 
   .markdown-content :global(hr) {
     margin: 0.75em 0;
     border: none;
-    border-top: 1px solid var(--cli-border);
+    border-top: 1px solid var(--line);
   }
 
   .markdown-content :global(table) {
@@ -298,11 +298,11 @@
   .markdown-content :global(th),
   .markdown-content :global(td) {
     padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
   }
 
   .markdown-content :global(th) {
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
     font-weight: 600;
   }
 

@@ -21,23 +21,23 @@
     const kind = message.kind;
     switch (kind) {
       case "command":
-        return { icon: "terminal", label: "Command", color: "var(--cli-prefix-tool)" };
+        return { icon: "terminal", label: "Command", color: "var(--amber)" };
       case "file":
-        return { icon: "file", label: "File Change", color: "var(--cli-prefix-file)" };
+        return { icon: "file", label: "File Change", color: "var(--muted)" };
       case "mcp":
-        return { icon: "plug", label: "MCP Tool", color: "var(--cli-prefix-mcp)" };
+        return { icon: "plug", label: "MCP Tool", color: "var(--muted)" };
       case "web":
-        return { icon: "search", label: "Web Search", color: "var(--cli-prefix-web)" };
+        return { icon: "search", label: "Web Search", color: "var(--muted)" };
       case "image":
-        return { icon: "image", label: "Image", color: "var(--cli-prefix-image)" };
+        return { icon: "image", label: "Image", color: "var(--muted)" };
       case "review":
-        return { icon: "eye", label: "Review", color: "var(--cli-prefix-review)" };
+        return { icon: "eye", label: "Review", color: "var(--muted)" };
       case "plan":
-        return { icon: "plan", label: "Plan", color: "var(--cli-prefix-agent)" };
+        return { icon: "plan", label: "Plan", color: "var(--green)" };
       case "collab":
-        return { icon: "users", label: "Agent", color: "var(--cli-prefix-mcp)" };
+        return { icon: "users", label: "Agent", color: "var(--muted)" };
       default:
-        return { icon: "wrench", label: "Tool", color: "var(--cli-prefix-tool)" };
+        return { icon: "wrench", label: "Tool", color: "var(--amber)" };
     }
   });
 
@@ -99,21 +99,21 @@
     // Only actions have an outcome; searches, diffs, plans and the like don't.
     const isAction = message.kind === "command" || message.kind === "file" || message.kind === "mcp";
     if (message.awaitingApproval) {
-      return { icon: "pending", label: "Awaiting approval", color: "var(--cli-warning)" };
+      return { icon: "pending", label: "Awaiting approval", color: "var(--amber)" };
     }
     if (message.streaming) {
-      return { icon: "pending", label: "Running", color: "var(--cli-text-muted)" };
+      return { icon: "pending", label: "Running", color: "var(--muted)" };
     }
     switch (message.metadata?.status) {
       case "declined":
-        return { icon: "x", label: "Declined", color: "var(--cli-text-muted)" };
+        return { icon: "x", label: "Declined", color: "var(--muted)" };
       case "failed":
-        return { icon: "x", label: exitCode ? `Exit ${exitCode}` : "Failed", color: "var(--cli-error)" };
+        return { icon: "x", label: exitCode ? `Exit ${exitCode}` : "Failed", color: "var(--red)" };
     }
     if (exitCode !== undefined && exitCode !== 0) {
-      return { icon: "x", label: `Exit ${exitCode}`, color: "var(--cli-error)" };
+      return { icon: "x", label: `Exit ${exitCode}`, color: "var(--red)" };
     }
-    return isAction ? { icon: "check", label: "Done", color: "var(--cli-success)" } : null;
+    return isAction ? { icon: "check", label: "Done", color: "var(--green)" } : null;
   });
 
   const hasContent = $derived(toolInfo.content && toolInfo.content.trim().length > 0);
@@ -222,8 +222,8 @@
 <style>
   .tool {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    border: 1px solid var(--cli-border);
+    font-size: var(--text-md);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     overflow: hidden;
   }
@@ -232,9 +232,9 @@
     --row-gap: var(--space-sm);
     width: 100%;
     padding: var(--space-sm) var(--space-md);
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
     border: none;
-    color: var(--cli-text);
+    color: var(--text);
     cursor: pointer;
     text-align: left;
     font-family: inherit;
@@ -243,7 +243,7 @@
   }
 
   .tool-header:hover {
-    background: var(--cli-bg-hover);
+    background: var(--surface-2);
   }
 
   .tool-icon {
@@ -262,7 +262,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .tool-status {
@@ -284,7 +284,7 @@
     width: 1rem;
     height: 1rem;
     flex-shrink: 0;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     transition: transform 0.2s ease;
   }
 
@@ -293,15 +293,15 @@
   }
 
   .tool-content {
-    border-top: 1px solid var(--cli-border);
-    background: var(--cli-bg);
+    border-top: 1px solid var(--line);
+    background: var(--bg);
     animation: slideIn 0.2s ease;
   }
 
   .tool-output {
     margin: 0;
     padding: var(--space-sm) var(--space-md);
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
     line-height: 1.5;
     white-space: pre-wrap;

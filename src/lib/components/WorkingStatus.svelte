@@ -38,7 +38,7 @@
 
 <div class="working-status">
   <div class="status-line row">
-    <ShimmerDot color="var(--cli-prefix-agent)" />
+    <ShimmerDot color="var(--green)" />
     <span class="label">Working</span>
     {#if currentStep}
       <span class="detail">{currentStep}</span>
@@ -72,12 +72,12 @@
   .working-status {
     padding: var(--space-sm) var(--space-md);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 
   .status-line {
     --row-gap: var(--space-sm);
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .label {
@@ -85,7 +85,7 @@
   }
 
   .detail {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -93,7 +93,7 @@
   }
 
   .elapsed {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
   }
 
@@ -105,15 +105,15 @@
   .plan-step {
     --row-gap: var(--space-sm);
     padding: var(--space-xs) 0;
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .plan-step.completed {
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   .plan-step.active {
-    color: var(--cli-text);
+    color: var(--text);
   }
 
   .step-icon {
@@ -122,11 +122,11 @@
   }
 
   .plan-step.completed .step-icon {
-    color: var(--cli-success);
+    color: var(--green);
   }
 
   .plan-step.active .step-icon {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
   .step-text {

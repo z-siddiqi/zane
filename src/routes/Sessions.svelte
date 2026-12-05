@@ -85,10 +85,10 @@
 <style>
   .sessions {
     min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
+    background: var(--bg);
+    color: var(--text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     --stack-gap: 0;
   }
 
@@ -104,14 +104,14 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     overflow: hidden;
   }
 
   .session-item {
     --row-gap: 0;
-    border-bottom: 1px solid var(--cli-border);
+    border-bottom: 1px solid var(--line);
   }
 
   .session-item:last-child {
@@ -129,11 +129,11 @@
   }
 
   .session-link:hover {
-    background: var(--cli-selection);
+    background: var(--green-surface);
   }
 
   .session-icon {
-    color: var(--cli-prefix-agent);
+    color: var(--green);
     font-weight: 600;
   }
 
@@ -148,30 +148,30 @@
   .session-meta {
     flex-shrink: 0;
     font-size: var(--text-xs);
-    color: var(--cli-text-muted);
+    color: var(--muted);
   }
 
   .archive-btn {
     padding: var(--space-sm) var(--space-md);
     border: none;
-    border-left: 1px solid var(--cli-border);
+    border-left: 1px solid var(--line);
     background: transparent;
-    color: var(--cli-text-muted);
-    font-size: var(--text-base);
+    color: var(--muted);
+    font-size: var(--text-lg);
     cursor: pointer;
   }
 
   .archive-btn:hover {
-    color: var(--cli-error);
-    background: var(--cli-selection);
+    color: var(--red);
+    background: var(--green-surface);
   }
 
   .loading,
   .empty {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     padding: var(--space-md);
-    border: 1px solid var(--cli-border);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: var(--cli-bg-elevated);
+    background: var(--surface);
   }
 </style>

@@ -21,19 +21,19 @@
   }
 
   .section-title {
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-size: var(--text-xs);
     letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
   .section-link {
-    color: var(--cli-text-muted);
+    color: var(--muted);
     font-size: var(--text-xs);
     text-decoration: none;
   }
 
   .section-link:hover {
-    color: var(--cli-text);
+    color: var(--text);
   }
 </style>

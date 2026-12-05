@@ -41,8 +41,8 @@
 
   .subtitle {
     margin: 0;
-    color: var(--cli-text-dim);
-    font-size: var(--text-sm);
+    color: var(--muted);
+    font-size: var(--text-md);
     line-height: 1.5;
   }
 
@@ -50,21 +50,21 @@
   .auth-error {
     padding: var(--space-sm);
     border-radius: var(--radius-sm);
-    background: var(--cli-error-bg);
-    color: var(--cli-error);
-    font-size: var(--text-sm);
+    background: var(--red-surface);
+    color: var(--red);
+    font-size: var(--text-md);
   }
 
   .primary-btn {
     padding: var(--space-sm) var(--space-md);
     border-radius: var(--radius-sm);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: 1;
     cursor: pointer;
-    border: 1px solid var(--cli-border);
-    background: var(--color-btn-primary-bg, var(--cli-prefix-agent));
-    color: var(--color-btn-primary-text, var(--cli-bg));
+    border: 1px solid var(--line);
+    background: var(--text, var(--green));
+    color: var(--bg, var(--bg));
   }
 
   .primary-btn:hover {
@@ -78,13 +78,13 @@
 
   .link-btn {
     align-self: flex-start;
-    color: var(--cli-text-dim);
+    color: var(--muted);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     text-decoration: underline;
   }
 
   .link-btn:hover {
-    color: var(--cli-text);
+    color: var(--text);
   }
 </style>

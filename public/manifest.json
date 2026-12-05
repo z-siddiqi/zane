@@ -3,8 +3,8 @@
   "short_name": "Zane",
   "start_url": "/app",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
+  "background_color": "#161412",
+  "theme_color": "#161412",
   "icons": [
     {
       "src": "/icons/icon.png",

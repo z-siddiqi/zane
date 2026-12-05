@@ -30,8 +30,8 @@
 <style>
     .auth-shell {
         min-height: 100vh;
-        background: var(--cli-bg);
-        color: var(--cli-text);
+        background: var(--bg);
+        color: var(--text);
         font-family: var(--font-mono);
         display: flex;
         align-items: center;
@@ -39,7 +39,7 @@
     }
 
     .auth-status {
-        color: var(--cli-text-dim);
-        font-size: var(--text-sm);
+        color: var(--muted);
+        font-size: var(--text-md);
     }
 </style>

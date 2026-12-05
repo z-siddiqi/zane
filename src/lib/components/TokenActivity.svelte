@@ -110,7 +110,7 @@
 <style>
   .token-activity {
     --cell-gap: 3px;
-    --heat: var(--cli-prefix-agent);
+    --heat: var(--green);
     container-type: inline-size;
     overflow: hidden;
   }
@@ -121,7 +121,7 @@
     gap: var(--cell-gap);
     width: max-content;
     font-size: 10px;
-    color: var(--cli-text-dim);
+    color: var(--muted);
   }
 
   .week {
@@ -143,20 +143,20 @@
   }
 
   .level-0 {
-    background: var(--cli-bg-elevated);
-    box-shadow: inset 0 0 0 1px var(--cli-border);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
 
   .level-1 {
-    background: color-mix(in srgb, var(--heat) 25%, var(--cli-bg-elevated));
+    background: color-mix(in srgb, var(--heat) 25%, var(--surface));
   }
 
   .level-2 {
-    background: color-mix(in srgb, var(--heat) 50%, var(--cli-bg-elevated));
+    background: color-mix(in srgb, var(--heat) 50%, var(--surface));
   }
 
   .level-3 {
-    background: color-mix(in srgb, var(--heat) 75%, var(--cli-bg-elevated));
+    background: color-mix(in srgb, var(--heat) 75%, var(--surface));
   }
 
   .level-4 {
