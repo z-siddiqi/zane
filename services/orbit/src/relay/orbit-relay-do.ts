@@ -275,7 +275,8 @@ export class OrbitRelay extends DurableObject<Env> {
       this.ctx.waitUntil(this.#sendPushNotifications(message, method, threadId));
       return;
     }
-    if (threadId) {
+    // Home lists every thread by status, so status changes go to all clients.
+    if (threadId && method !== "thread/status/changed") {
       this.#sendMany(this.#threadClients.get(threadId), data);
       return;
     }
