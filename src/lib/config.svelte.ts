@@ -1,8 +1,12 @@
 const STORE_KEY = "__zane_config_store__";
 const STORAGE_KEY = "zane_config";
 
-const AUTH_URL = (import.meta.env.AUTH_URL ?? "").replace(/\/$/, "");
-const DEFAULT_WS_URL = AUTH_URL ? AUTH_URL.replace(/^https?:\/\//, "wss://") + "/ws/client" : "";
+const ORBIT_URL = import.meta.env.ZANE_ORBIT_URL;
+// Orbit serves the app in production (""), so the relay is on the page's own host.
+const DEFAULT_WS_URL =
+  ORBIT_URL === null || typeof location === "undefined"
+    ? ""
+    : `${(ORBIT_URL || location.origin).replace(/^http/, "ws")}/ws/client`;
 
 interface SavedConfig {
   url: string;

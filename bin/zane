@@ -277,7 +277,7 @@ cmd_update() {
   retry_cmd 3 3 "Anchor dependency install" bash -c 'cd "$1" && bun install --silent' _ "$ANCHOR_DIR" \
     || { echo "Error: Failed to install Anchor dependencies."; exit 1; }
 
-  # Redeploy web and orbit if self-hosted
+  # Redeploy orbit, which serves the web app, if self-hosted
   if [[ -f "$ENV_FILE" ]]; then
     local auth_url
     local vapid_public_key
@@ -297,12 +297,8 @@ cmd_update() {
       echo "Rebuilding web..."
       retry_cmd 3 3 "Web dependency install" bash -c 'cd "$1" && bun install --silent' _ "$ZANE_HOME" \
         || { echo "Error: Failed to install web dependencies."; exit 1; }
-      (cd "$ZANE_HOME" && AUTH_URL="$auth_url" VAPID_PUBLIC_KEY="$vapid_public_key" bun run build) \
+      (cd "$ZANE_HOME" && VAPID_PUBLIC_KEY="$vapid_public_key" bun run build) \
         || { echo "Error: Web build failed."; exit 1; }
-
-      echo "Deploying web..."
-      (cd /tmp && CI=true wrangler_tty pages deploy "$ZANE_HOME/dist" --project-name zane --commit-dirty=true) \
-        || { echo "Error: Pages deploy failed."; exit 1; }
 
       echo "Updating database schema..."
       (cd "$ZANE_HOME" && CI=true wrangler_tty d1 execute zane --remote --file migrations/001_create_tables.sql) \

@@ -75,7 +75,7 @@ async function handleSession(req: Request, env: AuthEnv): Promise<Response> {
       hasPasskey,
       systemHasUsers,
     },
-    { status: 200, headers: authCorsHeaders(req, env) }
+    { status: 200, headers: authCorsHeaders(req) }
   );
 }
 
@@ -84,8 +84,8 @@ async function handleRegisterOptions(req: Request, env: AuthEnv): Promise<Respon
   const body = (await req.json()) as RegisterOptionsRequest;
 
   const origin = req.headers.get("origin");
-  if (!isAllowedOrigin(origin, env)) {
-    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req, env) });
+  if (!isAllowedOrigin(origin, req)) {
+    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req) });
   }
 
   let userId: string;
@@ -98,7 +98,7 @@ async function handleRegisterOptions(req: Request, env: AuthEnv): Promise<Respon
     // Adding a passkey to an existing account
     const existing = await getUserById(env, session.sub);
     if (!existing) {
-      return Response.json({ error: "User not found." }, { status: 404, headers: authCorsHeaders(req, env) });
+      return Response.json({ error: "User not found." }, { status: 404, headers: authCorsHeaders(req) });
     }
     userId = existing.id;
     userName = existing.name;
@@ -110,12 +110,12 @@ async function handleRegisterOptions(req: Request, env: AuthEnv): Promise<Respon
     const name = body.name?.trim();
     const displayName = body.displayName?.trim() || name;
     if (!name) {
-      return Response.json({ error: "Name is required." }, { status: 400, headers: authCorsHeaders(req, env) });
+      return Response.json({ error: "Name is required." }, { status: 400, headers: authCorsHeaders(req) });
     }
 
     const existingByName = await getUserByName(env, name);
     if (existingByName) {
-      return Response.json({ error: "Registration failed." }, { status: 400, headers: authCorsHeaders(req, env) });
+      return Response.json({ error: "Registration failed." }, { status: 400, headers: authCorsHeaders(req) });
     }
 
     userId = randomUserId();
@@ -147,33 +147,33 @@ async function handleRegisterOptions(req: Request, env: AuthEnv): Promise<Respon
     pendingUser,
   });
   if (!stored) {
-    return Response.json({ error: "Failed to persist challenge." }, { status: 500, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Failed to persist challenge." }, { status: 500, headers: authCorsHeaders(req) });
   }
 
-  return Response.json(options, { status: 200, headers: authCorsHeaders(req, env) });
+  return Response.json(options, { status: 200, headers: authCorsHeaders(req) });
 }
 
 async function handleRegisterVerify(req: Request, env: AuthEnv): Promise<Response> {
   const body = (await req.json()) as RegisterVerifyRequest;
   if (!body?.credential) {
-    return Response.json({ error: "Invalid payload." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid payload." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const origin = req.headers.get("origin");
-  if (!isAllowedOrigin(origin, env)) {
-    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req, env) });
+  if (!isAllowedOrigin(origin, req)) {
+    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req) });
   }
 
   // Extract and consume the challenge before verification
   const clientDataB64 = body.credential.response.clientDataJSON;
   const clientData = JSON.parse(new TextDecoder().decode(base64UrlDecode(clientDataB64))) as { challenge?: string };
   if (!clientData.challenge) {
-    return Response.json({ error: "Missing challenge." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Missing challenge." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const challengeRecord = await consumeChallenge(env, clientData.challenge, "registration");
   if (!challengeRecord) {
-    return Response.json({ error: "Registration challenge expired." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Registration challenge expired." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const rpID = getRpId(origin!);
@@ -190,12 +190,12 @@ async function handleRegisterVerify(req: Request, env: AuthEnv): Promise<Respons
   } catch {
     return Response.json(
       { error: "Registration verification failed." },
-      { status: 400, headers: authCorsHeaders(req, env) }
+      { status: 400, headers: authCorsHeaders(req) }
     );
   }
 
   if (!verification.verified || !verification.registrationInfo) {
-    return Response.json({ error: "Registration not verified." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Registration not verified." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   // Resolve the user: existing account (adding passkey) or new registration
@@ -203,18 +203,18 @@ async function handleRegisterVerify(req: Request, env: AuthEnv): Promise<Respons
   if (challengeRecord.userId) {
     const existing = await getUserById(env, challengeRecord.userId);
     if (!existing) {
-      return Response.json({ error: "User not found." }, { status: 404, headers: authCorsHeaders(req, env) });
+      return Response.json({ error: "User not found." }, { status: 404, headers: authCorsHeaders(req) });
     }
     user = existing;
   } else if (challengeRecord.pendingUser) {
     // Re-check uniqueness in case of a race between two concurrent registrations
     const existingByName = await getUserByName(env, challengeRecord.pendingUser.name);
     if (existingByName) {
-      return Response.json({ error: "Registration failed." }, { status: 400, headers: authCorsHeaders(req, env) });
+      return Response.json({ error: "Registration failed." }, { status: 400, headers: authCorsHeaders(req) });
     }
     user = await createUser(env, challengeRecord.pendingUser.name, challengeRecord.pendingUser.displayName);
   } else {
-    return Response.json({ error: "Invalid challenge record." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid challenge record." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const info = verification.registrationInfo;
@@ -242,7 +242,7 @@ async function handleRegisterVerify(req: Request, env: AuthEnv): Promise<Respons
       refreshToken: session.refreshToken,
       user: { id: user.id, name: user.name },
     },
-    { status: 200, headers: authCorsHeaders(req, env) }
+    { status: 200, headers: authCorsHeaders(req) }
   );
 }
 
@@ -250,22 +250,22 @@ async function handleLoginOptions(req: Request, env: AuthEnv): Promise<Response>
   const body = (await req.json()) as LoginOptionsRequest;
   const username = body.username?.trim();
   if (!username) {
-    return Response.json({ error: "Username is required." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Username is required." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const user = await getUserByName(env, username);
   if (!user) {
-    return Response.json({ error: "Invalid credentials." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid credentials." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const credentials = await listCredentials(env, user.id);
   if (credentials.length === 0) {
-    return Response.json({ error: "Invalid credentials." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid credentials." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const origin = req.headers.get("origin");
-  if (!isAllowedOrigin(origin, env)) {
-    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req, env) });
+  if (!isAllowedOrigin(origin, req)) {
+    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req) });
   }
 
   const rpID = getRpId(origin!);
@@ -284,45 +284,45 @@ async function handleLoginOptions(req: Request, env: AuthEnv): Promise<Response>
 
   const stored = await setChallenge(env, options.challenge, { type: "authentication", userId: user.id });
   if (!stored) {
-    return Response.json({ error: "Failed to persist challenge." }, { status: 500, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Failed to persist challenge." }, { status: 500, headers: authCorsHeaders(req) });
   }
 
-  return Response.json(options, { status: 200, headers: authCorsHeaders(req, env) });
+  return Response.json(options, { status: 200, headers: authCorsHeaders(req) });
 }
 
 async function handleLoginVerify(req: Request, env: AuthEnv): Promise<Response> {
   const body = (await req.json()) as LoginVerifyRequest;
   if (!body?.credential) {
-    return Response.json({ error: "Invalid payload." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid payload." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const origin = req.headers.get("origin");
-  if (!isAllowedOrigin(origin, env)) {
-    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req, env) });
+  if (!isAllowedOrigin(origin, req)) {
+    return Response.json({ error: "Origin not allowed." }, { status: 403, headers: authCorsHeaders(req) });
   }
 
   const credential = await getCredential(env, body.credential.id);
   if (!credential) {
-    return Response.json({ error: "Unknown credential." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Unknown credential." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const user = await getUserById(env, credential.userId);
   if (!user) {
-    return Response.json({ error: "User not found." }, { status: 404, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "User not found." }, { status: 404, headers: authCorsHeaders(req) });
   }
 
   // Extract challenge from clientDataJSON to consume the stored record
   const clientDataB64 = body.credential.response.clientDataJSON;
   const clientData = JSON.parse(new TextDecoder().decode(base64UrlDecode(clientDataB64))) as { challenge?: string };
   if (!clientData.challenge) {
-    return Response.json({ error: "Missing challenge." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Missing challenge." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const challengeRecord = await consumeChallenge(env, clientData.challenge, "authentication");
   if (!challengeRecord) {
     return Response.json(
       { error: "Authentication challenge expired." },
-      { status: 400, headers: authCorsHeaders(req, env) }
+      { status: 400, headers: authCorsHeaders(req) }
     );
   }
 
@@ -346,12 +346,12 @@ async function handleLoginVerify(req: Request, env: AuthEnv): Promise<Response> 
   } catch {
     return Response.json(
       { error: "Authentication verification failed." },
-      { status: 400, headers: authCorsHeaders(req, env) }
+      { status: 400, headers: authCorsHeaders(req) }
     );
   }
 
   if (!verification.verified || !verification.authenticationInfo) {
-    return Response.json({ error: "Authentication not verified." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Authentication not verified." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   await updateCounter(env, credential.id, verification.authenticationInfo.newCounter);
@@ -364,7 +364,7 @@ async function handleLoginVerify(req: Request, env: AuthEnv): Promise<Response> 
       refreshToken: session.refreshToken,
       user: { id: user.id, name: user.name },
     },
-    { status: 200, headers: authCorsHeaders(req, env) }
+    { status: 200, headers: authCorsHeaders(req) }
   );
 }
 
@@ -375,65 +375,64 @@ async function handleDeviceCode(req: Request, env: AuthEnv): Promise<Response> {
   try {
     codes = await createDeviceCode(env);
   } catch {
-    return Response.json({ error: "Failed to create device code." }, { status: 500, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Failed to create device code." }, { status: 500, headers: authCorsHeaders(req) });
   }
 
-  const origin = env.PASSKEY_ORIGIN ?? "";
   return Response.json(
     {
       ...codes,
-      verificationUrl: `${origin}/device`,
+      verificationUrl: `${new URL(req.url).origin}/device`,
       expiresIn: Math.floor(DEVICE_CODE_TTL_MS / 1000),
       interval: DEVICE_CODE_POLL_INTERVAL,
     },
-    { status: 200, headers: authCorsHeaders(req, env) }
+    { status: 200, headers: authCorsHeaders(req) }
   );
 }
 
 async function handleDeviceToken(req: Request, env: AuthEnv): Promise<Response> {
   const body = (await req.json()) as { deviceCode?: string };
   if (!body?.deviceCode) {
-    return Response.json({ error: "deviceCode is required." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "deviceCode is required." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const status = await pollDeviceCode(env, body.deviceCode);
   if (status !== "authorised") {
-    return Response.json({ status: status ?? "expired" }, { status: 200, headers: authCorsHeaders(req, env) });
+    return Response.json({ status: status ?? "expired" }, { status: 200, headers: authCorsHeaders(req) });
   }
 
   // Check the secret before consuming, so the code survives retries if Orbit is misconfigured.
   const anchorSecret = env.ZANE_ANCHOR_JWT_SECRET?.trim();
   if (!anchorSecret) {
-    return Response.json({ error: "Anchor secret not configured on Orbit." }, { status: 503, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Anchor secret not configured on Orbit." }, { status: 503, headers: authCorsHeaders(req) });
   }
 
   const userId = await consumeDeviceCode(env, body.deviceCode);
   if (!userId) {
-    return Response.json({ status: "expired" }, { status: 200, headers: authCorsHeaders(req, env) });
+    return Response.json({ status: "expired" }, { status: 200, headers: authCorsHeaders(req) });
   }
 
   return Response.json(
     { status: "authorised", userId, anchorJwtSecret: anchorSecret },
-    { status: 200, headers: authCorsHeaders(req, env) }
+    { status: 200, headers: authCorsHeaders(req) }
   );
 }
 
 async function handleDeviceAuthorise(req: Request, env: AuthEnv): Promise<Response> {
   const session = await verifySession(req, env);
   if (!session) {
-    return Response.json({ error: "Authentication required." }, { status: 401, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Authentication required." }, { status: 401, headers: authCorsHeaders(req) });
   }
 
   const body = (await req.json()) as { userCode?: string };
   if (!body?.userCode) {
-    return Response.json({ error: "userCode is required." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "userCode is required." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   if (!(await authoriseDeviceCode(env, body.userCode.toUpperCase().trim(), session.sub))) {
-    return Response.json({ error: "Code expired or not found." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Code expired or not found." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
-  return Response.json({ ok: true }, { status: 200, headers: authCorsHeaders(req, env) });
+  return Response.json({ ok: true }, { status: 200, headers: authCorsHeaders(req) });
 }
 
 async function handleRefresh(req: Request, env: AuthEnv): Promise<Response> {
@@ -441,20 +440,20 @@ async function handleRefresh(req: Request, env: AuthEnv): Promise<Response> {
   try {
     body = (await req.json()) as { refreshToken?: string };
   } catch {
-    return Response.json({ error: "Invalid request body." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid request body." }, { status: 400, headers: authCorsHeaders(req) });
   }
   if (!body?.refreshToken) {
-    return Response.json({ error: "refreshToken is required." }, { status: 400, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "refreshToken is required." }, { status: 400, headers: authCorsHeaders(req) });
   }
 
   const result = await refreshSession(env, body.refreshToken);
   if (!result) {
-    return Response.json({ error: "Invalid or expired refresh token." }, { status: 401, headers: authCorsHeaders(req, env) });
+    return Response.json({ error: "Invalid or expired refresh token." }, { status: 401, headers: authCorsHeaders(req) });
   }
 
   return Response.json(
     { token: result.tokens.token, refreshToken: result.tokens.refreshToken, user: result.user },
-    { status: 200, headers: authCorsHeaders(req, env) }
+    { status: 200, headers: authCorsHeaders(req) }
   );
 }
 
@@ -463,7 +462,7 @@ async function handleLogout(req: Request, env: AuthEnv): Promise<Response> {
   if (session) {
     await revokeSession(env, session.jti);
   }
-  return new Response(null, { status: 204, headers: authCorsHeaders(req, env) });
+  return new Response(null, { status: 204, headers: authCorsHeaders(req) });
 }
 
 export async function handleAuthRequest(req: Request, env: AuthEnv): Promise<Response | null> {
@@ -473,7 +472,7 @@ export async function handleAuthRequest(req: Request, env: AuthEnv): Promise<Res
   }
 
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: authCorsHeaders(req, env) });
+    return new Response(null, { status: 204, headers: authCorsHeaders(req) });
   }
 
   if (url.pathname === "/auth/session" && req.method === "GET") {
@@ -516,5 +515,5 @@ export async function handleAuthRequest(req: Request, env: AuthEnv): Promise<Res
     return await handleDeviceAuthorise(req, env);
   }
 
-  return new Response("Not found", { status: 404, headers: authCorsHeaders(req, env) });
+  return new Response("Not found", { status: 404, headers: authCorsHeaders(req) });
 }

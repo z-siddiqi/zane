@@ -1,8 +1,6 @@
 <script lang="ts">
   import { auth } from "../lib/auth.svelte";
 
-  const AUTH_BASE_URL = (import.meta.env.AUTH_URL ?? "").replace(/\/$/, "");
-
   let userCode = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -16,7 +14,7 @@
     error = null;
 
     try {
-      const response = await fetch(`${AUTH_BASE_URL}/auth/device/authorise`, {
+      const response = await fetch(`${import.meta.env.ZANE_ORBIT_URL ?? ""}/auth/device/authorise`, {
         method: "POST",
         headers: {
           "content-type": "application/json",

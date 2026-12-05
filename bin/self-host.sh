@@ -165,19 +165,6 @@ extract_zane_db_uuid_from_list() {
   printf "%s" "$uuid"
 }
 
-normalize_pages_url() {
-  local url="$1"
-  local host
-
-  host=$(echo "$url" | sed -E 's#^https?://([^/]+).*$#\1#')
-  if [[ "$host" =~ ^[^.]+\.[^.]+\.pages\.dev$ ]]; then
-    printf "https://%s" "${host#*.}"
-    return
-  fi
-
-  printf "%s" "$url"
-}
-
 generate_vapid_keys() {
   bun --silent -e '
     const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
@@ -216,17 +203,7 @@ install_web_deps() {
 }
 
 build_web() {
-  local auth_url="$1"
-  local public_key="$2"
-  (cd "$ZANE_HOME" && AUTH_URL="$auth_url" VAPID_PUBLIC_KEY="$public_key" bun run build)
-}
-
-create_pages_project() {
-  (cd "$ZANE_HOME" && CI=true wrangler_tty pages project create zane --production-branch main)
-}
-
-deploy_pages() {
-  (cd "$ZANE_HOME" && CI=true wrangler_tty pages deploy dist --project-name zane --commit-dirty=true)
+  (cd "$ZANE_HOME" && VAPID_PUBLIC_KEY="$1" bun run build)
 }
 
 # ── Preflight ────────────────────────────────────
@@ -364,7 +341,6 @@ fi
 vapid_public_key=$(echo "$vapid_output" | grep '^VAPID_PUBLIC_KEY=' | cut -d= -f2- || true)
 vapid_private_key=$(echo "$vapid_output" | grep '^VAPID_PRIVATE_KEY=' | cut -d= -f2- || true)
 [[ -n "$vapid_public_key" && -n "$vapid_private_key" ]] || abort "Failed to parse generated VAPID keys."
-vapid_subject="mailto:admin@zane.invalid"
 
 pass "ZANE_WEB_JWT_SECRET generated"
 pass "ZANE_ANCHOR_JWT_SECRET generated"
@@ -378,8 +354,26 @@ if ! retry_capture 3 5 "Migrations" run_migrations; then
 fi
 pass "Migrations applied"
 
-# ── Deploy orbit worker ─────────────────────────
-step "6. Deploying orbit worker"
+# ── Build web ───────────────────────────────────
+step "6. Building web frontend"
+
+retry 3 3 "Web dependency install" install_web_deps \
+  || abort "Failed to install web dependencies."
+
+if ! retry_capture 2 3 "Web build" build_web "$vapid_public_key"; then
+  warn "Build failed — retrying after reinstalling esbuild..."
+  (cd "$ZANE_HOME" && rm -rf node_modules/esbuild node_modules/.cache)
+  retry 3 3 "Web dependency reinstall" install_web_deps \
+    || abort "Failed to reinstall web dependencies."
+  if ! retry_capture 2 3 "Web build after reinstall" build_web "$vapid_public_key"; then
+    echo "$RETRY_LAST_OUTPUT"
+    abort "Failed to build web frontend."
+  fi
+fi
+pass "Web built"
+
+# ── Deploy orbit (serves the web app too) ───────
+step "7. Deploying orbit worker"
 
 retry 3 3 "Orbit dependency install" install_orbit_deps \
   || abort "Failed to install Orbit dependencies."
@@ -391,9 +385,6 @@ fi
 orbit_output="$RETRY_LAST_OUTPUT"
 echo "$orbit_output"
 
-set_orbit_secret "ZANE_WEB_JWT_SECRET" "$web_jwt_secret"
-set_orbit_secret "ZANE_ANCHOR_JWT_SECRET" "$anchor_jwt_secret"
-
 orbit_url=$(echo "$orbit_output" | grep -oE 'https://[^ ]+\.workers\.dev' | head -1 || true)
 if ! is_https_url "$orbit_url"; then
   warn "Could not detect orbit URL from deploy output."
@@ -402,65 +393,10 @@ fi
 pass "Orbit worker deployed: $orbit_url"
 
 orbit_ws_url=$(echo "$orbit_url" | sed 's|^https://|wss://|')/ws/anchor
+vapid_subject="mailto:admin@$(echo "$orbit_url" | sed -E 's#^https?://([^/]+).*$#\1#')"
 
-# ── Build and deploy web ────────────────────────
-step "7. Building and deploying web frontend"
-
-retry 3 3 "Web dependency install" install_web_deps \
-  || abort "Failed to install web dependencies."
-
-echo "  Building with AUTH_URL=$orbit_url and VAPID_PUBLIC_KEY configured ..."
-if ! retry_capture 2 3 "Web build" build_web "$orbit_url" "$vapid_public_key"; then
-  warn "Build failed — retrying after reinstalling esbuild..."
-  (cd "$ZANE_HOME" && rm -rf node_modules/esbuild node_modules/.cache)
-  retry 3 3 "Web dependency reinstall" install_web_deps \
-    || abort "Failed to reinstall web dependencies."
-  if ! retry_capture 2 3 "Web build after reinstall" build_web "$orbit_url" "$vapid_public_key"; then
-    echo "$RETRY_LAST_OUTPUT"
-    abort "Failed to build web frontend."
-  fi
-fi
-
-echo "  Ensuring Pages project exists..."
-if retry_capture 2 3 "Pages project create" create_pages_project; then
-  pass "Pages project ready"
-elif echo "$RETRY_LAST_OUTPUT" | grep -qi "already exists"; then
-  pass "Pages project already exists"
-else
-  warn "Could not verify Pages project creation automatically. Continuing to deploy."
-  echo "$RETRY_LAST_OUTPUT"
-fi
-
-if ! retry_capture 3 5 "Pages deploy" deploy_pages; then
-  echo "$RETRY_LAST_OUTPUT"
-  abort "Failed to deploy web frontend to Pages."
-fi
-pages_output="$RETRY_LAST_OUTPUT"
-echo "$pages_output"
-
-pages_url=$(echo "$pages_output" | grep -oE 'https://[^ ]+\.pages\.dev' | awk '!seen[$0]++' | grep -E '^https://[^.]+\.pages\.dev$' | head -1 || true)
-if [[ -z "$pages_url" ]]; then
-  pages_url=$(echo "$pages_output" | grep -oE 'https://[^ ]+\.pages\.dev' | head -1 || true)
-fi
-if [[ -n "$pages_url" ]]; then
-  pages_url=$(normalize_pages_url "$pages_url")
-fi
-if ! is_https_url "$pages_url"; then
-  warn "Could not detect a valid web URL from deploy output."
-  prompt_for_required_url pages_url "  Enter your Pages URL (e.g. https://zane-xxx.pages.dev): "
-fi
-
-pass "Web deployed: $pages_url"
-
-# ── Set PASSKEY_ORIGIN and redeploy orbit ───────
-step "8. Setting PASSKEY_ORIGIN and push secrets"
-
-pages_host=$(echo "$pages_url" | sed -E 's#^https?://([^/]+).*$#\1#')
-if [[ -n "$pages_host" ]]; then
-  vapid_subject="mailto:admin@${pages_host}"
-fi
-
-set_orbit_secret "PASSKEY_ORIGIN" "$pages_url"
+set_orbit_secret "ZANE_WEB_JWT_SECRET" "$web_jwt_secret"
+set_orbit_secret "ZANE_ANCHOR_JWT_SECRET" "$anchor_jwt_secret"
 set_orbit_secret "VAPID_PUBLIC_KEY" "$vapid_public_key"
 set_orbit_secret "VAPID_PRIVATE_KEY" "$vapid_private_key"
 set_orbit_secret "VAPID_SUBJECT" "$vapid_subject"
@@ -473,7 +409,7 @@ fi
 pass "Orbit redeployed"
 
 # ── Generate .env for anchor ────────────────────
-step "9. Configuring anchor"
+step "8. Configuring anchor"
 
 tmp_env_file=$(mktemp "$ZANE_HOME/.env.tmp.XXXXXX") || abort "Failed to prepare temporary .env file."
 cat > "$tmp_env_file" <<ENVEOF
@@ -495,10 +431,9 @@ pass "Anchor configuration saved to $ENV_FILE"
 echo ""
 printf "${GREEN}${BOLD}Self-host deployment complete!${RESET}\n"
 echo ""
-printf "  ${BOLD}Web:${RESET}    %s\n" "$pages_url"
-printf "  ${BOLD}Orbit:${RESET}  %s\n" "$orbit_url"
+printf "  ${BOLD}App:${RESET}    %s\n" "$orbit_url"
 echo ""
 echo "  Next steps:"
-printf "    1. Open ${BOLD}%s${RESET} and create your account\n" "$pages_url"
+printf "    1. Open ${BOLD}%s${RESET} and create your account\n" "$orbit_url"
 printf "    2. Run ${BOLD}zane start${RESET} to sign in and launch the anchor\n"
 echo ""

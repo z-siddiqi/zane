@@ -1,20 +1,15 @@
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
-export default defineConfig({
-  plugins: [
-    {
-      name: "require-env",
-      configResolved(config) {
-        if (config.command === "build" && !process.env.AUTH_URL) {
-          throw new Error("AUTH_URL environment variable is required for production builds.");
-        }
-      },
+// Production builds are served by Orbit, so the app uses its own origin (""). In dev, AUTH_URL
+// points the app at an Orbit; leaving it unset runs local mode (null).
+export default defineConfig(({ command }) => {
+  const orbitUrl = command === "build" ? "" : (process.env.AUTH_URL?.replace(/\/$/, "") ?? null);
+  return {
+    plugins: [svelte()],
+    define: {
+      "import.meta.env.ZANE_ORBIT_URL": JSON.stringify(orbitUrl),
+      "import.meta.env.VAPID_PUBLIC_KEY": JSON.stringify(process.env.VAPID_PUBLIC_KEY ?? ""),
     },
-    svelte(),
-  ],
-  define: {
-    "import.meta.env.AUTH_URL": JSON.stringify(process.env.AUTH_URL ?? ""),
-    "import.meta.env.VAPID_PUBLIC_KEY": JSON.stringify(process.env.VAPID_PUBLIC_KEY ?? ""),
-  },
+  };
 });

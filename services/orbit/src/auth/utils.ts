@@ -1,5 +1,3 @@
-import type { AuthEnv } from "./env";
-
 export function base64UrlEncode(data: Uint8Array): string {
   let binary = "";
   for (const byte of data) {
@@ -19,9 +17,10 @@ export function base64UrlDecode(value: string): Uint8Array {
   return bytes;
 }
 
-export function isAllowedOrigin(origin: string | null, env: AuthEnv): boolean {
+/** Orbit serves the app itself, so only its own origin is allowed, plus localhost for the dev server. */
+export function isAllowedOrigin(origin: string | null, req: Request): boolean {
   if (!origin) return false;
-  if (origin === env.PASSKEY_ORIGIN) return true;
+  if (origin === new URL(req.url).origin) return true;
   try {
     const url = new URL(origin);
     return url.hostname === "localhost" || url.hostname === "127.0.0.1";
@@ -30,9 +29,9 @@ export function isAllowedOrigin(origin: string | null, env: AuthEnv): boolean {
   }
 }
 
-export function authCorsHeaders(req: Request, env: AuthEnv): HeadersInit {
+export function authCorsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get("origin");
-  const allowedOrigin = isAllowedOrigin(origin, env) ? origin! : "null";
+  const allowedOrigin = isAllowedOrigin(origin, req) ? origin! : "null";
   return {
     "access-control-allow-origin": allowedOrigin,
     "access-control-allow-methods": "GET, POST, OPTIONS",

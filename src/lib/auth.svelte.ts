@@ -8,10 +8,10 @@ const STORE_KEY = "__zane_auth_store__";
 const STORAGE_KEY = "zane_auth_token";
 const REFRESH_STORAGE_KEY = "zane_refresh_token";
 const LOCAL_MODE_KEY = "zane_local_mode";
-const AUTH_BASE_URL = (import.meta.env.AUTH_URL ?? "").replace(/\/$/, "");
+const ORBIT_URL = import.meta.env.ZANE_ORBIT_URL;
 
 function readLocalModeFromStorage(): boolean {
-  if (!AUTH_BASE_URL) return true;
+  if (ORBIT_URL === null) return true;
   if (typeof localStorage === "undefined") return false;
   return localStorage.getItem(LOCAL_MODE_KEY) === "1";
 }
@@ -53,7 +53,7 @@ interface RegisterOptionsResponse extends PublicKeyCredentialCreationOptionsJSON
 }
 
 function apiUrl(path: string): string {
-  return `${AUTH_BASE_URL}${path}`;
+  return `${ORBIT_URL ?? ""}${path}`;
 }
 
 async function parseResponse<T>(response: Response): Promise<T | null> {
@@ -92,7 +92,7 @@ class AuthStore {
   error = $state<string | null>(null);
   isLocalMode = $state(false);
   // True when an Orbit server exists and local mode can be toggled
-  readonly canToggleLocalMode = !!AUTH_BASE_URL;
+  readonly canToggleLocalMode = ORBIT_URL !== null;
   #refreshToken: string | null = null;
   #refreshTimer: ReturnType<typeof setTimeout> | null = null;
   #refreshPromise: Promise<boolean> | null = null;
