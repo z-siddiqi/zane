@@ -5,7 +5,7 @@
   import { connectionManager } from "../lib/connection-manager.svelte";
   import { socket } from "../lib/socket.svelte";
   import { account } from "../lib/account.svelte";
-  import AppHeader from "../lib/components/AppHeader.svelte";
+  import TopBar from "../lib/components/TopBar.svelte";
   import NotificationSettings from "../lib/components/NotificationSettings.svelte";
   import { anchors } from "../lib/anchors.svelte";
 
@@ -107,13 +107,13 @@
 </script>
 
 <div class="settings stack">
-  <AppHeader status={socket.status}>
-    {#snippet actions()}
-      <button type="button" onclick={() => theme.cycle()} title="Theme: {theme.current}">
+  <TopBar back="/app" title="Settings">
+    {#snippet trailing()}
+      <button class="theme" type="button" onclick={() => theme.cycle()} aria-label="Theme: {theme.current}">
         {themeIcons[theme.current]}
       </button>
     {/snippet}
-  </AppHeader>
+  </TopBar>
 
   <div class="content stack">
     <div class="section stack">
@@ -355,21 +355,30 @@
 </div>
 
 <style>
+  .theme {
+    width: var(--touch);
+    height: var(--touch);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--text-lg);
+    cursor: pointer;
+  }
+
   .settings {
     --stack-gap: 0;
+    max-width: var(--app-max-width);
     min-height: 100vh;
+    margin: 0 auto;
     background: var(--bg);
     color: var(--text);
-    font-family: var(--font-mono);
     font-size: var(--text-md);
   }
 
   .content {
     --stack-gap: var(--space-lg);
     padding: var(--space-md);
-    max-width: var(--app-max-width);
-    margin: 0 auto;
-    width: 100%;
   }
 
   .section {

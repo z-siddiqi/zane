@@ -19,6 +19,7 @@
   --font-sans: "Geist", system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-xs: 0.75rem;
+  --text-code: 0.78125rem;
   --text-sm: 0.8125rem;
   --text-md: 0.875rem;
   --text-base: 0.9375rem;
@@ -28,6 +29,8 @@
 
   /* Sizes */
   --touch: 44px;
+  /* Marketing and auth pages, and the phone-width column for in-app screens */
+  --page-max-width: 1100px;
   --app-max-width: 480px;
 
   --transition-fast: 150ms ease;

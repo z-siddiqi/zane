@@ -34,7 +34,7 @@ function thread(s: (typeof sessions)[number], turns: unknown[] = []) {
     model: "gpt-6.1-sol",
     createdAt: ago(s.minutes),
     updatedAt: ago(s.minutes),
-    status: { type: s.active ? "active" : "idle" },
+    status: s.active ? { type: "active", activeFlags: [] } : { type: "idle" },
     cwd: CWD,
     gitInfo: { branch: "main" },
     turns,
@@ -138,6 +138,8 @@ function demoResult(method: string, params: Record<string, unknown>): unknown {
       const s = sessions.find((x) => x.id === params.threadId) ?? sessions[0];
       return { thread: thread(s, transcripts[s.id] ?? []), model: "gpt-6.1-sol", modelProvider: "openai", cwd: CWD, approvalPolicy: "on-request", sandbox: { type: "workspaceWrite" } };
     }
+    case "thread/turns/list":
+      return { data: [...(transcripts[String(params.threadId)] ?? [])].reverse(), nextCursor: null };
     case "account/rateLimits/read":
       return { rateLimits, rateLimitsByLimitId: { codex: rateLimits }, rateLimitResetCredits: null };
     default:

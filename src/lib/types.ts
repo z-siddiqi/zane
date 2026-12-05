@@ -9,9 +9,14 @@ export interface ThreadInfo {
   id: string;
   name?: string;
   preview?: string;
+  /** Unix seconds. */
   createdAt?: number;
+  /** Unix seconds. */
+  updatedAt?: number;
   modelProvider?: string;
   cwd?: string;
+  status?: ThreadStatus;
+  gitInfo?: { branch?: string | null; sha?: string | null; originUrl?: string | null } | null;
   tokenUsage?: TokenUsage;
 }
 
@@ -105,8 +110,9 @@ export interface ApprovalRequest {
   status: "pending" | "approved" | "declined" | "cancelled";
 }
 
-export type ThreadStatus = "NotLoaded" | "Idle" | "SystemError" | "Active";
-export type ThreadActiveFlag = "WaitingOnApproval" | "WaitingOnUserInput";
+export type ThreadStatus =
+  | { type: "notLoaded" | "idle" | "systemError" }
+  | { type: "active"; activeFlags: ("waitingOnApproval" | "waitingOnUserInput")[] };
 
 export interface UserInputOption {
   label: string;
@@ -163,14 +169,6 @@ export interface RpcMessage {
 
 // Turn status
 export type TurnStatus = "InProgress" | "Completed" | "Interrupted" | "Failed";
-
-// Plan step
-export type PlanStepStatus = "Pending" | "InProgress" | "Completed";
-
-export interface PlanStep {
-  step: string;
-  status: PlanStepStatus;
-}
 
 export type ModeKind = "plan" | "code";
 

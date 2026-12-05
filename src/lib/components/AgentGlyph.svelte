@@ -1,0 +1,54 @@
+<script lang="ts">
+  import { glyph } from "../glyph";
+
+  interface Props {
+    name: string;
+    /** Tile size in px. */
+    size?: number;
+    /** Tile background: the amber "waiting" rows use the app ground. */
+    ground?: "surface" | "bg";
+  }
+
+  const { name, size = 44, ground = "surface" }: Props = $props();
+  const face = $derived(glyph(name));
+</script>
+
+<div
+  class={["tile", ground]}
+  style:--size="{size}px"
+  style:--on="var(--glyph-{face.colour})"
+  aria-hidden="true"
+>
+  {#each face.cells as filled, i (i)}
+    <span class={{ filled }}></span>
+  {/each}
+</div>
+
+<style>
+  .tile {
+    width: var(--size);
+    height: var(--size);
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px;
+    padding: calc(var(--size) * 0.18);
+    border-radius: var(--radius-md);
+  }
+
+  .surface {
+    background: var(--surface);
+  }
+
+  .bg {
+    background: var(--bg);
+  }
+
+  span {
+    border-radius: 1px;
+  }
+
+  .filled {
+    background: var(--on);
+  }
+</style>

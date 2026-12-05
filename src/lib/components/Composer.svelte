@@ -1,0 +1,231 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { findTrigger, insertFile } from "../composer";
+  import type { Skill } from "../types";
+
+  interface Props {
+    label: string;
+    placeholder: string;
+    /** Extra condition for sending, such as Home needing a repo. */
+    ready?: boolean;
+    /** A turn is running: an empty composer offers Stop. */
+    running?: boolean;
+    skills?: Skill[];
+    searchFiles?: (query: string) => Promise<string[]>;
+    onSend: (text: string) => void;
+    onStop?: () => void;
+    onOptions: () => void;
+    /** Shown before the buttons, such as Home's repo chip. */
+    chip?: Snippet;
+  }
+
+  const { label, placeholder, ready = true, running = false, skills = [], searchFiles, onSend, onStop, onOptions, chip }: Props = $props();
+
+  let text = $state("");
+  let cursor = $state(0);
+  let files = $state<string[]>([]);
+  let active = $state(0);
+  let input: HTMLTextAreaElement | undefined = $state();
+
+  const trigger = $derived(findTrigger(text, cursor));
+  const suggestions = $derived.by(() => {
+    if (trigger?.kind === "skill") {
+      return skills.filter((s) => s.name.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 6).map((s) => s.name);
+    }
+    return trigger?.kind === "file" ? files : [];
+  });
+  const canSend = $derived(ready && text.trim().length > 0);
+
+  async function lookUpFiles(query: string) {
+    const found = (await searchFiles?.(query).catch(() => [])) ?? [];
+    if (trigger?.kind === "file" && trigger.query === query) files = found.slice(0, 6);
+  }
+
+  function handleInput() {
+    cursor = input?.selectionStart ?? text.length;
+    active = 0;
+    const next = findTrigger(text, cursor);
+    if (next?.kind === "file") void lookUpFiles(next.query);
+  }
+
+  function choose(value: string) {
+    text = trigger?.kind === "skill" ? `/${value} ` : insertFile(text, cursor, value);
+    cursor = text.length;
+    input?.focus();
+  }
+
+  function send() {
+    if (!canSend) return;
+    onSend(text.trim());
+    text = "";
+    cursor = 0;
+  }
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (suggestions.length) {
+      const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (move) {
+        e.preventDefault();
+        active = (active + move + suggestions.length) % suggestions.length;
+        return;
+      }
+      if (e.key === "Tab" || e.key === "Enter") {
+        e.preventDefault();
+        choose(suggestions[active]);
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  }
+</script>
+
+<form class="composer" onsubmit={(e) => { e.preventDefault(); send(); }}>
+  {#if suggestions.length}
+    <ul class="suggestions" role="listbox" aria-label="Suggestions">
+      {#each suggestions as value, i (value)}
+        <li role="option" aria-selected={i === active}>
+          <button type="button" class={{ active: i === active }} onclick={() => choose(value)}>
+            {trigger?.kind === "skill" ? "/" : "@"}{value}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  <div class="pill">
+    <label class="visually-hidden" for="composer-input">{label}</label>
+    <textarea
+      id="composer-input"
+      bind:this={input}
+      bind:value={text}
+      oninput={handleInput}
+      onclick={handleInput}
+      onkeydown={handleKeydown}
+      {placeholder}
+      rows="1"
+    ></textarea>
+    {@render chip?.()}
+    <button type="button" class="round quiet" aria-label="Task options" onclick={onOptions}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
+    </button>
+    {#if running && !text.trim() && onStop}
+      <button type="button" class="round stop" aria-label="Stop" onclick={onStop}><span></span></button>
+    {:else}
+      <button type="submit" class="round send" aria-label="Send" disabled={!canSend}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="6 11 12 5 18 11" /></svg>
+      </button>
+    {/if}
+  </div>
+</form>
+
+<style>
+  .composer {
+    position: relative;
+  }
+
+  .pill {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-sm);
+    padding: 6px 6px 6px var(--space-md);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+  }
+
+  textarea {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
+    max-height: 9rem;
+    field-sizing: content;
+    resize: none;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: var(--text-lg);
+    line-height: 1.4;
+  }
+
+  textarea::placeholder {
+    color: var(--muted);
+  }
+
+  .round {
+    width: var(--touch);
+    height: var(--touch);
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+  }
+
+  .round svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .quiet {
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .send {
+    background: var(--green);
+    color: var(--on-green);
+  }
+
+  .send:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .stop {
+    background: var(--red-surface);
+  }
+
+  .stop span {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--red);
+  }
+
+  .suggestions {
+    position: absolute;
+    inset: auto 0 calc(100% + var(--space-sm));
+    margin: 0;
+    padding: var(--space-xs);
+    list-style: none;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .suggestions button {
+    width: 100%;
+    padding: var(--space-sm) var(--space-md);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .suggestions .active {
+    background: var(--surface-2);
+  }
+</style>

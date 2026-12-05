@@ -1,4 +1,4 @@
-import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, RpcMessage, ThreadSettings } from "./types";
+import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, ThreadStatus, RpcMessage, ThreadSettings } from "./types";
 import { ConnectionError, socket } from "./socket.svelte";
 import { models } from "./models.svelte";
 import { navigate } from "../router";
@@ -99,11 +99,6 @@ class ThreadsStore {
     void this.#loadPage(null);
   }
 
-  fetchMore() {
-    if (!this.nextCursor || this.loading) return;
-    void this.#loadPage(this.nextCursor);
-  }
-
   async #loadPage(cursor: string | null) {
     this.loading = true;
     try {
@@ -194,23 +189,6 @@ class ThreadsStore {
     };
   }
 
-  archive(threadId: string) {
-    socket.unsubscribeThread(threadId);
-    socket.request("thread/archive", { threadId }).catch((error) => {
-      console.warn("Failed to archive thread:", error);
-    });
-    this.list = this.list.filter((t) => t.id !== threadId);
-    if (this.currentId === threadId) {
-      this.currentId = null;
-    }
-    if (this.#settings.has(threadId)) {
-      const next = new Map(this.#settings);
-      next.delete(threadId);
-      this.#settings = next;
-      this.#saveSettings();
-    }
-  }
-
   async fork(threadId: string) {
     try {
       const result = await socket.request<{ thread: ThreadSnapshot }>("thread/fork", { threadId });
@@ -252,6 +230,17 @@ class ThreadsStore {
           personality: settings.personality ?? "default",
           ...(sandbox ? { sandbox } : {}),
         });
+      }
+      return;
+    }
+
+    if (msg.method === "thread/status/changed") {
+      const params = msg.params as { threadId: string; status: ThreadStatus };
+      if (params?.threadId) {
+        const updatedAt = Math.floor(Date.now() / 1000);
+        this.list = this.list.map((t) =>
+          t.id === params.threadId ? { ...t, status: params.status, updatedAt } : t,
+        );
       }
       return;
     }

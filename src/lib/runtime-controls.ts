@@ -1,4 +1,5 @@
-import type { ModelOption, Personality, ReasoningEffort } from "./types";
+import { codexTextInput } from "./codex-input";
+import type { CollaborationMode, ModelOption, Personality, ReasoningEffort, SandboxMode, ThreadSettings } from "./types";
 
 export const DEFAULT_SERVICE_TIER = "default";
 
@@ -53,4 +54,46 @@ export function serviceTierOptionsForModel(model: ModelOption | null): RuntimeOp
     });
   }
   return options;
+}
+
+/** Settings the model can't use fall back to its defaults, so a model switch never sends a bad turn. */
+export function normalizeSettings(settings: ThreadSettings, model: ModelOption | null): ThreadSettings {
+  if (!model) return settings;
+  const efforts = model.supportedReasoningEfforts ?? [];
+  const tiers = new Set(model.serviceTiers?.map((tier) => tier.id));
+  return {
+    ...settings,
+    reasoningEffort: !efforts.length || efforts.includes(settings.reasoningEffort)
+      ? settings.reasoningEffort
+      : model.defaultReasoningEffort && efforts.includes(model.defaultReasoningEffort)
+        ? model.defaultReasoningEffort
+        : efforts[0],
+    serviceTier: tiers.has(settings.serviceTier) ? settings.serviceTier : DEFAULT_SERVICE_TIER,
+    personality: model.supportsPersonality ? settings.personality : "default",
+  };
+}
+
+const SANDBOX_POLICY: Record<SandboxMode, string> = {
+  "read-only": "readOnly",
+  "workspace-write": "workspaceWrite",
+  "danger-full-access": "dangerFullAccess",
+};
+
+/** `turn/start` params for a message sent with these settings. */
+export function turnParams(
+  threadId: string,
+  text: string,
+  settings: ThreadSettings,
+  collaborationMode?: CollaborationMode,
+): Record<string, unknown> {
+  return {
+    threadId,
+    input: [codexTextInput(text)],
+    ...(settings.model ? { model: settings.model } : {}),
+    effort: settings.reasoningEffort,
+    serviceTier: settings.serviceTier === DEFAULT_SERVICE_TIER ? null : settings.serviceTier,
+    ...(settings.personality !== "default" ? { personality: settings.personality } : {}),
+    sandboxPolicy: { type: SANDBOX_POLICY[settings.sandbox] },
+    ...(collaborationMode ? { collaborationMode } : {}),
+  };
 }

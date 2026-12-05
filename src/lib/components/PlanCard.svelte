@@ -1,275 +1,147 @@
 <script lang="ts">
-  import { marked } from "marked";
-  import DOMPurify from "dompurify";
+  import { renderMarkdown } from "../markdown";
   import type { Message } from "../types";
 
   interface Props {
     message: Message;
     disabled?: boolean;
+    /** Only the newest plan can be approved; older ones are history. */
     latest?: boolean;
     onApprove: () => void;
   }
 
   const { message, disabled = false, latest = false, onApprove }: Props = $props();
 
-  // svelte-ignore state_referenced_locally
-  let isOpen = $state(latest);
-
-  const status = $derived(message.planStatus ?? "pending");
-  const resolved = $derived(!latest || status === "approved");
-
-  const planText = $derived(message.text.replace(/<\/?proposed_plan>/g, "").trim());
-  const renderedHtml = $derived(DOMPurify.sanitize(marked.parse(planText, { async: false }) as string));
-
-  function handleApprove() {
-    if (disabled) return;
-    onApprove();
-  }
+  const pending = $derived(latest && (message.planStatus ?? "pending") === "pending");
 
   function handleKeydown(e: KeyboardEvent) {
-    if (status !== "pending" || disabled) return;
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (document.querySelector('.input-card:not(.resolved)')) return;
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (pending && !disabled && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      handleApprove();
+      onApprove();
     }
   }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="plan-card" class:resolved>
-  <button class="card-header" type="button" onclick={() => isOpen = !isOpen}>
-    <span class="header-left row">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
-        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-        <path d="M9 14h6"/>
-        <path d="M9 18h6"/>
-      </svg>
-      <span class="header-label">Proposed Plan</span>
-    </span>
-    <svg
-      class="chevron"
-      class:open={isOpen}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-    >
-      <path d="m6 9 6 6 6-6"/>
-    </svg>
-  </button>
-
-  {#if isOpen}
-    <div class="card-body">
-      <div class="plan-text">{@html renderedHtml}</div>
+<section class={["card", { history: !latest }]} aria-label="Plan">
+  <details open={latest}>
+    <summary>
+      <span>Made a plan</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    </summary>
+    <svelte:boundary>
+      <div class="plan">{@html renderMarkdown(message.text)}</div>
+      {#snippet failed()}<p class="plan">{message.text}</p>{/snippet}
+    </svelte:boundary>
+  </details>
+  {#if pending}
+    <div class="actions">
+      <button type="button" {disabled} onclick={onApprove}>Approve</button>
+      <span>or reply with changes</span>
     </div>
+  {:else if latest}
+    <span class="approved">Approved</span>
   {/if}
-
-  <div class="card-footer">
-    {#if !latest}
-      <span class="status-badge muted">Plan</span>
-    {:else if status === "pending"}
-      <button
-        type="button"
-        class="approve-btn"
-        {disabled}
-        onclick={handleApprove}
-      >
-        Approve
-      </button>
-      <span class="footer-hint">or reply with changes</span>
-    {:else}
-      <span class="status-badge">Approved</span>
-    {/if}
-  </div>
-</div>
+</section>
 
 <style>
-  .plan-card {
-    margin: var(--space-xs) var(--space-md);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-radius: var(--radius-xl);
     background: var(--surface);
-    font-family: var(--font-mono);
-    font-size: var(--text-md);
-    overflow: hidden;
   }
 
-  .plan-card.resolved {
+  .history {
     opacity: 0.6;
   }
 
-  .card-header {
+  summary {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    width: 100%;
-    padding: var(--space-sm) var(--space-md);
-    border: none;
-    border-bottom: 1px solid var(--line);
-    background: transparent;
-    color: var(--text);
-    font-family: inherit;
-    font-size: inherit;
+    list-style: none;
+    font-size: var(--text-base);
+    font-weight: 500;
     cursor: pointer;
-    transition: background var(--transition-fast);
   }
 
-  .card-header:hover {
-    background: var(--surface-2);
+  summary::-webkit-details-marker {
+    display: none;
   }
 
-  .header-left {
-    --row-gap: var(--space-sm);
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    transition: transform var(--transition-fast);
   }
 
-  .header-left svg {
-    width: 1rem;
-    height: 1rem;
-    color: var(--green);
-    flex-shrink: 0;
-  }
-
-  .header-label {
-    color: var(--green);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .chevron {
-    width: 1rem;
-    height: 1rem;
-    flex-shrink: 0;
-    color: var(--muted);
-    transition: transform 0.2s ease;
-  }
-
-  .chevron.open {
+  details[open] svg {
     transform: rotate(180deg);
   }
 
-  .card-body {
-    max-height: 400px;
+  .plan {
+    max-height: 24rem;
+    margin: 12px 0 0;
     overflow-y: auto;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .plan-text {
-    padding: var(--space-sm) var(--space-md);
     color: var(--text);
-    font-size: var(--text-xs);
-    line-height: 1.6;
-    word-break: break-word;
+    font-size: var(--text-md);
+    line-height: 20px;
+    overflow-wrap: anywhere;
   }
 
-  .plan-text :global(h1),
-  .plan-text :global(h2),
-  .plan-text :global(h3),
-  .plan-text :global(h4) {
-    margin: 0.75em 0 0.25em;
-    color: var(--text);
-    font-weight: 600;
-    line-height: 1.4;
+  .plan :global(:is(p, ul, ol, pre)) {
+    margin: 0 0 var(--space-sm);
   }
 
-  .plan-text :global(h1) { font-size: var(--text-lg); }
-  .plan-text :global(h2) { font-size: var(--text-md); }
-  .plan-text :global(h3),
-  .plan-text :global(h4) { font-size: var(--text-xs); }
-
-  .plan-text :global(p) {
-    margin: 0.4em 0;
+  .plan :global(:is(h1, h2, h3, h4)) {
+    margin: var(--space-sm) 0 var(--space-xs);
+    font-size: var(--text-base);
   }
 
-  .plan-text :global(ul),
-  .plan-text :global(ol) {
-    margin: 0.4em 0;
-    padding-left: 1.5em;
+  .plan :global(:is(ul, ol)) {
+    padding-left: 1.25rem;
   }
 
-  .plan-text :global(li) {
-    margin: 0.2em 0;
-  }
-
-  .plan-text :global(code) {
-    padding: 0.1em 0.3em;
-    background: var(--bg);
-    border-radius: var(--radius-sm);
+  .plan :global(code) {
+    font-family: var(--font-mono);
     font-size: 0.9em;
   }
 
-  .plan-text :global(pre) {
-    margin: 0.4em 0;
-    padding: var(--space-xs) var(--space-sm);
-    background: var(--bg);
-    border-radius: var(--radius-sm);
-    overflow-x: auto;
-  }
-
-  .plan-text :global(pre code) {
-    padding: 0;
-    background: transparent;
-  }
-
-  .plan-text :global(strong) {
-    color: var(--text);
-    font-weight: 600;
-  }
-
-  .plan-text :global(:first-child) {
-    margin-top: 0;
-  }
-
-  .plan-text :global(:last-child) {
-    margin-bottom: 0;
-  }
-
-  .card-footer {
+  .actions {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
+    gap: 12px;
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
 
-  .approve-btn {
-    padding: var(--space-xs) var(--space-md);
+  button {
+    height: var(--touch);
+    padding: 0 20px;
+    border: 0;
+    border-radius: var(--radius-full);
     background: var(--green);
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--bg);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    font-weight: 500;
-    cursor: pointer;
-    transition: opacity var(--transition-fast);
-  }
-
-  .approve-btn:hover:not(:disabled) {
-    opacity: 0.85;
-  }
-
-  .approve-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .footer-hint {
-    color: var(--muted);
-    font-size: var(--text-xs);
-  }
-
-  .status-badge {
-    color: var(--green);
-    font-size: var(--text-xs);
+    color: var(--on-green);
+    font-size: var(--text-base);
     font-weight: 600;
+    cursor: pointer;
   }
 
-  .status-badge.muted {
-    color: var(--muted);
+  button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .approved {
+    color: var(--green);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
 </style>

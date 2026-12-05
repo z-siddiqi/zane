@@ -1,264 +1,325 @@
 <script lang="ts">
+  import { account } from "../lib/account.svelte";
+  import { anchors } from "../lib/anchors.svelte";
+  import { auth } from "../lib/auth.svelte";
+  import { connectionManager } from "../lib/connection-manager.svelte";
+  import { agentName, heatLevels, homeSections, requestSummary, taskTitle, weeklyLimit } from "../lib/home";
+  import { messages } from "../lib/messages.svelte";
+  import { models } from "../lib/models.svelte";
+  import { normalizeSettings, turnParams } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
-  import { messages } from "../lib/messages.svelte";
-  import { codexTextInput } from "../lib/codex-input";
-  import { theme } from "../lib/theme.svelte";
-  import { models } from "../lib/models.svelte";
   import { worktrees } from "../lib/worktrees.svelte";
-  import AppHeader from "../lib/components/AppHeader.svelte";
-  import HomeTaskComposer from "../lib/components/HomeTaskComposer.svelte";
+  import type { ThreadSettings } from "../lib/types";
+  import AgentRow from "../lib/components/AgentRow.svelte";
+  import Composer from "../lib/components/Composer.svelte";
+  import ComposerOptions from "../lib/components/ComposerOptions.svelte";
+  import MacCard from "../lib/components/MacCard.svelte";
+  import ShimmerDot from "../lib/components/ShimmerDot.svelte";
   import WorktreeModal from "../lib/components/WorktreeModal.svelte";
-  import RecentSessionsList from "../lib/components/RecentSessionsList.svelte";
-  import UsageCard from "../lib/components/UsageCard.svelte";
-  import { DEFAULT_SERVICE_TIER } from "../lib/runtime-controls";
-  import type { ModeKind, Personality, ReasoningEffort } from "../lib/types";
 
-  const themeIcons = { system: "◐", light: "○", dark: "●" } as const;
-  const RECENT_LIMIT = 3;
+  const WEEKS = 26;
 
-  const recentThreads = $derived(threads.list.slice(0, RECENT_LIMIT));
-
-  let task = $state("");
   let project = $state("");
-  let mode = $state<ModeKind>("code");
-  let selectedModel = $state("");
-  let reasoningEffort = $state<ReasoningEffort>("medium");
-  let serviceTier = $state(DEFAULT_SERVICE_TIER);
-  let personality = $state<Personality>("default");
-  let worktreeModalOpen = $state(false);
+  let picked = $state<Partial<ThreadSettings>>({});
+  let optionsOpen = $state(false);
+  let repoPickerOpen = $state(false);
+  let showDone = $state(false);
+  let error = $state<string | null>(null);
 
-  let isCreating = $state(false);
-  let submitError = $state<string | null>(null);
-
-  const isConnected = $derived(socket.status === "connected");
-  const canSubmit = $derived(
-    isConnected && task.trim().length > 0 && project.trim().length > 0 && !isCreating
+  const sections = $derived(homeSections(threads.list, messages.pendingRequests));
+  const macName = $derived(
+    anchors.list[0]?.hostname.replace(/\.local$/, "")
+      ?? (auth.isLocalMode && socket.status === "connected" ? "This Mac" : null),
+  );
+  const model = $derived(
+    models.options.find((m) => m.value === (picked.model ?? models.defaultModel?.value)) ?? null,
+  );
+  const settings = $derived(
+    normalizeSettings({ ...threads.getSettings(null), model: model?.value ?? "", ...picked }, model),
+  );
+  const repo = $derived(
+    project ? agentName({ cwd: worktrees.repoRoot ?? project }) : null,
   );
 
-  const currentModelLabel = $derived(
-    models.options.find((m) => m.value === selectedModel)?.label ||
-      selectedModel ||
-      "Select model"
-  );
-  const selectedModelOption = $derived(models.options.find((option) => option.value === selectedModel) ?? null);
-
-  const worktreeDisplay = $derived.by(() => {
-    if (!project) return "Select project";
-    const repo = worktrees.repoRoot
-      ? worktrees.repoRoot.split("/").filter(Boolean).pop()
-      : null;
-    const selected = worktrees.worktrees.find((wt) => wt.path === project);
-    const branch = selected?.branch;
-    if (repo && branch) return `${repo} / ${branch}`;
-    if (repo) return repo;
-    return project.split("/").filter(Boolean).pop() || project;
-  });
-
-  function handleTaskChange(value: string) {
-    task = value;
-  }
-
-  function handleSelectModel(value: string) {
-    selectedModel = value;
-  }
-
-  async function handleProjectConfirm(value: string) {
-    project = value;
-    worktreeModalOpen = false;
-    worktrees.select(value);
-    if (!worktrees.repoRoot) {
-      await worktrees.inspect(value);
-    }
-  }
-
-  async function handleSubmit() {
-    if (!canSubmit) return;
-    submitError = null;
-    isCreating = true;
-
-    try {
-      const effectiveModel = selectedModel.trim() || models.defaultModel?.value?.trim() || "";
-      const collaborationMode = effectiveModel
-        ? threads.resolveCollaborationMode(mode, effectiveModel, reasoningEffort)
-        : undefined;
-
-      const threadId = await threads.start(project.trim(), {
-        ...(collaborationMode ? { collaborationMode } : {}),
-        serviceTier,
-        ...(selectedModelOption?.supportsPersonality && personality !== "default" ? { personality } : {}),
-      });
-      messages.startTurn(threadId, task.trim(), {
-        threadId,
-        input: [codexTextInput(task.trim())],
-        ...(collaborationMode ? { collaborationMode } : {}),
-        serviceTier: serviceTier === DEFAULT_SERVICE_TIER ? null : serviceTier,
-        ...(selectedModelOption?.supportsPersonality && personality !== "default" ? { personality } : {}),
-      });
-    } catch (err) {
-      console.error("Failed to create task:", err);
-      submitError = err instanceof Error ? err.message : "Failed to create task";
-    } finally {
-      isCreating = false;
-    }
-  }
-
   $effect(() => {
-    if (!selectedModel && models.defaultModel) {
-      selectedModel = models.defaultModel.value;
-    }
-  });
-
-  $effect(() => {
-    if (!selectedModelOption) return;
-    const supportedEfforts = selectedModelOption?.supportedReasoningEfforts;
-    if (supportedEfforts?.length && !supportedEfforts.includes(reasoningEffort)) {
-      reasoningEffort = selectedModelOption?.defaultReasoningEffort ?? supportedEfforts[0];
-    }
-
-    const supportedTiers = new Set(selectedModelOption?.serviceTiers?.map((tier) => tier.id) ?? []);
-    if (serviceTier !== DEFAULT_SERVICE_TIER && !supportedTiers.has(serviceTier)) {
-      serviceTier = DEFAULT_SERVICE_TIER;
-    }
-
-    if (!selectedModelOption.supportsPersonality && personality !== "default") {
-      personality = "default";
-    }
-  });
-
-  $effect(() => {
+    // Lists can change while disconnected, so refetch on every (re)connect.
     if (socket.status === "connected") {
       threads.fetch();
       models.fetch();
       threads.fetchCollaborationPresets();
     }
   });
+
+  async function chooseRepo(path: string) {
+    project = path;
+    repoPickerOpen = false;
+    worktrees.select(path);
+    if (!worktrees.repoRoot) await worktrees.inspect(path);
+  }
+
+  async function startTask(text: string) {
+    error = null;
+    try {
+      const collaborationMode = settings.model
+        ? threads.resolveCollaborationMode(settings.mode, settings.model, settings.reasoningEffort)
+        : undefined;
+      const threadId = await threads.start(project, {
+        collaborationMode,
+        serviceTier: settings.serviceTier,
+        personality: settings.personality,
+        sandbox: settings.sandbox,
+      });
+      messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode));
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Couldn't start the task.";
+    }
+  }
 </script>
 
 <svelte:head>
   <title>Zane</title>
 </svelte:head>
 
-<div class="home stack">
-  <AppHeader status={socket.status}>
-    {#snippet actions()}
-      <a href="/settings">Settings</a>
-      <button type="button" onclick={() => theme.cycle()} title="Theme: {theme.current}">
-        {themeIcons[theme.current]}
-      </button>
-    {/snippet}
-  </AppHeader>
+<div class="home">
+  <header>
+    <span class="wordmark">zane</span>
+    <a class="round" href="/settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
+    </a>
+  </header>
 
-  {#if socket.error}
-    <div class="error row">
-      <span class="error-icon">✗</span>
-      <span class="error-text">{socket.error}</span>
-    </div>
+  {#if socket.status === "error" || socket.status === "disconnected"}
+    <p class="error" role="alert">
+      {socket.error ?? "Not connected."}
+      <button type="button" onclick={() => connectionManager.requestConnect()}>Reconnect</button>
+    </p>
+  {/if}
+  {#if error}
+    <p class="error" role="alert">{error}</p>
   {/if}
 
-  {#if submitError}
-    <div class="error row">
-      <span class="error-icon">!</span>
-      <span class="error-text">{submitError}</span>
-    </div>
+  <MacCard
+    name={macName}
+    running={sections.running.length}
+    levels={heatLevels(account.usage?.dailyUsageBuckets ?? [], WEEKS)}
+    weeks={WEEKS}
+    weeklyPercent={weeklyLimit(account.rateLimits)}
+  />
+
+  {#if sections.waiting.length}
+    <section class="section">
+      <h2 class="waiting"><span class="dot"></span>Waiting on you</h2>
+      {#each sections.waiting as { thread, request } (thread.id)}
+        <AgentRow href="/thread/{thread.id}" agent={agentName(thread)} waiting>
+          {#if request?.approval?.command}
+            Wants to run <code>{request.approval.command}</code>
+          {:else}
+            {requestSummary(request)}
+          {/if}
+          {#snippet trailing()}
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
+          {/snippet}
+        </AgentRow>
+      {/each}
+    </section>
   {/if}
 
-  <main class="hero">
-    <div class="hero-content">
-      <div class="composer">
-        <HomeTaskComposer
-          task={task}
-          mode={mode}
-          {isCreating}
-          {canSubmit}
-          {worktreeDisplay}
-          {currentModelLabel}
-          modelsStatus={models.status}
-          modelOptions={models.options}
-          {selectedModel}
-          {reasoningEffort}
-          {serviceTier}
-          {personality}
-          on:taskChange={(e) => handleTaskChange(e.detail.value)}
-          on:toggleMode={() => {
-            mode = mode === "plan" ? "code" : "plan";
-          }}
-          on:openWorktrees={() => {
-            worktreeModalOpen = true;
-          }}
-          on:selectModel={(e) => handleSelectModel(e.detail.value)}
-          on:selectReasoning={(e) => reasoningEffort = e.detail.value}
-          on:selectServiceTier={(e) => serviceTier = e.detail.value}
-          on:selectPersonality={(e) => personality = e.detail.value}
-          on:submit={handleSubmit}
-        />
-      </div>
+  <section class="section">
+    {#if sections.running.length}
+      <h2>Running</h2>
+      {#each sections.running as thread (thread.id)}
+        <AgentRow href="/thread/{thread.id}" agent={agentName(thread)}>
+          {taskTitle(thread)}
+          {#snippet trailing()}<ShimmerDot />{/snippet}
+        </AgentRow>
+      {/each}
+    {/if}
 
-      <RecentSessionsList
-        loading={threads.loading}
-        {recentThreads}
-      />
+    <button class="done" type="button" aria-expanded={showDone} onclick={() => (showDone = !showDone)}>
+      <span>Done today</span>
+      <span class="count">{sections.doneToday.length} {sections.doneToday.length === 1 ? "task" : "tasks"}</span>
+    </button>
+    {#if showDone}
+      {#each sections.doneToday as thread (thread.id)}
+        <AgentRow href="/thread/{thread.id}" agent={agentName(thread)}>{taskTitle(thread)}</AgentRow>
+      {/each}
+    {/if}
+  </section>
 
-      <UsageCard />
-    </div>
-  </main>
+  <div class="composer">
+    <Composer
+      label="Start a task"
+      placeholder="Start a task…"
+      ready={!!project && socket.status === "connected"}
+      onSend={startTask}
+      onOptions={() => (optionsOpen = true)}
+    >
+      {#snippet chip()}
+        <button class="chip" type="button" onclick={() => (repoPickerOpen = true)}>{repo ?? "Pick repo"}</button>
+      {/snippet}
+    </Composer>
+  </div>
 </div>
 
+<ComposerOptions
+  open={optionsOpen}
+  {settings}
+  models={models.options}
+  onChange={(update) => (picked = { ...picked, ...update })}
+  onClose={() => (optionsOpen = false)}
+/>
+
 <WorktreeModal
-  open={worktreeModalOpen}
+  open={repoPickerOpen}
   {project}
-  on:close={() => {
-    worktreeModalOpen = false;
-  }}
-  on:confirm={(e) => handleProjectConfirm(e.detail.project)}
+  on:close={() => (repoPickerOpen = false)}
+  on:confirm={(e) => chooseRepo(e.detail.project)}
 />
 
 <style>
   .home {
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: var(--text-md);
-    --stack-gap: 0;
-  }
-
-  .hero {
-    display: flex;
-    justify-content: center;
-    padding: 12vh var(--space-md) var(--space-xl);
-  }
-
-  @media (max-width: 639px) {
-    .hero {
-      padding-top: var(--space-lg);
-    }
-  }
-
-  .hero-content {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-xl);
-    width: 100%;
     max-width: var(--app-max-width);
-  }
-
-  .composer {
+    min-height: 100%;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: 22px;
+    padding: 20px var(--space-md) var(--space-md);
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-xs);
+  }
+
+  .wordmark {
+    color: var(--green);
+    font-family: var(--font-mono);
+    font-size: var(--text-xl);
+    font-weight: 500;
+  }
+
+  .round {
+    width: var(--touch);
+    height: var(--touch);
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .error {
-    --row-gap: var(--space-sm);
+    margin: 0;
     padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-lg);
     background: var(--red-surface);
-    border-bottom: 1px solid var(--line);
     color: var(--red);
+    font-size: var(--text-md);
   }
 
-  .error-icon {
+  .error button {
+    margin-left: var(--space-sm);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
     font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0 var(--space-xs) var(--space-xs);
+    color: var(--muted);
+    font-size: var(--text-md);
+    font-weight: 500;
+  }
+
+  h2.waiting {
+    color: var(--amber);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background: var(--amber);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  .chevron {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    stroke: var(--amber-text);
+    stroke-width: 2;
+  }
+
+  .done {
+    display: flex;
+    justify-content: space-between;
+    margin-top: var(--space-xs);
+    padding: 12px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--text-md);
+    cursor: pointer;
+  }
+
+  .count {
+    color: var(--text);
+  }
+
+  .composer {
+    position: sticky;
+    bottom: var(--space-md);
+    margin-top: auto;
+  }
+
+  .chip {
+    height: 36px;
+    align-self: center;
+    max-width: 40%;
+    overflow: hidden;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
   }
 </style>

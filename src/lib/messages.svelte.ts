@@ -3,7 +3,6 @@ import type {
   CollaborationMode,
   Message,
   MessageDelivery,
-  PlanStep,
   RpcMessage,
   TurnStatus,
   UserInputQuestion,
@@ -30,11 +29,6 @@ import { threads } from "./threads.svelte";
 
 const STORE_KEY = "__zane_messages_store__";
 const TURN_PAGE_SIZE = 20;
-
-interface ThreadPresentation {
-  plan: PlanStep[];
-  planExplanation: string | null;
-}
 
 interface HistoryState {
   /** First page of turns has arrived. */
@@ -65,15 +59,9 @@ interface TurnsPage {
   nextCursor: string | null;
 }
 
-export interface PendingThreadRequest {
-  count: number;
-  threadId: string;
-}
-
 class MessagesStore {
   #threads = $state<Map<string, ThreadState>>(new Map());
   #history = $state<Map<string, HistoryState>>(new Map());
-  #presentation = $state<Map<string, ThreadPresentation>>(new Map());
   #approvedPlanIds = $state<Set<string>>(new Set());
   #outbox = $state<Map<string, OutgoingMessage[]>>(new Map());
   #interruptPending = new Set<string>();
@@ -131,28 +119,6 @@ class MessagesStore {
 
   get isLoadingOlder(): boolean {
     return !!threads.currentId && !!this.#history.get(threads.currentId)?.loadingOlder;
-  }
-
-  get plan(): PlanStep[] {
-    return this.#view(threads.currentId).plan;
-  }
-
-  get planExplanation(): string | null {
-    return this.#view(threads.currentId).planExplanation;
-  }
-
-  get isReasoningStreaming(): boolean {
-    const state = this.#state(threads.currentId);
-    const turn = state ? activeTurn(state) : null;
-    return !!turn?.items.some((item) => item.kind === "reasoning" && item.streaming);
-  }
-
-  get pendingThreadRequests(): PendingThreadRequest[] {
-    const pending: PendingThreadRequest[] = [];
-    for (const [threadId, state] of this.#threads) {
-      if (state.requests.length > 0) pending.push({ threadId, count: state.requests.length });
-    }
-    return pending;
   }
 
   get pendingRequests(): Message[] {
@@ -334,21 +300,6 @@ class MessagesStore {
     switch (method) {
       case "item/commandExecution/terminalInteraction":
         return this.#handleTerminalInteraction(threadId, turnId, params);
-      case "turn/plan/updated": {
-        const plan = Array.isArray(params.plan)
-          ? params.plan.filter(isRecord).map((step) => ({
-            step: stringValue(step.step),
-            status: normalizePlanStepStatus(step.status),
-          }))
-          : this.#view(threadId).plan;
-        this.#setView(threadId, {
-          plan,
-          planExplanation: typeof params.explanation === "string"
-            ? params.explanation
-            : this.#view(threadId).planExplanation,
-        });
-        return;
-      }
       case "serverRequest/resolved":
         if (params.requestId != null) this.#resolveRequestByRpcId(threadId, params.requestId as string | number);
         return;
@@ -480,7 +431,6 @@ class MessagesStore {
     if (item?.type === "userMessage") this.#pruneOutbox(threadId);
     if (method === "turn/started") {
       this.#interruptPending.delete(threadId);
-      this.#presentation = new Map(this.#presentation).set(threadId, emptyPresentation());
     } else if (method === "turn/completed") {
       this.#interruptPending.delete(threadId);
     } else if (method === "item/started" && item?.type === "commandExecution" && itemId) {
@@ -678,18 +628,6 @@ class MessagesStore {
     };
     this.#history = new Map(this.#history).set(threadId, { ...current, ...update });
   }
-
-  #view(threadId: string | null): ThreadPresentation {
-    return threadId ? this.#presentation.get(threadId) ?? emptyPresentation() : emptyPresentation();
-  }
-
-  #setView(threadId: string, update: Partial<ThreadPresentation>): void {
-    this.#presentation = new Map(this.#presentation).set(threadId, { ...this.#view(threadId), ...update });
-  }
-}
-
-function emptyPresentation(): ThreadPresentation {
-  return { plan: [], planExplanation: null };
 }
 
 function extractThreadId(params: Record<string, unknown>): string | null {
@@ -784,15 +722,6 @@ function stringValue(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function normalizePlanStepStatus(value: unknown): PlanStep["status"] {
-  if (typeof value !== "string") return "Pending";
-  switch (value.replace(/[_-]/g, "").toLowerCase()) {
-    case "completed": return "Completed";
-    case "inprogress": return "InProgress";
-    default: return "Pending";
-  }
 }
 
 function getStore(): MessagesStore {
