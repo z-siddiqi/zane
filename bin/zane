@@ -301,6 +301,10 @@ cmd_update() {
       (cd /tmp && CI=true wrangler_tty pages deploy "$ZANE_HOME/dist" --project-name zane --commit-dirty=true) \
         || { echo "Error: Pages deploy failed."; exit 1; }
 
+      echo "Updating database schema..."
+      (cd "$ZANE_HOME" && CI=true wrangler_tty d1 execute zane --remote --file migrations/001_create_tables.sql) \
+        || { echo "Error: Database migrations failed."; exit 1; }
+
       echo "Deploying orbit..."
       retry_cmd 3 3 "Orbit dependency install" bash -c 'cd "$1" && bun install --silent' _ "$ZANE_HOME/services/orbit" \
         || { echo "Error: Failed to install Orbit dependencies."; exit 1; }

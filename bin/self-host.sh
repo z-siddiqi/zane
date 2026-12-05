@@ -201,7 +201,7 @@ create_d1_database() {
 }
 
 run_migrations() {
-  (cd "$ZANE_HOME" && wrangler_tty d1 migrations apply zane --remote)
+  (cd "$ZANE_HOME" && CI=true wrangler_tty d1 execute zane --remote --file migrations/001_create_tables.sql)
 }
 
 install_orbit_deps() {
