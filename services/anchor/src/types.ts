@@ -22,8 +22,7 @@ export interface GitWorktree {
 }
 
 export interface Credentials {
-  anchorJwtSecret: string;
-  userId: string;
+  sessionToken: string;
 }
 
 export type OrbitPreflightResult =

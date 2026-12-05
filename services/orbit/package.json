@@ -11,9 +11,9 @@
     "wrangler": "4"
   },
   "dependencies": {
-    "@simplewebauthn/server": "^11.0.0",
-    "jose": "^6.1.0",
+    "@better-auth/passkey": "^1.7.29",
     "@pushforge/builder": "^1.1.0",
+    "better-auth": "^1.7.29",
     "hono": "^4.9.7"
   }
 }

@@ -2,7 +2,6 @@ import type { WsClient } from "./types";
 
 export const PORT = Number(process.env.ANCHOR_PORT ?? 8788);
 export const ORBIT_URL = process.env.ANCHOR_ORBIT_URL ?? "";
-export const ANCHOR_JWT_TTL_SEC = Number(process.env.ANCHOR_JWT_TTL_SEC ?? 300);
 export const AUTH_URL = process.env.AUTH_URL ?? "";
 export const FORCE_LOGIN = process.env.ZANE_FORCE_LOGIN === "1";
 export const CREDENTIALS_FILE = process.env.ZANE_CREDENTIALS_FILE ?? "";
@@ -11,14 +10,16 @@ export const anchorInstanceId = crypto.randomUUID();
 
 export const MAX_SUBSCRIBED_THREADS = 1000;
 
-export let jwtSecret = "";
-export let userId: string | undefined;
+/** Anchor's Better Auth session token, from device login. Sent to Orbit as a bearer. */
+export let sessionToken = "";
 
-export function setJwtSecret(s: string): void {
-  jwtSecret = s;
+export function setSessionToken(token: string): void {
+  sessionToken = token;
 }
-export function setUserId(id: string | undefined): void {
-  userId = id;
+
+/** Headers that authenticate Anchor's requests and WebSocket to Orbit. */
+export function orbitAuthHeaders(): Record<string, string> {
+  return sessionToken ? { authorization: `Bearer ${sessionToken}` } : {};
 }
 
 export const clients = new Set<WsClient>();

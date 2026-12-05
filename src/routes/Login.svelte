@@ -3,7 +3,6 @@
   import { navigate } from "../router";
   import AuthPageLayout from "../lib/components/AuthPageLayout.svelte";
 
-  let username = $state("");
   const isSignedIn = $derived(auth.status === "signed_in");
 
   $effect(() => {
@@ -23,20 +22,11 @@
     <div class="auth-error">{auth.error}</div>
   {/if}
 
-  <input
-    type="text"
-    class="auth-input"
-    placeholder="Username"
-    bind:value={username}
-    onkeydown={(e) => {
-      if (e.key === "Enter" && username.trim()) auth.signIn(username.trim());
-    }}
-  />
   <button
     class="primary-btn"
     type="button"
-    onclick={() => auth.signIn(username.trim())}
-    disabled={auth.busy || !username.trim()}
+    onclick={() => auth.signIn()}
+    disabled={auth.busy}
   >
     {auth.busy ? "Working..." : "Sign in with passkey"}
   </button>
@@ -56,20 +46,6 @@
     line-height: 1.5;
   }
 
-  .auth-input {
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--cli-border);
-    background: var(--cli-bg);
-    color: var(--cli-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    outline: none;
-  }
-
-  .auth-input:focus {
-    border-color: var(--cli-text-dim);
-  }
 
   .auth-error {
     padding: var(--space-sm);

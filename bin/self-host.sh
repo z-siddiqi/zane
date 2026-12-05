@@ -331,8 +331,7 @@ done
 # ── Generate secrets ────────────────────────────
 step "4. Generating secrets"
 
-web_jwt_secret=$(openssl rand -base64 32)
-anchor_jwt_secret=$(openssl rand -base64 32)
+better_auth_secret=$(openssl rand -base64 32)
 
 if ! vapid_output="$(generate_vapid_keys 2>/dev/null)"; then
   abort "Failed to generate VAPID keys."
@@ -342,8 +341,7 @@ vapid_public_key=$(echo "$vapid_output" | grep '^VAPID_PUBLIC_KEY=' | cut -d= -f
 vapid_private_key=$(echo "$vapid_output" | grep '^VAPID_PRIVATE_KEY=' | cut -d= -f2- || true)
 [[ -n "$vapid_public_key" && -n "$vapid_private_key" ]] || abort "Failed to parse generated VAPID keys."
 
-pass "ZANE_WEB_JWT_SECRET generated"
-pass "ZANE_ANCHOR_JWT_SECRET generated"
+pass "BETTER_AUTH_SECRET generated"
 pass "VAPID keypair generated"
 
 # ── Run database migrations ─────────────────────
@@ -395,8 +393,7 @@ pass "Orbit worker deployed: $orbit_url"
 orbit_ws_url=$(echo "$orbit_url" | sed 's|^https://|wss://|')/ws/anchor
 vapid_subject="mailto:admin@$(echo "$orbit_url" | sed -E 's#^https?://([^/]+).*$#\1#')"
 
-set_orbit_secret "ZANE_WEB_JWT_SECRET" "$web_jwt_secret"
-set_orbit_secret "ZANE_ANCHOR_JWT_SECRET" "$anchor_jwt_secret"
+set_orbit_secret "BETTER_AUTH_SECRET" "$better_auth_secret"
 set_orbit_secret "VAPID_PUBLIC_KEY" "$vapid_public_key"
 set_orbit_secret "VAPID_PRIVATE_KEY" "$vapid_private_key"
 set_orbit_secret "VAPID_SUBJECT" "$vapid_subject"
@@ -418,7 +415,6 @@ ANCHOR_PORT=8788
 ANCHOR_ORBIT_URL=${orbit_ws_url}
 AUTH_URL=${orbit_url}
 VAPID_PUBLIC_KEY=${vapid_public_key}
-ANCHOR_JWT_TTL_SEC=300
 ANCHOR_APP_CWD=
 D1_DATABASE_ID=${database_id}
 ENVEOF

@@ -1,41 +1,14 @@
 <script lang="ts">
   import { auth } from "../lib/auth.svelte";
 
-  let userCode = $state("");
-  let busy = $state(false);
-  let error = $state<string | null>(null);
+  let userCode = $state(formatInput(new URLSearchParams(location.search).get("user_code") ?? ""));
   let success = $state(false);
 
   async function handleAuthorise(e?: Event) {
     e?.preventDefault();
-    if (busy || !userCode.trim()) return;
-
-    busy = true;
-    error = null;
-
-    try {
-      const response = await fetch(`${import.meta.env.ZANE_ORBIT_URL ?? ""}/auth/device/authorise`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(auth.token ? { authorization: `Bearer ${auth.token}` } : {}),
-        },
-        body: JSON.stringify({ userCode: userCode.trim() }),
-      });
-
-      const data = (await response.json()) as { ok?: boolean; error?: string };
-
-      if (!response.ok || !data.ok) {
-        error = data.error ?? "Authorization failed.";
-        return;
-      }
-
+    if (await auth.approveDevice(userCode)) {
       success = true;
-      setTimeout(() => { window.location.href = "/"; }, 1500);
-    } catch {
-      error = "Could not reach Orbit.";
-    } finally {
-      busy = false;
+      setTimeout(() => (window.location.href = "/app"), 1500);
     }
   }
 
@@ -70,8 +43,8 @@
       <div class="title">Connect anchor</div>
       <div class="subtitle">Enter the code shown in your terminal.</div>
 
-      {#if error}
-        <div class="error">{error}</div>
+      {#if auth.error}
+        <div class="error">{auth.error}</div>
       {/if}
 
       <form class="form stack" onsubmit={handleAuthorise}>
@@ -88,9 +61,9 @@
         <button
           type="submit"
           class="primary"
-          disabled={busy || userCode.replace(/-/g, "").length !== 8}
+          disabled={auth.busy || userCode.replace(/-/g, "").length !== 8}
         >
-          {busy ? "Authorising..." : "Authorise"}
+          {auth.busy ? "Authorising..." : "Authorise"}
         </button>
       </form>
     {/if}

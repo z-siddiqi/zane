@@ -1,4 +1,4 @@
-import { ORBIT_URL, FORCE_LOGIN, jwtSecret, userId, setJwtSecret, setUserId } from "./config";
+import { ORBIT_URL, FORCE_LOGIN, sessionToken, setSessionToken } from "./config";
 import { loadCredentials } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
 import { preflightOrbitConnection, connectOrbit } from "./orbit";
@@ -9,12 +9,9 @@ ensureAppServer();
 
 async function startup() {
   const saved = await loadCredentials();
-  if (saved) {
-    setJwtSecret(saved.anchorJwtSecret);
-    setUserId(saved.userId);
-  }
+  if (saved) setSessionToken(saved.sessionToken);
 
-  const needsLogin = ORBIT_URL && (!jwtSecret || !userId || FORCE_LOGIN);
+  const needsLogin = ORBIT_URL && (!sessionToken || FORCE_LOGIN);
 
   console.log(`\nZane Anchor`);
   console.log(`  Local:     http://localhost:${server.port}`);

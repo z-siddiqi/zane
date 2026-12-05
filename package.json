@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bunx --bun vite",
+    "dev": "bunx vite",
     "build": "bunx --bun vite build",
     "preview": "bunx --bun vite preview --port 4173",
     "deploy": "bun run build && cd services/orbit && bunx wrangler deploy",

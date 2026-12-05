@@ -53,7 +53,6 @@ class SocketStore {
 
   #socket: WebSocket | null = null;
   #url = "";
-  #getToken: () => string | null = () => null;
   #messageHandlers = new Set<(msg: RpcMessage) => void>();
   #connectHandlers = new Set<() => void>();
   #protocolHandlers = new Set<(msg: Record<string, unknown>) => void>();
@@ -83,10 +82,9 @@ class SocketStore {
     return this.status === "connected" && this.#socket?.readyState === WebSocket.OPEN;
   }
 
-  /** `getToken` is read on every (re)connect so refreshed credentials are picked up. */
-  connect(url: string, getToken: () => string | null = () => null) {
+  /** Same-origin connections to Orbit carry the session cookie; local Anchor needs nothing. */
+  connect(url: string) {
     this.#intentionalDisconnect = false;
-    this.#getToken = getToken;
     this.#connect(url);
   }
 
@@ -104,15 +102,11 @@ class SocketStore {
     }
 
     this.#url = trimmed;
-    const token = this.#getToken();
     this.status = "connecting";
     this.error = null;
 
     try {
       const wsUrl = new URL(trimmed);
-      if (token) {
-        wsUrl.searchParams.set("token", token);
-      }
       const clientId = getClientId();
       if (clientId) {
         wsUrl.searchParams.set("clientId", clientId);

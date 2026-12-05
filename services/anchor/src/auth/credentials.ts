@@ -6,9 +6,7 @@ export async function loadCredentials(): Promise<Credentials | null> {
   try {
     const text = await Bun.file(CREDENTIALS_FILE).text();
     const data = JSON.parse(text) as Partial<Credentials>;
-    if (data.anchorJwtSecret && data.userId) {
-      return { anchorJwtSecret: data.anchorJwtSecret, userId: data.userId };
-    }
+    if (data.sessionToken) return { sessionToken: data.sessionToken };
   } catch {
     // File doesn't exist or is invalid
   }

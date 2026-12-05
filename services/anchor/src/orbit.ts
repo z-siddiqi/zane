@@ -4,6 +4,7 @@ import type { OrbitPreflightResult } from "./types";
 import {
   ORBIT_URL,
   MAX_SUBSCRIBED_THREADS,
+  orbitAuthHeaders,
   anchorInstanceId,
   orbitSocket,
   orbitConnecting,
@@ -18,7 +19,6 @@ import {
 import { parseJsonRpcMessage, extractThreadId } from "./utils";
 import { maybeHandleAnchorLocalRpc } from "./rpc/router";
 import { ensureAppServer, sendToAppServer } from "./app-server";
-import { buildOrbitUrl } from "./auth/jwt";
 import { relaySnapshot } from "./relay-state";
 
 const ORBIT_RECONNECT_BASE_DELAY_MS = 2_000;
@@ -137,15 +137,17 @@ function describeCloseEvent(event: CloseEvent): string {
 export async function preflightOrbitConnection(): Promise<OrbitPreflightResult> {
   if (!ORBIT_URL) return { ok: true };
 
-  const orbitUrl = await buildOrbitUrl();
-  if (!orbitUrl) {
+  if (!URL.canParse(ORBIT_URL)) {
     return { ok: false, kind: "config", detail: "invalid ANCHOR_ORBIT_URL" };
   }
 
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8_000);
-    const res = await fetch(orbitUrl, { method: "GET", signal: controller.signal });
+    const res = await fetch(ORBIT_URL.replace(/^ws/, "http"), {
+      headers: orbitAuthHeaders(),
+      signal: controller.signal,
+    });
     clearTimeout(timeout);
 
     if (res.status === 426) return { ok: true };
@@ -166,18 +168,13 @@ export async function preflightOrbitConnection(): Promise<OrbitPreflightResult> 
 }
 
 export async function connectOrbit(): Promise<void> {
-  let url: string | null = null;
-  try {
-    url = await buildOrbitUrl();
-  } catch (err) {
-    console.error("[anchor] failed to build orbit url", err);
-  }
-  if (!url) return;
+  if (!ORBIT_URL) return;
   if (orbitSocket && orbitSocket.readyState !== WebSocket.CLOSED) return;
   if (orbitConnecting) return;
 
   setOrbitConnecting(true);
-  const ws = new WebSocket(url);
+  // Bun's WebSocket can send headers, which keeps the token out of the URL.
+  const ws = new WebSocket(ORBIT_URL, { headers: orbitAuthHeaders() });
   setOrbitSocket(ws);
   let opened = false;
 

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Orbit's base URL: "" when Orbit serves the app, its URL in dev, null in local mode. */
-  readonly ZANE_ORBIT_URL: string | null;
+  /** False only when the dev server runs without Orbit (local mode). */
+  readonly ZANE_HAS_ORBIT: boolean;
   readonly VAPID_PUBLIC_KEY: string;
 }
