@@ -116,6 +116,17 @@ describe("joining or reconnecting mid-turn", () => {
     let state = turnCompleted(liveTurn(), { id: turn1, status: "completed" });
     state = applySnapshot(state, [{ id: turn1, status: "inProgress", items: [user("u1", "Do it")] }], { latest: true });
     expect(latestTurnStatus(state)).toBe("Completed");
+    expect(texts(state)).toEqual(["Do it", "$ ls\na.txt\n", "Half way"]);
+  });
+
+  test("a stale snapshot preserves an answer that completed after it was taken", () => {
+    let state = itemCompleted(liveTurn(), turn1, agent("m1", "Finished answer."));
+    state = turnCompleted(state, { id: turn1, status: "completed" });
+    state = applySnapshot(state, [{
+      id: turn1, status: "inProgress", items: [user("u1", "Do it")],
+    }], { latest: true });
+    expect(texts(state)).toEqual(["Do it", "$ ls\na.txt\n", "Finished answer."]);
+    expect(threadMessages(state).some((message) => message.streaming)).toBe(false);
   });
 
   test("a snapshot completes items that finished while we were away", () => {
@@ -221,6 +232,17 @@ describe("history pages", () => {
     expect(texts(state)).toEqual(["one", "new"]);
   });
 
+  test("a turn that finishes while history is loading survives a stale latest page", () => {
+    let state = applySnapshot(createThreadState(threadId), page([turn1, "one"]), { latest: true });
+    const completedAtRequest = new Set([turn1]);
+    state = turnStarted(state, { id: turn2 });
+    state = itemCompleted(state, turn2, user("u2", "new"));
+    state = turnCompleted(state, { id: turn2, status: "completed" });
+    state = applySnapshot(state, page([turn1, "one"]), { latest: true, completedAtRequest });
+    expect(texts(state)).toEqual(["one", "new"]);
+    expect(latestTurnStatus(state)).toBe("Completed");
+  });
+
   test("client annotations survive a reload of their turn", () => {
     let state = applySnapshot(createThreadState(threadId), page([turn1, "one"]), { latest: true });
     state = addEntry(state, turn1, { id: "diff-1", threadId, role: "tool", kind: "diff", text: "+x" });
@@ -234,5 +256,42 @@ describe("history pages", () => {
       { id: turn2, status: "completed", items: [user("u2", "Go")] },
     ], { latest: true });
     expect(threadMessages(state)[0]?.planStatus).toBe("approved");
+  });
+});
+
+describe("requests after reconnect", () => {
+  for (const status of ["completed", "interrupted", "failed"]) {
+    test(`a ${status} snapshot expires approvals and questions for its turn`, () => {
+      let state = liveTurn();
+      state = upsertRequest(state, turn1, { id: "approval", threadId, role: "approval", text: "Approve?" });
+      state = upsertRequest(state, turn1, { id: "question", threadId, role: "assistant", text: "Which?" });
+      state = upsertRequest(state, turn2, { id: "new-approval", threadId, role: "approval", text: "New approval" });
+      state = applySnapshot(state, [{ id: turn1, status, items: [] }], { latest: true });
+      expect(state.requests.map((request) => request.id)).toEqual(["new-approval"]);
+    });
+  }
+
+  test("requests remain while their turn is active", () => {
+    let state = upsertRequest(liveTurn(), turn1, { id: "approval", threadId, role: "approval", text: "Approve?" });
+    state = applySnapshot(state, [{ id: turn1, status: "inProgress", items: [] }], { latest: true });
+    expect(state.requests.map((request) => request.id)).toEqual(["approval"]);
+  });
+
+  test("requests for a rolled-back turn are removed", () => {
+    let state = applySnapshot(createThreadState(threadId), [
+      { id: turn1, status: "completed", items: [] },
+      { id: turn2, status: "completed", items: [] },
+    ], { latest: true });
+    state = upsertRequest(state, turn2, { id: "expired", threadId, role: "approval", text: "Approve?" });
+    state = applySnapshot(state, [{ id: turn1, status: "completed", items: [] }], { latest: true });
+    expect(state.requests).toEqual([]);
+  });
+
+  test("requests without a turn are preserved", () => {
+    let state = upsertRequest(createThreadState(threadId), null, {
+      id: "thread-request", threadId, role: "approval", text: "Approve?",
+    });
+    state = applySnapshot(state, [{ id: turn1, status: "completed", items: [] }], { latest: true });
+    expect(state.requests.map((request) => request.id)).toEqual(["thread-request"]);
   });
 });

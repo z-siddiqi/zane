@@ -1,5 +1,4 @@
 import type { ApprovalPolicy, CollaborationMode, CollaborationModeMask, ModeKind, Personality, ReasoningEffort, SandboxMode, ThreadInfo, RpcMessage, ThreadSettings } from "./types";
-import { codexTextInput } from "./codex-input";
 import { ConnectionError, socket } from "./socket.svelte";
 import { models } from "./models.svelte";
 import { navigate } from "../router";
@@ -52,14 +51,12 @@ class ThreadsStore {
   #settings = $state<Map<string, ThreadSettings>>(new Map());
   #resumeRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #resumedHandlers = new Set<ThreadResumedHandler>();
-  #unsentTurn: { threadId: string; params: Record<string, unknown> } | null = null;
   #collaborationPresets: CollaborationModeMask[] = [];
 
   constructor() {
     this.#loadSettings();
     socket.onConnect(() => {
       this.#reattachResumedThreads();
-      this.#sendUnsentTurn();
     });
   }
 
@@ -135,8 +132,8 @@ class ThreadsStore {
     void this.#resumeThread(threadId);
   }
 
-  /** Start a thread, open it, and send `input` as its first turn. Resolves with the thread id. */
-  async start(cwd: string, input?: string, options: StartThreadOptions = {}): Promise<string> {
+  /** Start and open a thread. Turns are sent through the message outbox. */
+  async start(cwd: string, options: StartThreadOptions = {}): Promise<string> {
     const model = options.collaborationMode?.settings?.model?.trim() || models.defaultModel?.value || null;
     const serviceTier = options.serviceTier ?? "default";
     const personality = options.personality ?? "default";
@@ -166,23 +163,6 @@ class ThreadsStore {
     });
     this.#attachCreatedThread(thread);
 
-    const text = input?.trim();
-    if (text) {
-      const params = {
-        threadId: thread.id,
-        input: [codexTextInput(text)],
-        ...(options.collaborationMode ? { collaborationMode: options.collaborationMode } : {}),
-        serviceTier: serviceTier === "default" ? null : serviceTier,
-        ...(personality !== "default" ? { personality } : {}),
-      };
-      try {
-        await socket.request("turn/start", params);
-      } catch (error) {
-        // Rejections surface to the caller; a dropped connection sends the turn on reconnect.
-        if (!(error instanceof ConnectionError)) throw error;
-        this.#unsentTurn = { threadId: thread.id, params };
-      }
-    }
     navigate("/thread/:id", { params: { id: thread.id } });
     return thread.id;
   }
@@ -374,16 +354,6 @@ class ThreadsStore {
     this.currentId = thread.id;
     socket.subscribeThread(thread.id);
     this.#loaded(thread, true);
-  }
-
-  #sendUnsentTurn() {
-    const unsent = this.#unsentTurn;
-    if (!unsent) return;
-    this.#unsentTurn = null;
-    socket.request("turn/start", unsent.params).catch((error) => {
-      if (error instanceof ConnectionError) this.#unsentTurn = unsent;
-      else console.warn("Failed to send first turn:", error);
-    });
   }
 
   #normalizeSandbox(input: unknown): SandboxMode | null {

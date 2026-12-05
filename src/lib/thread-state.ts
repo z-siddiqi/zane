@@ -71,12 +71,13 @@ export function latestTurnStatus(state: ThreadState): TurnStatus | null {
  * Reconcile a contiguous page of turns from `thread/turns/list`. Turns older than the page
  * (earlier pages) are kept; turns inside its range that it doesn't contain no longer exist
  * (rolled back) and are dropped. Turns newer than the page are kept, except that when the page
- * is the latest one a newer turn can only still be running: a finished one was rolled back.
+ * is the latest one, finished newer turns are dropped only if they were already complete
+ * when the request began. Live work that finishes during the request must survive it.
  */
 export function applySnapshot(
   state: ThreadState,
   snapshot: TurnSnapshot[],
-  { latest }: { latest: boolean },
+  { latest, completedAtRequest }: { latest: boolean; completedAtRequest?: ReadonlySet<string> },
 ): ThreadState {
   const page = snapshot
     .map((turn) => turnFromSnapshot(state.threadId, turn))
@@ -85,16 +86,27 @@ export function applySnapshot(
   const oldest = page[0]?.id ?? "";
   const newest = page.at(-1)?.id ?? "";
   const local = new Map(state.turns.map((turn) => [turn.id, turn]));
+  const completed = completedAtRequest ?? new Set(state.turns
+    .filter((turn) => turn.status !== "InProgress").map((turn) => turn.id));
+  const turns = [
+    ...state.turns.filter((turn) => turn.id < oldest),
+    ...page.map((turn) => {
+      const existing = local.get(turn.id);
+      return existing ? mergeTurn(existing, turn) : turn;
+    }),
+    ...state.turns.filter((turn) => turn.id > newest
+      && (!latest || turn.status === "InProgress" || !completed.has(turn.id))),
+  ];
+  const retained = new Map(turns.map((turn) => [turn.id, turn]));
   return {
     ...state,
-    turns: [
-      ...state.turns.filter((turn) => turn.id < oldest),
-      ...page.map((turn) => {
-        const existing = local.get(turn.id);
-        return existing ? mergeTurn(existing, turn) : turn;
-      }),
-      ...state.turns.filter((turn) => turn.id > newest && (!latest || turn.status === "InProgress")),
-    ],
+    turns,
+    requests: state.requests.filter((request) => {
+      if (!request.turnId) return true;
+      const turn = retained.get(request.turnId);
+      // Unknown turns may be on another page. Only expire confirmed finished or removed turns.
+      return turn ? turn.status === "InProgress" : !local.has(request.turnId);
+    }),
   };
 }
 
@@ -291,10 +303,11 @@ function mergeTurn(local: TurnState, snapshot: TurnState): TurnState {
     const existing = localById.get(item.id);
     return existing ? preferItem(existing, item) : item;
   });
-  // Snapshots omit whatever is mid-stream, and never contain our own annotations.
+  // An in-progress snapshot omits mid-stream items, even if we have since seen them finish.
+  // Snapshots never contain our own annotations.
   for (const item of local.items) {
     if (snapshotIds.has(item.id)) continue;
-    if (item.local || status === "InProgress") items.push(item);
+    if (item.local || snapshot.status === "InProgress") items.push(item);
   }
   return { ...snapshot, status, startedAt: snapshot.startedAt ?? local.startedAt, items };
 }

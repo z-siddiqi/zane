@@ -80,7 +80,7 @@
   });
 </script>
 
-<div class="message-block {prefixConfig.bgClass}" class:sending={!!message.delivery && !message.delivery.error} bind:this={messageEl}>
+<div class="message-block {prefixConfig.bgClass}" class:sending={message.delivery?.status === "sending"} bind:this={messageEl}>
   {#if isReasoning}
     <Reasoning
       content={message.text}

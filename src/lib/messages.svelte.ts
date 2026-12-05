@@ -2,6 +2,7 @@ import type {
   ApprovalRequest,
   CollaborationMode,
   Message,
+  MessageDelivery,
   PlanStep,
   RpcMessage,
   TurnStatus,
@@ -24,7 +25,7 @@ import {
   type TurnSnapshot,
 } from "./thread-state";
 import { codexTextInput } from "./codex-input";
-import { ConnectionError, randomId, socket } from "./socket.svelte";
+import { ConnectionError, RpcError, randomId, socket } from "./socket.svelte";
 import { threads } from "./threads.svelte";
 
 const STORE_KEY = "__zane_messages_store__";
@@ -42,6 +43,8 @@ interface HistoryState {
   error: string | null;
   /** Cursor for the page before the oldest loaded turn; null when history is complete. */
   olderCursor: string | null;
+  /** Newest turn in the last loaded snapshot, excluding subsequent live events. */
+  newestLoadedTurnId: string | null;
   loadingOlder: boolean;
 }
 
@@ -52,7 +55,9 @@ interface OutgoingMessage {
   /** Full `turn/start` params, kept for retries. */
   params: Record<string, unknown>;
   turnId: string | null;
-  error: string | null;
+  delivery: MessageDelivery;
+  /** Only turns created after this attempt can acknowledge it (turn ids are chronological). */
+  afterTurnId: string;
 }
 
 interface TurnsPage {
@@ -73,6 +78,7 @@ class MessagesStore {
   #outbox = $state<Map<string, OutgoingMessage[]>>(new Map());
   #interruptPending = new Set<string>();
   #execCommands = new Map<string, string>();
+  #latestLoadIds = new Map<string, number>();
 
   get current(): Message[] {
     const state = this.#state(threads.currentId);
@@ -83,7 +89,7 @@ class MessagesStore {
       threadId: state.threadId,
       role: "user",
       text: entry.text,
-      delivery: { error: entry.error },
+      delivery: entry.delivery,
     }));
     const messages = threadMessages(state).map((message): Message => {
       if (this.#approvedPlanIds.has(message.id)) return { ...message, planStatus: "approved" };
@@ -110,7 +116,6 @@ class MessagesStore {
     return startedAt ? startedAt * 1_000 : null;
   }
 
-  /** True until the current thread's first page of history arrives. */
   /** True until the current thread's first page of history arrives, including before it's attached. */
   get isLoading(): boolean {
     return !threads.currentId || !this.#history.get(threads.currentId)?.loaded;
@@ -156,11 +161,30 @@ class MessagesStore {
 
   /** Fetch the newest page of turns and reconcile it with what we have. */
   async loadLatest(threadId: string): Promise<void> {
+    const loadId = (this.#latestLoadIds.get(threadId) ?? 0) + 1;
+    this.#latestLoadIds.set(threadId, loadId);
+    const previousNewest = this.#history.get(threadId)?.newestLoadedTurnId;
+    const completedAtRequest = new Set(this.#state(threadId)?.turns
+      .filter((turn) => turn.status !== "InProgress").map((turn) => turn.id));
     this.#setHistory(threadId, { error: null });
-    let page: TurnsPage;
+
     try {
-      page = await this.#fetchTurns(threadId, null);
+      const page = await this.#fetchRecentTurns(threadId, previousNewest, loadId);
+      if (!page || this.#latestLoadIds.get(threadId) !== loadId) return;
+      const existing = this.#state(threadId);
+      const oldest = page.data.at(-1)?.id;
+      const reachesOldest = !previousNewest || !existing?.turns.length || !oldest
+        || oldest <= existing.turns[0].id;
+      this.#update(threadId, (state) => applySnapshot(state, page.data, { latest: true, completedAtRequest }));
+      this.#setHistory(threadId, {
+        loaded: true,
+        newestLoadedTurnId: page.data[0]?.id ?? null,
+        ...(reachesOldest ? { olderCursor: page.nextCursor } : {}),
+      });
+      this.#afterSnapshot(threadId);
+      this.#pruneOutbox(threadId);
     } catch (error) {
+      if (this.#latestLoadIds.get(threadId) !== loadId) return;
       const message = error instanceof Error ? error.message : String(error);
       // A thread has no stored history until its first message lands.
       if (message.includes("not materialized")) {
@@ -169,17 +193,7 @@ class MessagesStore {
         // Connection drops reload on reconnect; anything else needs a retry from the user.
         this.#setHistory(threadId, { error: message });
       }
-      return;
     }
-    const existing = this.#state(threadId);
-    const extendsHistory = !this.#history.get(threadId)?.loaded || !existing?.turns.length;
-    this.#update(threadId, (state) => applySnapshot(state, page.data, { latest: true }));
-    this.#setHistory(threadId, {
-      loaded: true,
-      ...(extendsHistory ? { olderCursor: page.nextCursor } : {}),
-    });
-    this.#afterSnapshot(threadId);
-    this.#pruneOutbox(threadId);
   }
 
   /** The thread couldn't be attached at all, so there's no history to load. */
@@ -193,6 +207,7 @@ class MessagesStore {
     this.#setHistory(threadId, { loadingOlder: true });
     try {
       const page = await this.#fetchTurns(threadId, history.olderCursor);
+      if (this.#history.get(threadId)?.olderCursor !== history.olderCursor) return;
       this.#update(threadId, (state) => applySnapshot(state, page.data, { latest: false }));
       this.#setHistory(threadId, { olderCursor: page.nextCursor });
     } catch (error) {
@@ -204,13 +219,19 @@ class MessagesStore {
 
   /** Start a turn, showing `text` straight away until codex records the real user message. */
   startTurn(threadId: string, text: string, params: Record<string, unknown>): void {
-    const entry: OutgoingMessage = { id: `outgoing-${randomId()}`, text, params, turnId: null, error: null };
+    this.#ensureState(threadId);
+    const entry: OutgoingMessage = {
+      id: `outgoing-${randomId()}`, text, params, turnId: null,
+      delivery: { status: "sending" },
+      afterTurnId: "",
+    };
     this.#setOutgoing(threadId, [...this.#outgoing(threadId), entry]);
     void this.#deliver(threadId, entry.id);
   }
 
   retrySend(threadId: string, id: string): void {
-    this.#updateOutgoing(threadId, id, { error: null });
+    const entry = this.#outgoing(threadId).find((candidate) => candidate.id === id);
+    if (entry?.delivery.status !== "failed") return;
     void this.#deliver(threadId, id);
   }
 
@@ -397,6 +418,8 @@ class MessagesStore {
   async #deliver(threadId: string, id: string): Promise<void> {
     const entry = this.#outgoing(threadId).find((candidate) => candidate.id === id);
     if (!entry) return;
+    const afterTurnId = this.#state(threadId)?.turns.at(-1)?.id ?? "";
+    this.#updateOutgoing(threadId, id, { delivery: { status: "sending" } });
     try {
       const { turn } = await socket.request<{ turn?: { id?: string } }>("turn/start", entry.params);
       if (turn?.id) {
@@ -406,7 +429,14 @@ class MessagesStore {
         this.discardSend(threadId, id);
       }
     } catch (error) {
-      this.#updateOutgoing(threadId, id, { error: error instanceof Error ? error.message : "Failed to send" });
+      this.#updateOutgoing(threadId, id, {
+        afterTurnId,
+        delivery: {
+          status: error instanceof RpcError && error.deliveryUnknown ? "unconfirmed" : "failed",
+          error: error instanceof Error ? error.message : "Failed to send",
+        },
+      });
+      this.#pruneOutbox(threadId);
     }
   }
 
@@ -418,7 +448,16 @@ class MessagesStore {
     const recorded = new Set(state.turns
       .filter((turn) => turn.items.some((item) => item.role === "user"))
       .map((turn) => turn.id));
-    const pending = outgoing.filter((entry) => !entry.turnId || !recorded.has(entry.turnId));
+    const matched = new Set(outgoing.flatMap((entry) => entry.turnId ? [entry.turnId] : []));
+    const pending = outgoing.filter((entry) => {
+      if (entry.turnId) return !recorded.has(entry.turnId);
+      if (entry.delivery.status !== "unconfirmed") return true;
+      const turn = state.turns.find((turn) => turn.id > entry.afterTurnId && !matched.has(turn.id)
+        && turn.items.some((item) => item.role === "user" && item.text === entry.text));
+      if (!turn) return true;
+      matched.add(turn.id);
+      return false;
+    });
     if (pending.length !== outgoing.length) this.#setOutgoing(threadId, pending);
   }
 
@@ -450,6 +489,20 @@ class MessagesStore {
       this.#execCommands.delete(itemId);
       this.#update(threadId, (state) => removeEntry(state, `terminal-wait-${itemId}`));
     }
+  }
+
+  /** Fetch newest-first pages until they reach the previous snapshot. */
+  async #fetchRecentTurns(threadId: string, previousNewest: string | null | undefined, loadId: number): Promise<TurnsPage | null> {
+    const data: TurnSnapshot[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await this.#fetchTurns(threadId, cursor);
+      if (this.#latestLoadIds.get(threadId) !== loadId) return null;
+      data.push(...page.data);
+      cursor = page.nextCursor;
+      if (!previousNewest || (page.data.at(-1)?.id ?? "") <= previousNewest) break;
+    } while (cursor);
+    return { data, nextCursor: cursor };
   }
 
   async #fetchTurns(threadId: string, cursor: string | null): Promise<TurnsPage> {
@@ -605,14 +658,24 @@ class MessagesStore {
     return threadId ? this.#threads.get(threadId) ?? null : null;
   }
 
+  #ensureState(threadId: string): ThreadState {
+    const existing = this.#threads.get(threadId);
+    if (existing) return existing;
+    const state = createThreadState(threadId);
+    this.#threads = new Map(this.#threads).set(threadId, state);
+    return state;
+  }
+
   #update(threadId: string, update: (state: ThreadState) => ThreadState): void {
-    const current = this.#threads.get(threadId) ?? createThreadState(threadId);
+    const current = this.#ensureState(threadId);
     const next = update(current);
     if (next !== current) this.#threads = new Map(this.#threads).set(threadId, next);
   }
 
   #setHistory(threadId: string, update: Partial<HistoryState>): void {
-    const current = this.#history.get(threadId) ?? { loaded: false, error: null, olderCursor: null, loadingOlder: false };
+    const current = this.#history.get(threadId) ?? {
+      loaded: false, error: null, olderCursor: null, newestLoadedTurnId: null, loadingOlder: false,
+    };
     this.#history = new Map(this.#history).set(threadId, { ...current, ...update });
   }
 

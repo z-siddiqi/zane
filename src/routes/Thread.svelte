@@ -252,10 +252,14 @@
                     />
                 {:else}
                     <MessageBlock {message} />
-                    {#if message.delivery?.error && threadId}
+                    {#if message.delivery && message.delivery.status !== "sending" && threadId}
                         <div class="send-failed row">
-                            <span class="error-text">Not sent: {message.delivery.error}</span>
-                            <button type="button" class="retry-btn" onclick={() => messages.retrySend(threadId, message.id)}>Retry</button>
+                            <span class="error-text">{message.delivery.status === "unconfirmed" ? "Delivery unconfirmed" : "Not sent"}: {message.delivery.error}</span>
+                            {#if message.delivery.status === "unconfirmed"}
+                                <button type="button" class="retry-btn" onclick={() => threads.open(threadId)}>Check delivery</button>
+                            {:else}
+                                <button type="button" class="retry-btn" onclick={() => messages.retrySend(threadId, message.id)}>Retry</button>
+                            {/if}
                             <button type="button" class="retry-btn" onclick={() => messages.discardSend(threadId, message.id)}>Discard</button>
                         </div>
                     {/if}

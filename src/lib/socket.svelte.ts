@@ -16,17 +16,27 @@ export function randomId(): string {
   return typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : fallback;
 }
 
+interface RpcErrorOptions {
+  code?: number;
+  deliveryUnknown?: boolean;
+}
+
 export class RpcError extends Error {
-  constructor(message: string, readonly code?: number) {
+  readonly code?: number;
+  readonly deliveryUnknown: boolean;
+
+  constructor(message: string, options: RpcErrorOptions = {}) {
     super(message);
     this.name = "RpcError";
+    this.code = options.code;
+    this.deliveryUnknown = options.deliveryUnknown ?? false;
   }
 }
 
-/** The request never reached the server, or its connection dropped before a reply. Safe to retry. */
+/** A connection failure; only requests that weren't sent can be retried safely. */
 export class ConnectionError extends RpcError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options: RpcErrorOptions = {}) {
+    super(message, options);
     this.name = "ConnectionError";
   }
 }
@@ -197,7 +207,7 @@ class SocketStore {
     return new Promise<T>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.#pendingRpc.delete(id);
-        reject(new RpcError(`${method} timed out`));
+        reject(new RpcError(`${method} timed out`, { deliveryUnknown: true }));
       }, REQUEST_TIMEOUT);
       this.#pendingRpc.set(id, { resolve: (value) => resolve(value as T), reject, timeout });
       if (!this.#write({ id, method, params })) {
@@ -280,7 +290,7 @@ class SocketStore {
       const error = msg.error as { message?: unknown; code?: unknown };
       pending.reject(new RpcError(
         typeof error.message === "string" ? error.message : "Request failed",
-        typeof error.code === "number" ? error.code : undefined,
+        { code: typeof error.code === "number" ? error.code : undefined },
       ));
     } else {
       pending.resolve(msg.result);
@@ -290,7 +300,7 @@ class SocketStore {
   #rejectPending(reason: string) {
     for (const { reject, timeout } of this.#pendingRpc.values()) {
       clearTimeout(timeout);
-      reject(new ConnectionError(reason));
+      reject(new ConnectionError(reason, { deliveryUnknown: true }));
     }
     this.#pendingRpc.clear();
   }

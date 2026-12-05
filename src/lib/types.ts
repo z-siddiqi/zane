@@ -128,6 +128,11 @@ export interface UserInputRequest {
   status: "pending" | "answered";
 }
 
+export interface MessageDelivery {
+  status: "sending" | "failed" | "unconfirmed";
+  error?: string;
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
@@ -143,8 +148,8 @@ export interface Message {
   streaming?: boolean;
   /** A pending approval is holding this item. */
   awaitingApproval?: boolean;
-  /** Sent by us but not yet recorded by codex; `error` is set if sending failed. */
-  delivery?: { error: string | null };
+  /** A local prompt waiting for delivery or its recorded user message. */
+  delivery?: MessageDelivery;
 }
 
 // JSON-RPC style message envelope

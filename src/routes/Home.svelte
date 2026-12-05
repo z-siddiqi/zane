@@ -1,6 +1,8 @@
 <script lang="ts">
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
+  import { messages } from "../lib/messages.svelte";
+  import { codexTextInput } from "../lib/codex-input";
   import { theme } from "../lib/theme.svelte";
   import { models } from "../lib/models.svelte";
   import { worktrees } from "../lib/worktrees.svelte";
@@ -81,9 +83,16 @@
         ? threads.resolveCollaborationMode(mode, effectiveModel, reasoningEffort)
         : undefined;
 
-      await threads.start(project.trim(), task.trim(), {
+      const threadId = await threads.start(project.trim(), {
         ...(collaborationMode ? { collaborationMode } : {}),
         serviceTier,
+        ...(selectedModelOption?.supportsPersonality && personality !== "default" ? { personality } : {}),
+      });
+      messages.startTurn(threadId, task.trim(), {
+        threadId,
+        input: [codexTextInput(task.trim())],
+        ...(collaborationMode ? { collaborationMode } : {}),
+        serviceTier: serviceTier === DEFAULT_SERVICE_TIER ? null : serviceTier,
         ...(selectedModelOption?.supportsPersonality && personality !== "default" ? { personality } : {}),
       });
     } catch (err) {
