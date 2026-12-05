@@ -253,6 +253,30 @@ else
   fi
 fi
 
+# Wrangler can't choose between accounts on its own, so pick one and pass it to every call.
+if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
+  accounts=$(wrangler_tty whoami --json | bun -e '
+    const { accounts } = JSON.parse(await Bun.stdin.text());
+    for (const a of accounts) console.log(`${a.id}\t${a.name}`);
+  ') || abort "Could not list Cloudflare accounts."
+  account_count=$(grep -c . <<< "$accounts" || true)
+  ((account_count > 0)) || abort "No Cloudflare accounts found."
+  choice=1
+  if ((account_count > 1)); then
+    echo "  Cloudflare accounts:"
+    cut -f2 <<< "$accounts" | nl -w6 -s") "
+    while true; do
+      printf "  Deploy to which account? [1-%d] " "$account_count"
+      read -r choice < /dev/tty
+      [[ "$choice" =~ ^[0-9]+$ ]] && ((choice >= 1 && choice <= account_count)) && break
+      warn "Enter a number from 1 to $account_count."
+    done
+  fi
+  CLOUDFLARE_ACCOUNT_ID=$(sed -n "${choice}p" <<< "$accounts" | cut -f1)
+fi
+export CLOUDFLARE_ACCOUNT_ID
+pass "Cloudflare account: $CLOUDFLARE_ACCOUNT_ID"
+
 # ── Create D1 Database ──────────────────────────
 step "2. Creating D1 database"
 
@@ -417,6 +441,7 @@ AUTH_URL=${orbit_url}
 VAPID_PUBLIC_KEY=${vapid_public_key}
 ANCHOR_APP_CWD=
 D1_DATABASE_ID=${database_id}
+CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID}
 ENVEOF
 mv "$tmp_env_file" "$ENV_FILE"
 chmod 600 "$ENV_FILE" 2>/dev/null || true

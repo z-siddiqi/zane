@@ -279,9 +279,10 @@ cmd_update() {
 
   # Redeploy orbit, which serves the web app, if self-hosted
   if [[ -f "$ENV_FILE" ]]; then
-    local auth_url
-    local vapid_public_key
+    local auth_url account_id vapid_public_key
     auth_url=$(grep -E '^AUTH_URL=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)
+    account_id=$(grep -E '^CLOUDFLARE_ACCOUNT_ID=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)
+    [[ -n "$account_id" ]] && export CLOUDFLARE_ACCOUNT_ID="$account_id"
     vapid_public_key=$(grep -E '^VAPID_PUBLIC_KEY=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)
     if [[ -n "$auth_url" ]]; then
       if ! command -v wrangler &>/dev/null; then
