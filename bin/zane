@@ -20,14 +20,13 @@ fail() { printf "  ${RED}✗${RESET} %s\n" "$1"; }
 warn() { printf "  ${YELLOW}⚠${RESET} %s\n" "$1"; }
 info() { printf "  %s\n" "$1"; }
 
+# Orbit's pinned Wrangler, run where its config lives.
 wrangler_tty() {
-  # Prefer the project-pinned wrangler (Orbit needs v4 for its Durable Object exports).
-  local bin=wrangler
-  [[ -x node_modules/.bin/wrangler ]] && bin=node_modules/.bin/wrangler
+  local bin="$ZANE_HOME/services/orbit/node_modules/.bin/wrangler"
   if [[ -r /dev/tty ]]; then
-    "$bin" "$@" < /dev/tty
+    (cd "$ZANE_HOME/services/orbit" && "$bin" "$@" < /dev/tty)
   else
-    "$bin" "$@"
+    (cd "$ZANE_HOME/services/orbit" && "$bin" "$@")
   fi
 }
 
@@ -260,16 +259,12 @@ cmd_update() {
     echo "Updated $before -> $after (origin/$target_branch)"
   fi
 
-  # Re-apply D1 database ID to wrangler.toml files after reset
+  # Re-apply the D1 database ID to Orbit's config after reset
   if [[ -f "$ENV_FILE" ]]; then
     local db_id
     db_id=$(grep -E '^D1_DATABASE_ID=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)
     if [[ -n "$db_id" ]]; then
-      for toml_path in "$ZANE_HOME/wrangler.toml" "$ZANE_HOME/services/orbit/wrangler.toml"; do
-        if [[ -f "$toml_path" ]]; then
-          sed -i '' "s/database_id = \"[^\"]*\"/database_id = \"$db_id\"/" "$toml_path"
-        fi
-      done
+      sed -i '' "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$db_id\"/" "$ZANE_HOME/services/orbit/wrangler.jsonc"
     fi
   fi
 
@@ -285,10 +280,6 @@ cmd_update() {
     [[ -n "$account_id" ]] && export CLOUDFLARE_ACCOUNT_ID="$account_id"
     vapid_public_key=$(grep -E '^VAPID_PUBLIC_KEY=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)
     if [[ -n "$auth_url" ]]; then
-      if ! command -v wrangler &>/dev/null; then
-        echo "Error: wrangler not found. Install with: bun add -g wrangler"
-        exit 1
-      fi
       if [[ -z "$vapid_public_key" ]]; then
         echo "Error: VAPID_PUBLIC_KEY is missing in $ENV_FILE."
         echo "Run 'zane self-host' to regenerate and persist push settings."
@@ -301,14 +292,15 @@ cmd_update() {
       (cd "$ZANE_HOME" && VAPID_PUBLIC_KEY="$vapid_public_key" bun run build) \
         || { echo "Error: Web build failed."; exit 1; }
 
+      retry_cmd 3 3 "Orbit dependency install" bash -c 'cd "$1" && bun install --silent' _ "$ZANE_HOME/services/orbit" \
+        || { echo "Error: Failed to install Orbit dependencies."; exit 1; }
+
       echo "Updating database schema..."
-      (cd "$ZANE_HOME" && CI=true wrangler_tty d1 execute zane --remote --file migrations/001_create_tables.sql) \
+      CI=true wrangler_tty d1 execute zane --remote --file ../../migrations/001_create_tables.sql \
         || { echo "Error: Database migrations failed."; exit 1; }
 
       echo "Deploying orbit..."
-      retry_cmd 3 3 "Orbit dependency install" bash -c 'cd "$1" && bun install --silent' _ "$ZANE_HOME/services/orbit" \
-        || { echo "Error: Failed to install Orbit dependencies."; exit 1; }
-      (cd "$ZANE_HOME/services/orbit" && wrangler_tty deploy) \
+      wrangler_tty deploy \
         || { echo "Error: Orbit deploy failed."; exit 1; }
     fi
   fi

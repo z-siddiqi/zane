@@ -72,15 +72,19 @@ retry_capture() {
   return "${status:-1}"
 }
 
+WRANGLER="$ZANE_HOME/services/orbit/node_modules/.bin/wrangler"
+
+# Orbit's pinned Wrangler, run where its config lives.
+wrangler_orbit() {
+  (cd "$ZANE_HOME/services/orbit" && "$WRANGLER" "$@")
+}
+
 wrangler_tty() {
-  # Prefer the project-pinned wrangler (Orbit needs v4 for its Durable Object exports).
-  local bin=wrangler
-  [[ -x node_modules/.bin/wrangler ]] && bin=node_modules/.bin/wrangler
   # Installer is often run via curl|bash (stdin is a pipe). Force tty stdin for wrangler auth flows.
   if [[ -r /dev/tty ]]; then
-    "$bin" "$@" < /dev/tty
+    wrangler_orbit "$@" < /dev/tty
   else
-    "$bin" "$@"
+    wrangler_orbit "$@"
   fi
 }
 
@@ -107,20 +111,11 @@ prompt_for_required_url() {
 }
 
 put_orbit_secret() {
-  local name="$1"
-  local value="$2"
-
-  # Wrangler v4 versioned workflow
-  if printf "%s" "$value" | (cd "$ZANE_HOME/services/orbit" && wrangler versions secret put "$name"); then
-    return 0
-  fi
-
-  # Fallback for older Wrangler behavior
-  printf "%s" "$value" | (cd "$ZANE_HOME/services/orbit" && wrangler secret put "$name")
+  printf "%s" "$2" | wrangler_orbit secret put "$1"
 }
 
 deploy_orbit() {
-  (cd "$ZANE_HOME/services/orbit" && wrangler_tty deploy)
+  wrangler_tty deploy
 }
 
 set_orbit_secret() {
@@ -191,7 +186,7 @@ create_d1_database() {
 }
 
 run_migrations() {
-  (cd "$ZANE_HOME" && CI=true wrangler_tty d1 execute zane --remote --file migrations/001_create_tables.sql)
+  CI=true wrangler_tty d1 execute zane --remote --file ../../migrations/001_create_tables.sql
 }
 
 install_orbit_deps() {
@@ -212,8 +207,7 @@ step "0. Validating local setup"
 [[ -r /dev/tty ]] || abort "This wizard requires an interactive terminal."
 [[ -d "$ZANE_HOME" ]] || abort "ZANE_HOME not found: $ZANE_HOME"
 [[ -d "$ZANE_HOME/services/orbit" ]] || abort "Orbit service not found at $ZANE_HOME/services/orbit"
-[[ -f "$ZANE_HOME/wrangler.toml" ]] || abort "Missing $ZANE_HOME/wrangler.toml"
-[[ -f "$ZANE_HOME/services/orbit/wrangler.toml" ]] || abort "Missing $ZANE_HOME/services/orbit/wrangler.toml"
+[[ -f "$ZANE_HOME/services/orbit/wrangler.jsonc" ]] || abort "Missing $ZANE_HOME/services/orbit/wrangler.jsonc"
 [[ -d "$ZANE_HOME/migrations" ]] || abort "Missing migrations directory at $ZANE_HOME/migrations"
 command -v bun &>/dev/null || abort "bun is required. Install bun and re-run this wizard."
 command -v openssl &>/dev/null || abort "openssl is required to generate secrets."
@@ -222,19 +216,9 @@ pass "Local files verified"
 # ── Prerequisites ───────────────────────────────
 step "1. Checking prerequisites"
 
-if command -v wrangler &>/dev/null; then
-  pass "wrangler installed"
-else
-  warn "wrangler not found"
-  if confirm "  Install wrangler globally via bun?"; then
-    retry 3 3 "wrangler install" bun add -g wrangler \
-      || abort "Failed to install wrangler."
-    command -v wrangler &>/dev/null || abort "Failed to install wrangler."
-    pass "wrangler installed"
-  else
-    abort "wrangler is required. Run: bun add -g wrangler"
-  fi
-fi
+retry 3 3 "Orbit dependency install" install_orbit_deps \
+  || abort "Failed to install Orbit dependencies."
+pass "wrangler installed"
 
 if retry_capture 2 2 "Cloudflare whoami" wrangler_tty whoami; then
   pass "Cloudflare authenticated"
@@ -342,15 +326,11 @@ fi
 
 pass "Database ID: $database_id"
 
-# ── Update wrangler.toml files ──────────────────
-step "3. Updating wrangler.toml configurations"
+# ── Update wrangler config ──────────────────────
+step "3. Updating wrangler.jsonc"
 
-for toml_path in \
-  "$ZANE_HOME/wrangler.toml" \
-  "$ZANE_HOME/services/orbit/wrangler.toml"; do
-  sed -i '' "s/database_id = \"[^\"]*\"/database_id = \"$database_id\"/" "$toml_path"
-  pass "Updated $(basename "$(dirname "$toml_path")")/wrangler.toml"
-done
+sed -i '' "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$database_id\"/" "$ZANE_HOME/services/orbit/wrangler.jsonc"
+pass "Updated services/orbit/wrangler.jsonc"
 
 # ── Generate secrets ────────────────────────────
 step "4. Generating secrets"
@@ -397,9 +377,6 @@ pass "Web built"
 # ── Deploy orbit (serves the web app too) ───────
 step "7. Deploying orbit worker"
 
-retry 3 3 "Orbit dependency install" install_orbit_deps \
-  || abort "Failed to install Orbit dependencies."
-
 if ! retry_capture 3 5 "Orbit deploy" deploy_orbit; then
   echo "$RETRY_LAST_OUTPUT"
   abort "Failed to deploy orbit worker."
@@ -421,13 +398,6 @@ set_orbit_secret "BETTER_AUTH_SECRET" "$better_auth_secret"
 set_orbit_secret "VAPID_PUBLIC_KEY" "$vapid_public_key"
 set_orbit_secret "VAPID_PRIVATE_KEY" "$vapid_private_key"
 set_orbit_secret "VAPID_SUBJECT" "$vapid_subject"
-
-echo "  Redeploying orbit so the secrets take effect..."
-if ! retry_capture 3 5 "Orbit redeploy" deploy_orbit; then
-  echo "$RETRY_LAST_OUTPUT"
-  abort "Orbit redeploy failed after secret updates."
-fi
-pass "Orbit redeployed"
 
 # ── Generate .env for anchor ────────────────────
 step "8. Configuring anchor"

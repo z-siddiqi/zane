@@ -1,8 +1,0 @@
-name = "zane"
-pages_build_output_dir = "dist"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "zane"
-database_id = "18a74ed9-eb94-4994-99f3-b4ebe5162046"
-migrations_dir = "migrations"
