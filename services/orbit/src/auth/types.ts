@@ -22,18 +22,16 @@ export interface SessionPayload {
   jti: string;
 }
 
-export interface ChallengeRecord {
-  value: string;
-  type: "registration" | "authentication";
-  userId?: string;
-  pendingUser?: { id: string; name: string; displayName: string };
-  expiresAt: number;
+export type ChallengeType = "registration" | "authentication";
+
+export interface PendingUser {
+  id: string;
+  name: string;
+  displayName: string;
 }
 
-export interface DeviceCodeRecord {
-  deviceCode: string;
-  userCode: string;
-  status: "pending" | "authorised";
+export interface ChallengeRecord {
+  value: string;
   userId?: string;
-  expiresAt: number;
+  pendingUser?: PendingUser;
 }

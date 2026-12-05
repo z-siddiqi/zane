@@ -2,7 +2,6 @@ import { createHttpApp } from "./http/router";
 import { handleWsRequest } from "./ws/gateway";
 import type { Env } from "./types";
 
-export { PasskeyChallengeStore } from "./auth/index";
 export { OrbitRelay } from "./relay/orbit-relay-do";
 
 const httpApp = createHttpApp();

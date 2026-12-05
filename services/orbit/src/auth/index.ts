@@ -1,4 +1,3 @@
-import { DurableObject } from "cloudflare:workers";
 import type {
   AuthenticationResponseJSON,
   AuthenticatorTransport,
@@ -12,7 +11,7 @@ import {
 } from "@simplewebauthn/server";
 
 import type { AuthEnv } from "./env";
-import type { ChallengeRecord, DeviceCodeRecord, StoredCredential, StoredUser } from "./types";
+import type { PendingUser, StoredCredential, StoredUser } from "./types";
 import { authCorsHeaders, base64UrlDecode, base64UrlEncode, getRpId, isAllowedOrigin } from "./utils";
 import { createSession, refreshSession, verifySession } from "./session";
 import {
@@ -28,15 +27,13 @@ import {
   upsertCredential,
 } from "./db";
 import { CHALLENGE_TTL_MS, consumeChallenge, setChallenge } from "./challenge";
-
-interface ChallengeStoreSetRequest {
-  key: string;
-  record: ChallengeRecord;
-}
-
-interface ChallengeStoreConsumeRequest {
-  key: string;
-}
+import {
+  DEVICE_CODE_TTL_MS,
+  authoriseDeviceCode,
+  consumeDeviceCode,
+  createDeviceCode,
+  pollDeviceCode,
+} from "./device-codes";
 
 interface RegisterOptionsRequest {
   name?: string;
@@ -53,96 +50,6 @@ interface LoginOptionsRequest {
 
 interface LoginVerifyRequest {
   credential: AuthenticationResponseJSON;
-}
-
-export class PasskeyChallengeStore extends DurableObject<AuthEnv> {
-  async fetch(req: Request): Promise<Response> {
-    const url = new URL(req.url);
-
-    if (req.method !== "POST") {
-      return new Response("Method not allowed", { status: 405 });
-    }
-
-    if (url.pathname === "/set") {
-      const body = (await req.json()) as ChallengeStoreSetRequest;
-      if (!body?.key || !body?.record) {
-        return new Response("Bad request", { status: 400 });
-      }
-      await this.ctx.storage.put(body.key, body.record);
-      return Response.json({ ok: true });
-    }
-
-    if (url.pathname === "/consume") {
-      const body = (await req.json()) as ChallengeStoreConsumeRequest;
-      if (!body?.key) {
-        return new Response("Bad request", { status: 400 });
-      }
-      const record = await this.ctx.storage.get<ChallengeRecord>(body.key);
-      if (!record) {
-        return Response.json({ record: null });
-      }
-      if (Date.now() > record.expiresAt) {
-        await this.ctx.storage.delete(body.key);
-        return Response.json({ record: null });
-      }
-      await this.ctx.storage.delete(body.key);
-      return Response.json({ record });
-    }
-
-    // ── Device code flow ──────────────────────────
-    if (url.pathname === "/device/set") {
-      const body = (await req.json()) as { record: DeviceCodeRecord };
-      if (!body?.record) return new Response("Bad request", { status: 400 });
-      const r = body.record;
-      await this.ctx.storage.put(`device:user:${r.userCode}`, r);
-      await this.ctx.storage.put(`device:poll:${r.deviceCode}`, r);
-      return Response.json({ ok: true });
-    }
-
-    if (url.pathname === "/device/poll") {
-      const body = (await req.json()) as { deviceCode: string };
-      if (!body?.deviceCode) return new Response("Bad request", { status: 400 });
-      const record = await this.ctx.storage.get<DeviceCodeRecord>(`device:poll:${body.deviceCode}`);
-      if (!record || Date.now() > record.expiresAt) {
-        if (record) {
-          await this.ctx.storage.delete(`device:poll:${body.deviceCode}`);
-          await this.ctx.storage.delete(`device:user:${record.userCode}`);
-        }
-        return Response.json({ record: null });
-      }
-      return Response.json({ record });
-    }
-
-    if (url.pathname === "/device/authorise") {
-      const body = (await req.json()) as { userCode: string; userId: string };
-      if (!body?.userCode || !body?.userId) return new Response("Bad request", { status: 400 });
-      const record = await this.ctx.storage.get<DeviceCodeRecord>(`device:user:${body.userCode}`);
-      if (!record || Date.now() > record.expiresAt) {
-        if (record) {
-          await this.ctx.storage.delete(`device:user:${body.userCode}`);
-          await this.ctx.storage.delete(`device:poll:${record.deviceCode}`);
-        }
-        return Response.json({ ok: false, error: "expired" });
-      }
-      const updated: DeviceCodeRecord = { ...record, status: "authorised", userId: body.userId };
-      await this.ctx.storage.put(`device:user:${body.userCode}`, updated);
-      await this.ctx.storage.put(`device:poll:${record.deviceCode}`, updated);
-      return Response.json({ ok: true });
-    }
-
-    if (url.pathname === "/device/consume") {
-      const body = (await req.json()) as { deviceCode: string };
-      if (!body?.deviceCode) return new Response("Bad request", { status: 400 });
-      const record = await this.ctx.storage.get<DeviceCodeRecord>(`device:poll:${body.deviceCode}`);
-      if (!record) return Response.json({ record: null });
-      if (record.status !== "authorised") return Response.json({ record: null });
-      await this.ctx.storage.delete(`device:poll:${body.deviceCode}`);
-      await this.ctx.storage.delete(`device:user:${record.userCode}`);
-      return Response.json({ record });
-    }
-
-    return new Response("Not found", { status: 404 });
-  }
 }
 
 async function handleSession(req: Request, env: AuthEnv): Promise<Response> {
@@ -185,7 +92,7 @@ async function handleRegisterOptions(req: Request, env: AuthEnv): Promise<Respon
   let userName: string;
   let userDisplayName: string;
   let excludeCredentials: { id: string; transports?: StoredCredential["transports"] }[] = [];
-  let pendingUser: { id: string; name: string; displayName: string } | undefined;
+  let pendingUser: PendingUser | undefined;
 
   if (session) {
     // Adding a passkey to an existing account
@@ -264,7 +171,7 @@ async function handleRegisterVerify(req: Request, env: AuthEnv): Promise<Respons
     return Response.json({ error: "Missing challenge." }, { status: 400, headers: authCorsHeaders(req, env) });
   }
 
-  const challengeRecord = await consumeChallenge(env, clientData.challenge);
+  const challengeRecord = await consumeChallenge(env, clientData.challenge, "registration");
   if (!challengeRecord) {
     return Response.json({ error: "Registration challenge expired." }, { status: 400, headers: authCorsHeaders(req, env) });
   }
@@ -411,7 +318,7 @@ async function handleLoginVerify(req: Request, env: AuthEnv): Promise<Response> 
     return Response.json({ error: "Missing challenge." }, { status: 400, headers: authCorsHeaders(req, env) });
   }
 
-  const challengeRecord = await consumeChallenge(env, clientData.challenge);
+  const challengeRecord = await consumeChallenge(env, clientData.challenge, "authentication");
   if (!challengeRecord) {
     return Response.json(
       { error: "Authentication challenge expired." },
@@ -461,53 +368,20 @@ async function handleLoginVerify(req: Request, env: AuthEnv): Promise<Response> 
   );
 }
 
-const DEVICE_CODE_TTL_MS = 10 * 60 * 1000;
 const DEVICE_CODE_POLL_INTERVAL = 5;
 
-function generateUserCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  let code = "";
-  for (let i = 0; i < 8; i++) {
-    code += chars[bytes[i] % chars.length];
-  }
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
-}
-
-function generateDeviceCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return base64UrlEncode(bytes);
-}
-
-function getDoStub(env: AuthEnv) {
-  const id = env.PASSKEY_CHALLENGE_DO.idFromName("default");
-  return env.PASSKEY_CHALLENGE_DO.get(id);
-}
-
 async function handleDeviceCode(req: Request, env: AuthEnv): Promise<Response> {
-  const deviceCode = generateDeviceCode();
-  const userCode = generateUserCode();
-  const record: DeviceCodeRecord = {
-    deviceCode,
-    userCode,
-    status: "pending",
-    expiresAt: Date.now() + DEVICE_CODE_TTL_MS,
-  };
-
-  const stub = getDoStub(env);
-  const res = await stub.fetch("https://do/device/set", {
-    method: "POST",
-    body: JSON.stringify({ record }),
-  });
-  if (!res.ok) {
+  let codes: { deviceCode: string; userCode: string };
+  try {
+    codes = await createDeviceCode(env);
+  } catch {
     return Response.json({ error: "Failed to create device code." }, { status: 500, headers: authCorsHeaders(req, env) });
   }
 
   const origin = env.PASSKEY_ORIGIN ?? "";
   return Response.json(
     {
-      deviceCode,
-      userCode,
+      ...codes,
       verificationUrl: `${origin}/device`,
       expiresIn: Math.floor(DEVICE_CODE_TTL_MS / 1000),
       interval: DEVICE_CODE_POLL_INTERVAL,
@@ -522,45 +396,24 @@ async function handleDeviceToken(req: Request, env: AuthEnv): Promise<Response> 
     return Response.json({ error: "deviceCode is required." }, { status: 400, headers: authCorsHeaders(req, env) });
   }
 
-  const stub = getDoStub(env);
-
-  // First check status without consuming
-  const pollRes = await stub.fetch("https://do/device/poll", {
-    method: "POST",
-    body: JSON.stringify({ deviceCode: body.deviceCode }),
-  });
-  const pollData = (await pollRes.json()) as { record: DeviceCodeRecord | null };
-
-  if (!pollData.record) {
-    return Response.json({ status: "expired" }, { status: 200, headers: authCorsHeaders(req, env) });
+  const status = await pollDeviceCode(env, body.deviceCode);
+  if (status !== "authorised") {
+    return Response.json({ status: status ?? "expired" }, { status: 200, headers: authCorsHeaders(req, env) });
   }
 
-  if (pollData.record.status === "pending") {
-    return Response.json({ status: "pending" }, { status: 200, headers: authCorsHeaders(req, env) });
-  }
-
-  // Check secret exists before consuming (so record survives retries if misconfigured)
+  // Check the secret before consuming, so the code survives retries if Orbit is misconfigured.
   const anchorSecret = env.ZANE_ANCHOR_JWT_SECRET?.trim();
   if (!anchorSecret) {
     return Response.json({ error: "Anchor secret not configured on Orbit." }, { status: 503, headers: authCorsHeaders(req, env) });
   }
 
-  const consumeRes = await stub.fetch("https://do/device/consume", {
-    method: "POST",
-    body: JSON.stringify({ deviceCode: body.deviceCode }),
-  });
-  const consumeData = (await consumeRes.json()) as { record: DeviceCodeRecord | null };
-
-  if (!consumeData.record) {
+  const userId = await consumeDeviceCode(env, body.deviceCode);
+  if (!userId) {
     return Response.json({ status: "expired" }, { status: 200, headers: authCorsHeaders(req, env) });
   }
 
   return Response.json(
-    {
-      status: "authorised",
-      userId: consumeData.record.userId,
-      anchorJwtSecret: anchorSecret,
-    },
+    { status: "authorised", userId, anchorJwtSecret: anchorSecret },
     { status: 200, headers: authCorsHeaders(req, env) }
   );
 }
@@ -576,18 +429,8 @@ async function handleDeviceAuthorise(req: Request, env: AuthEnv): Promise<Respon
     return Response.json({ error: "userCode is required." }, { status: 400, headers: authCorsHeaders(req, env) });
   }
 
-  const stub = getDoStub(env);
-  const res = await stub.fetch("https://do/device/authorise", {
-    method: "POST",
-    body: JSON.stringify({ userCode: body.userCode.toUpperCase().trim(), userId: session.sub }),
-  });
-  const data = (await res.json()) as { ok: boolean; error?: string };
-
-  if (!data.ok) {
-    return Response.json(
-      { error: data.error === "expired" ? "Code expired or not found." : "Authorisation failed." },
-      { status: 400, headers: authCorsHeaders(req, env) }
-    );
+  if (!(await authoriseDeviceCode(env, body.userCode.toUpperCase().trim(), session.sub))) {
+    return Response.json({ error: "Code expired or not found." }, { status: 400, headers: authCorsHeaders(req, env) });
   }
 
   return Response.json({ ok: true }, { status: 200, headers: authCorsHeaders(req, env) });

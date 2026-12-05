@@ -11,7 +11,6 @@ export interface Env {
   ALLOWED_ORIGIN?: string;
   DB: D1Database;
   ORBIT_DO: DurableObjectNamespace;
-  PASSKEY_CHALLENGE_DO: DurableObjectNamespace;
 }
 
 export interface AuthResult {
