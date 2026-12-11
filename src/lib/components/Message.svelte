@@ -5,20 +5,21 @@
 
   interface Props {
     message: Message;
+    taskId: string;
   }
 
-  const { message }: Props = $props();
+  const { message, taskId }: Props = $props();
 </script>
 
 {#if message.images}
   <div class={["images", { mine: message.role === "user" }]}>
-    {#each message.images as src (src)}<ChatImage threadId={message.threadId} {src} />{/each}
+    {#each message.images as src (src)}<ChatImage {taskId} {src} />{/each}
   </div>
 {/if}
 {#if message.kind === "image"}
   <!-- the images above are the whole message -->
 {:else if message.role === "user"}
-  {#if message.text}<p class={["bubble", { sending: message.delivery?.status === "sending" }]}>{message.text}</p>{/if}
+  {#if message.text}<p class={["bubble", { sending: message.sending }]}>{message.text}</p>{/if}
 {:else if message.kind === "error" || message.kind === "warning"}
   <p class={["notice", message.kind]}>{message.text}</p>
 {:else if message.kind === "compaction"}

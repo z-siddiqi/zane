@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agentName, threadOwner, type Target } from "../home";
+  import { agentName, taskOwner, type Target } from "../home";
   import { projects } from "../projects.svelte";
   import { socket } from "../socket.svelte";
   import type { ListDirsResult } from "../types";
@@ -27,7 +27,7 @@
   }
 
   function pickFolder(path: string) {
-    onPick({ ...threadOwner({ id: "", cwd: path }, projects.list), path });
+    onPick({ ...taskOwner({ cwd: path }, projects.list), path });
   }
 
   function close() {

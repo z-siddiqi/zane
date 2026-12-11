@@ -39,13 +39,6 @@ export function diffStats(diff: string, files?: number): DiffStats {
   return { files: files ?? headers, added, removed };
 }
 
-/** `bash -lc 'cd x && rg y'` → `rg y`: the part a person would have typed. */
-export function unwrapShell(command: string): string {
-  const wrapped = command.match(/^(?:\/\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/);
-  const inner = wrapped ? wrapped[2] : command;
-  return inner.replace(/^cd\s+\S+\s*&&\s*/, "").trim();
-}
-
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
 function commandTitle(command: string): string {
@@ -54,7 +47,7 @@ function commandTitle(command: string): string {
   if (["rg", "grep", "ag", "ack"].includes(program)) return "Searched the code";
   if (["find", "fd"].includes(program)) return "Looked for files";
   if (["cat", "sed", "head", "tail", "nl", "less", "bat"].includes(program)) {
-    return `Read ${basename(command.split(/\s+/).at(-1) ?? "a file")}`;
+    return `Read ${basename(command.split(/\s+/).at(-1)?.replace(/^['"]|['"]$/g, "") ?? "a file")}`;
   }
   if (["ls", "tree"].includes(program)) return "Listed files";
   if (program === "git") {
@@ -68,25 +61,24 @@ function commandTitle(command: string): string {
   return program ? `Ran ${program}` : "Ran a command";
 }
 
-function stepState(message: Message): StepState {
-  if (message.awaitingApproval) return "waiting";
-  const { status, exitCode } = message.metadata ?? {};
-  if (message.streaming || status === "inProgress") return "running";
-  if (status === "failed" || status === "declined" || (exitCode !== undefined && exitCode !== 0)) return "failed";
+function stepState(message: Message, waiting: boolean): StepState {
+  if (waiting) return "waiting";
+  if (message.streaming || message.status === "running") return "running";
+  if (message.status === "failed" || message.status === "declined" || (message.exitCode ?? 0) !== 0) return "failed";
   return "done";
 }
 
 /** A transcript item as a step: what it did in words, plus the raw detail. */
-export function stepOf(message: Message): Step {
+export function stepOf(message: Message, waiting = false): Step {
   const [first = "", ...rest] = message.text.split("\n");
   const body = rest.join("\n");
   const step = (title: string, detail: string, extra: Partial<Step> = {}): Step => ({
-    id: message.id, title, detail, state: stepState(message), body, ...extra,
+    id: message.id, title, detail, state: stepState(message, waiting), body, ...extra,
   });
 
   switch (message.kind) {
     case "command": {
-      const command = unwrapShell(first.replace(/^\$ /, ""));
+      const command = first.replace(/^\$ /, "");
       return step(commandTitle(command), command);
     }
     case "file": {
@@ -116,14 +108,14 @@ export function stepOf(message: Message): Step {
  * The conversation as Chat shows it: runs of steps fold into one list, reasoning is hidden
  * (it only feeds the subtitle), and everything else stays a message.
  */
-export function chatBlocks(messages: Message[]): ChatBlock[] {
+export function chatBlocks(messages: Message[], waitingOn: Set<string> = new Set()): ChatBlock[] {
   const blocks: ChatBlock[] = [];
   for (const message of messages) {
     if (message.kind === "reasoning") continue;
     if (message.kind && STEP_KINDS.has(message.kind)) {
       const last = blocks.at(-1);
-      if (last?.kind === "steps") last.steps.push(stepOf(message));
-      else blocks.push({ kind: "steps", id: `steps-${message.id}`, steps: [stepOf(message)] });
+      if (last?.kind === "steps") last.steps.push(stepOf(message, waitingOn.has(message.id)));
+      else blocks.push({ kind: "steps", id: `steps-${message.id}`, steps: [stepOf(message, waitingOn.has(message.id))] });
       // A tool's screenshots show in the conversation, not folded into the step.
       if (message.images) blocks.push({ kind: "message", message: { ...message, id: `${message.id}-images`, role: "assistant", kind: "image", text: "" } });
       continue;

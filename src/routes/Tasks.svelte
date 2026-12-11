@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { homeSections, taskDate, taskTitle, threadOwner } from "../lib/home";
-  import { messages } from "../lib/messages.svelte";
+  import { taskDate, taskOwner, taskTitle } from "../lib/home";
   import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
   import { route } from "../router";
+  import { newTaskOptions } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
-  import { startTask, taskSettings } from "../lib/start-task";
-  import { threads } from "../lib/threads.svelte";
+  import { tasks } from "../lib/tasks.svelte";
   import { tools } from "../lib/tools.svelte";
-  import type { ThreadInfo, ThreadSettings } from "../lib/types";
+  import type { TaskOptions, TaskSummary } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import Composer from "../lib/components/Composer.svelte";
   import ComposerOptions from "../lib/components/ComposerOptions.svelte";
@@ -16,10 +15,8 @@
   import ShimmerDot from "../lib/components/ShimmerDot.svelte";
   import TopBar from "../lib/components/TopBar.svelte";
 
-  const PAGE = 30;
-
   const path = $derived(decodeURIComponent(route.params.path ?? ""));
-  const owner = $derived(threadOwner({ id: "", cwd: path }, projects.list));
+  const owner = $derived(taskOwner({ cwd: path }, projects.list));
   const toolNames = $derived(
     owner.agent?.tools.map((name) =>
       tools.list.find((t) => t.name === name)?.displayName
@@ -27,33 +24,27 @@
         ?? name.replace(/^mac:/, "").replace(/^\w/, (c) => c.toUpperCase())) ?? [],
   );
 
-  let fetched = $state<ThreadInfo[]>([]);
+  let fetched = $state<TaskSummary[]>([]);
   let cursor = $state<string | null>(null);
   let loading = $state(false);
   let error = $state<string | null>(null);
-  let pickedSettings = $state<Partial<ThreadSettings>>({});
+  let picks = $state<Partial<TaskOptions>>({});
   let optionsOpen = $state(false);
 
-  const settings = $derived(taskSettings(pickedSettings));
-  /** Codex's full history for this folder, with live status from the threads Home already follows. */
-  const tasks = $derived.by(() => {
-    const live = new Map(threads.list.filter((t) => t.cwd === path).map((t) => [t.id, t]));
+  const settings = $derived(newTaskOptions(picks, models.options, models.defaultModel));
+  /** The folder's full history, with the latest state of tasks Home follows. */
+  const list = $derived.by(() => {
+    const live = new Map(tasks.list.filter((t) => t.cwd === path).map((t) => [t.id, t]));
     const merged = new Map([...fetched.map((t) => [t.id, live.get(t.id) ?? t] as const), ...live]);
-    return [...merged.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   });
-  const sections = $derived(homeSections(tasks, messages.pendingRequests));
 
   async function load(from: string | null) {
     loading = true;
     try {
-      const page = await socket.request<{ data?: ThreadInfo[]; nextCursor?: string | null }>("thread/list", {
-        cwd: path,
-        cursor: from,
-        limit: PAGE,
-        sortKey: "updated_at",
-      });
-      fetched = from ? [...fetched, ...(page.data ?? [])] : (page.data ?? []);
-      cursor = page.nextCursor ?? null;
+      const page = await tasks.page(path, from);
+      fetched = from ? [...fetched, ...page.tasks] : page.tasks;
+      cursor = page.nextCursor;
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't load tasks.";
     } finally {
@@ -68,7 +59,7 @@
   async function send(text: string, images: string[]) {
     error = null;
     try {
-      await startTask({ ...owner, path }, text, settings, images);
+      await tasks.start({ cwd: path, text, images, options: settings });
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't start the task.";
     }
@@ -95,12 +86,12 @@
 
   <section>
     <h2>Tasks</h2>
-    {#each tasks as task (task.id)}
+    {#each list as task (task.id)}
       <a class="task" href="/thread/{task.id}">
         <span class="title">{taskTitle(task)}</span>
-        {#if sections.waiting.some((row) => row.thread.id === task.id)}
+        {#if task.state === "waiting"}
           <span class="waiting">Waiting</span>
-        {:else if sections.running.includes(task)}
+        {:else if task.state === "working"}
           <ShimmerDot />
         {:else}
           <span class="muted date">{taskDate(task)}</span>
@@ -133,7 +124,7 @@
   open={optionsOpen}
   {settings}
   models={models.options}
-  onChange={(update) => (pickedSettings = { ...pickedSettings, ...update })}
+  onChange={(update) => (picks = { ...picks, ...update })}
   onClose={() => (optionsOpen = false)}
 />
 

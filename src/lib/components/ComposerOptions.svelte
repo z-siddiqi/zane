@@ -5,27 +5,26 @@
     serviceTierOptionsForModel,
     type RuntimeOption,
   } from "../runtime-controls";
-  import type { ModelOption, ThreadSettings } from "../types";
+  import type { ModelOption, TaskOptions } from "../types";
 
   interface Props {
     open: boolean;
-    settings: ThreadSettings;
+    settings: TaskOptions;
     models: ModelOption[];
-    onChange: (update: Partial<ThreadSettings>) => void;
+    onChange: (update: Partial<TaskOptions>) => void;
     onClose: () => void;
   }
 
   const { open, settings, models, onChange, onClose }: Props = $props();
 
   const model = $derived(models.find((m) => m.value === settings.model) ?? null);
-  const modes: RuntimeOption<ThreadSettings["mode"]>[] = [
+  const modes: RuntimeOption<TaskOptions["mode"]>[] = [
     { value: "code", label: "Code" },
     { value: "plan", label: "Plan" },
   ];
-  const access: RuntimeOption<ThreadSettings["sandbox"]>[] = [
+  const access: RuntimeOption<TaskOptions["sandbox"]>[] = [
     { value: "read-only", label: "Read only" },
     { value: "workspace-write", label: "Workspace" },
-    { value: "danger-full-access", label: "Full" },
   ];
 
   // The native dialog gives focus trapping, Escape and a backdrop for free.

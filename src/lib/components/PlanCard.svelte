@@ -7,12 +7,14 @@
     disabled?: boolean;
     /** Only the newest plan can be approved; older ones are history. */
     latest?: boolean;
+    /** Whether it's been approved or answered since. */
+    answered?: boolean;
     onApprove: () => void;
   }
 
-  const { message, disabled = false, latest = false, onApprove }: Props = $props();
+  const { message, disabled = false, latest = false, answered = false, onApprove }: Props = $props();
 
-  const pending = $derived(latest && (message.planStatus ?? "pending") === "pending");
+  const pending = $derived(latest && !answered);
 
   function handleKeydown(e: KeyboardEvent) {
     if (pending && !disabled && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {

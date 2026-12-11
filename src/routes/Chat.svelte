@@ -1,14 +1,13 @@
 <script lang="ts">
   import { route } from "../router";
-  import { threadOwner } from "../lib/home";
+  import { taskOwner } from "../lib/home";
   import { projects } from "../lib/projects.svelte";
   import { chatBlocks, latestThought } from "../lib/labels";
-  import { messages } from "../lib/messages.svelte";
   import { models } from "../lib/models.svelte";
-  import { normalizeSettings, turnParams } from "../lib/runtime-controls";
+  import { normalizeSettings } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
-  import { threads } from "../lib/threads.svelte";
-  import type { FuzzyFileSearchResponse, Skill, SkillsListResponse } from "../lib/types";
+  import { tasks } from "../lib/tasks.svelte";
+  import type { Answer, FuzzyFileSearchResponse, Skill, SkillsListResponse, TaskOptions } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ApprovalCard from "../lib/components/ApprovalCard.svelte";
@@ -25,30 +24,36 @@
   let optionsOpen = $state(false);
   let skills = $state<Skill[]>([]);
   let error = $state<string | null>(null);
+  let loadingOlder = $state(false);
+  /** Options changed here, sent with the next message. */
+  let picks = $state<Partial<TaskOptions>>({});
 
-  const threadId = $derived(route.params.id);
-  const thread = $derived(threads.info(threadId ?? null));
-  const owner = $derived(thread ? threadOwner(thread, projects.list) : null);
+  const taskId = $derived(route.params.id ?? "");
+  const view = $derived(tasks.current?.task.id === taskId ? tasks.current : null);
+  const task = $derived(view?.task ?? tasks.list.find((t) => t.id === taskId) ?? null);
+  const owner = $derived(task ? taskOwner(task, projects.list) : null);
   const agent = $derived(owner?.name ?? "Task");
-  const git = $derived(thread?.gitInfo);
-  const turnActive = $derived(messages.turnStatus === "InProgress");
-  const blocks = $derived(chatBlocks(messages.current));
-  const lastPlanId = $derived(messages.current.findLast((m) => m.kind === "plan")?.id ?? null);
-  const request = $derived(messages.currentRequests[0]);
-  const model = $derived(models.options.find((m) => m.value === threads.getSettings(threadId ?? null).model) ?? null);
-  const settings = $derived(normalizeSettings(threads.getSettings(threadId ?? null), model));
-  const collaborationMode = $derived(
-    settings.model ? threads.resolveCollaborationMode(settings.mode, settings.model, settings.reasoningEffort) : undefined,
-  );
-
-  $effect(() => {
-    // Attach (or reattach after a reconnect) to the thread in the URL.
-    if (threadId && socket.status === "connected" && threads.currentId !== threadId) threads.open(threadId);
+  const messages = $derived(view?.messages ?? []);
+  const request = $derived(view?.requests[0]);
+  const working = $derived(view?.task.state !== "idle" && !!view);
+  const blocks = $derived(chatBlocks(messages, new Set(view?.requests.flatMap((r) => r.messageId ?? []))));
+  const lastPlan = $derived(messages.findLastIndex((m) => m.kind === "plan"));
+  /** A plan is answered once anything was said after it. */
+  const planAnswered = $derived(messages.slice(lastPlan + 1).some((m) => m.role === "user"));
+  const settings = $derived.by(() => {
+    const options = { ...view?.options, ...picks } as TaskOptions;
+    return normalizeSettings(options, models.options.find((m) => m.value === options.model) ?? null);
   });
 
   $effect(() => {
-    // Skills belong to the thread's folder; refetch when it or the connection changes.
-    const cwd = thread?.cwd;
+    // Opening resets what was picked for the last task.
+    picks = {};
+    if (taskId) void tasks.open(taskId);
+  });
+
+  $effect(() => {
+    // Skills belong to the task's folder; refetch when it or the connection changes.
+    const cwd = task?.cwd;
     if (socket.status !== "connected" || !cwd) return;
     socket.request<SkillsListResponse>("skills/list", { cwds: [cwd] })
       .then(({ data }) => (skills = data.flatMap((entry) => entry.skills.filter((s) => s.enabled !== false))))
@@ -58,48 +63,42 @@
   // Keep the newest message in view as the transcript grows.
   function autoscroll(node: HTMLElement) {
     void blocks.length;
-    void messages.current.at(-1)?.text;
+    void messages.at(-1)?.text;
     node.scrollTop = node.scrollHeight;
   }
 
   async function searchFiles(query: string) {
-    if (!thread?.cwd) return [];
+    if (!task?.cwd) return [];
     const { files } = await socket.request<FuzzyFileSearchResponse>("fuzzyFileSearch", {
       query,
-      roots: [thread.cwd],
+      roots: [task.cwd],
       cancellationToken: null,
     });
     return files.map((file) => file.path);
   }
 
-  function send(text: string, images: string[] = []) {
-    if (!threadId) return;
+  /** Runs a task action, showing what went wrong if it fails. */
+  function attempt(action: Promise<unknown>, failed: string) {
     error = null;
-    if (turnActive) {
-      messages.steer(threadId, text, images).catch((err) => (error = err instanceof Error ? err.message : "Couldn't steer the task."));
-    } else {
-      messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode, images));
-    }
+    action.catch((err) => (error = err instanceof Error ? err.message : failed));
   }
 
-  function stop() {
-    if (!threadId) return;
-    messages.interrupt(threadId).catch((err) => (error = err instanceof Error ? err.message : "Couldn't stop the task."));
+  function send(text: string, images: string[] = []) {
+    attempt(tasks.send(text, images, picks), "Couldn't send that.");
   }
 
-  function answerApproval(answer: "allow" | "deny" | "stop", always = false) {
-    const id = request?.approval?.id;
-    if (!id) return;
-    if (answer === "allow") messages.approve(id, always, collaborationMode);
-    else if (answer === "deny") messages.decline(id, collaborationMode);
-    else messages.cancel(id);
+  function answer(answer: Answer) {
+    if (request) attempt(tasks.answer(request.id, answer), "Couldn't answer.");
   }
 
-  function approvePlan(messageId: string) {
-    if (!threadId) return;
-    messages.approvePlan(messageId);
-    threads.updateSettings(threadId, { mode: "code" });
+  function approvePlan() {
+    picks = { ...picks, mode: "code" };
     send("Approved. Proceed with implementation.");
+  }
+
+  async function older() {
+    loadingOlder = true;
+    attempt(tasks.older().finally(() => (loadingOlder = false)), "Couldn't load earlier messages.");
   }
 </script>
 
@@ -108,31 +107,31 @@
 </svelte:head>
 
 <div class="chat">
-  <TopBar back="/app" title={agent} subtitle={owner?.agent ? owner.project?.name : git?.branch ? [git.branch, git.sha?.slice(0, 7)].filter(Boolean).join(" · ") : thread?.cwd} divider>
+  <TopBar back="/app" title={agent} subtitle={owner?.agent ? owner.project?.name : task?.branch ?? task?.cwd} divider>
     {#snippet lead()}
       {#if owner?.agent}<AgentGlyph name={agent} size={40} />{:else}<FolderIcon size={40} />{/if}
     {/snippet}
     {#snippet trailing()}
       <span class="status">
-        <span class={["dot", request ? "waiting" : turnActive && "running"]}></span>{request ? "Waiting" : turnActive ? "Working" : "Idle"}
+        <span class={["dot", request ? "waiting" : working && "running"]}></span>{request ? "Waiting" : working ? "Working" : "Idle"}
       </span>
     {/snippet}
   </TopBar>
 
   <div class="transcript" {@attach autoscroll}>
-    {#if messages.canLoadOlder && threadId}
-      <button class="quiet" type="button" disabled={messages.isLoadingOlder} onclick={() => messages.loadOlder(threadId)}>
-        {messages.isLoadingOlder ? "Loading…" : "Load earlier"}
+    {#if view?.olderCursor}
+      <button class="quiet" type="button" disabled={loadingOlder} onclick={older}>
+        {loadingOlder ? "Loading…" : "Load earlier"}
       </button>
     {/if}
 
     {#if !blocks.length}
       <p class="empty">
-        {#if messages.loadError}
-          Couldn't load this task: {messages.loadError}
-          <button class="quiet" type="button" onclick={() => threadId && threads.open(threadId)}>Retry</button>
+        {#if tasks.error}
+          Couldn't load this task: {tasks.error}
+          <button class="quiet" type="button" onclick={() => tasks.open(taskId)}>Retry</button>
         {:else}
-          {messages.isLoading ? "Loading…" : "No messages yet."}
+          {view ? "No messages yet." : "Loading…"}
         {/if}
       </p>
     {/if}
@@ -143,42 +142,29 @@
       {:else if block.message.kind === "plan"}
         <PlanCard
           message={block.message}
-          disabled={turnActive || !socket.isHealthy}
-          latest={block.message.id === lastPlanId}
-          onApprove={() => approvePlan(block.message.id)}
+          disabled={working || !socket.isHealthy}
+          latest={block.message.id === messages[lastPlan]?.id}
+          answered={planAnswered}
+          onApprove={approvePlan}
         />
       {:else if block.message.kind === "diff"}
         <DiffCard diff={block.message.text} />
       {:else}
-        <Message message={block.message} />
-        {#if block.message.delivery && block.message.delivery.status !== "sending" && threadId}
-          <p class="failed">
-            {block.message.delivery.status === "unconfirmed" ? "Delivery unconfirmed" : "Not sent"}{block.message.delivery.error ? `: ${block.message.delivery.error}` : ""}
-            {#if block.message.delivery.status === "unconfirmed"}
-              <button class="quiet" type="button" onclick={() => threads.open(threadId)}>Check</button>
-            {:else}
-              <button class="quiet" type="button" onclick={() => messages.retrySend(threadId, block.message.id)}>Retry</button>
-            {/if}
-            <button class="quiet" type="button" onclick={() => messages.discardSend(threadId, block.message.id)}>Discard</button>
-          </p>
-        {/if}
+        <Message message={block.message} {taskId} />
       {/if}
     {/each}
 
     {#if request?.approval}
       <ApprovalCard
         approval={request.approval}
-        onAllow={(always) => answerApproval("allow", always)}
-        onDeny={() => answerApproval("deny")}
-        onStop={() => answerApproval("stop")}
+        onAllow={(always) => answer({ decision: always ? "allowAlways" : "allow" })}
+        onDeny={() => answer({ decision: "deny" })}
+        onStop={() => answer({ decision: "stop" })}
       />
-    {:else if request?.userInputRequest}
-      <QuestionCard
-        request={request.userInputRequest}
-        onAnswer={(answers) => messages.respondToUserInput(request.id, answers, collaborationMode)}
-      />
-    {:else if turnActive}
-      <p class="working"><ShimmerDot /> {latestThought(messages.current) ?? "Working…"}</p>
+    {:else if request?.questions}
+      <QuestionCard request={{ questions: request.questions }} onAnswer={(answers) => answer({ answers })} />
+    {:else if working}
+      <p class="working"><ShimmerDot /> {latestThought(messages) ?? "Working…"}</p>
     {/if}
 
     {#if error || socket.status === "reconnecting" || socket.status === "error"}
@@ -194,13 +180,13 @@
   <div class="composer">
     <Composer
       label="Message this task"
-      placeholder={turnActive ? "Steer this task" : "Reply or ask for more"}
-      ready={socket.status === "connected"}
-      running={turnActive}
+      placeholder={working ? "Steer this task" : "Reply or ask for more"}
+      ready={socket.status === "connected" && !!view}
+      running={working}
       {skills}
       {searchFiles}
       onSend={send}
-      onStop={stop}
+      onStop={() => attempt(tasks.stop(), "Couldn't stop the task.")}
       onOptions={() => (optionsOpen = true)}
     />
   </div>
@@ -210,7 +196,7 @@
   open={optionsOpen}
   {settings}
   models={models.options}
-  onChange={(update) => threadId && threads.updateSettings(threadId, update)}
+  onChange={(update) => (picks = { ...picks, ...update })}
   onClose={() => (optionsOpen = false)}
 />
 

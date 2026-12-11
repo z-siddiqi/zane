@@ -1,7 +1,14 @@
-import { codexInput } from "./codex-input";
-import type { CollaborationMode, ModelOption, Personality, ReasoningEffort, SandboxMode, ThreadSettings } from "./types";
+import type { ModelOption, Personality, ReasoningEffort, TaskOptions } from "./types";
 
-export const DEFAULT_SERVICE_TIER = "default";
+const DEFAULT_SERVICE_TIER = "default";
+const DEFAULT_OPTIONS: TaskOptions = {
+  model: "",
+  reasoningEffort: "medium",
+  serviceTier: DEFAULT_SERVICE_TIER,
+  personality: "default",
+  sandbox: "workspace-write",
+  mode: "code",
+};
 
 export interface RuntimeOption<T extends string = string> {
   value: T;
@@ -57,7 +64,7 @@ export function serviceTierOptionsForModel(model: ModelOption | null): RuntimeOp
 }
 
 /** Settings the model can't use fall back to its defaults, so a model switch never sends a bad turn. */
-export function normalizeSettings(settings: ThreadSettings, model: ModelOption | null): ThreadSettings {
+export function normalizeSettings(settings: TaskOptions, model: ModelOption | null): TaskOptions {
   if (!model) return settings;
   const efforts = model.supportedReasoningEfforts ?? [];
   const tiers = new Set(model.serviceTiers?.map((tier) => tier.id));
@@ -73,28 +80,8 @@ export function normalizeSettings(settings: ThreadSettings, model: ModelOption |
   };
 }
 
-const SANDBOX_POLICY: Record<SandboxMode, string> = {
-  "read-only": "readOnly",
-  "workspace-write": "workspaceWrite",
-  "danger-full-access": "dangerFullAccess",
-};
-
-/** `turn/start` params for a message sent with these settings. */
-export function turnParams(
-  threadId: string,
-  text: string,
-  settings: ThreadSettings,
-  collaborationMode?: CollaborationMode,
-  images: string[] = [],
-): Record<string, unknown> {
-  return {
-    threadId,
-    input: codexInput(text, images),
-    ...(settings.model ? { model: settings.model } : {}),
-    effort: settings.reasoningEffort,
-    serviceTier: settings.serviceTier === DEFAULT_SERVICE_TIER ? null : settings.serviceTier,
-    ...(settings.personality !== "default" ? { personality: settings.personality } : {}),
-    sandboxPolicy: { type: SANDBOX_POLICY[settings.sandbox] },
-    ...(collaborationMode ? { collaborationMode } : {}),
-  };
+/** A new task's options: the model's defaults with the options sheet's picks on top. */
+export function newTaskOptions(picked: Partial<TaskOptions>, models: ModelOption[], fallback: ModelOption | null): TaskOptions {
+  const model = models.find((m) => m.value === (picked.model ?? fallback?.value)) ?? null;
+  return normalizeSettings({ ...DEFAULT_OPTIONS, model: model?.value ?? "", ...picked }, model);
 }

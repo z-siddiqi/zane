@@ -2,12 +2,12 @@
   import { imageUrl } from "../images";
 
   interface Props {
-    threadId: string;
+    taskId: string;
     src: string;
   }
 
-  const { threadId, src }: Props = $props();
-  const url = $derived(imageUrl(threadId, src));
+  const { taskId, src }: Props = $props();
+  const url = $derived(imageUrl(taskId, src));
 </script>
 
 {#await url}

@@ -3,25 +3,13 @@
   import { anchors } from "../lib/anchors.svelte";
   import { auth } from "../lib/auth.svelte";
   import { connectionManager } from "../lib/connection-manager.svelte";
-  import {
-    heatLevels,
-    homeSections,
-    projectSections,
-    requestSummary,
-    taskDate,
-    taskTitle,
-    tasksHref,
-    threadOwner,
-    weeklyLimit,
-    type Target,
-  } from "../lib/home";
-  import { messages } from "../lib/messages.svelte";
-  import { startTask as start, taskSettings } from "../lib/start-task";
+  import { heatLevels, projectSections, requestSummary, taskDate, taskOwner, taskTitle, tasksHref, weeklyLimit, type Target } from "../lib/home";
   import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
+  import { newTaskOptions } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
-  import { threads } from "../lib/threads.svelte";
-  import type { ThreadSettings } from "../lib/types";
+  import { tasks } from "../lib/tasks.svelte";
+  import type { TaskOptions } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import AgentRow from "../lib/components/AgentRow.svelte";
@@ -36,19 +24,20 @@
   const WEEKS = 26;
 
   let picked = $state<Target | null>(null);
-  let pickedSettings = $state<Partial<ThreadSettings>>({});
+  let picks = $state<Partial<TaskOptions>>({});
   let optionsOpen = $state(false);
   let targetsOpen = $state(false);
   let newAgentOpen = $state(false);
   let error = $state<string | null>(null);
 
-  const sections = $derived(homeSections(threads.list, messages.pendingRequests));
-  const grouped = $derived(projectSections(projects.list, threads.list, sections));
+  const waiting = $derived(tasks.list.filter((t) => t.state === "waiting"));
+  const running = $derived(tasks.list.filter((t) => t.state === "working").length);
+  const grouped = $derived(projectSections(projects.list, tasks.list));
   /** Where a task goes unless picked: the agent you used last, else the first agent. */
   const target = $derived.by((): Target | null => {
     if (picked) return picked;
-    for (const thread of [...threads.list].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))) {
-      const owner = threadOwner(thread, projects.list);
+    for (const task of tasks.list) {
+      const owner = taskOwner(task, projects.list);
       if (owner.agent) return { ...owner, path: owner.agent.path };
     }
     const project = projects.list.find((p) => p.agents.length);
@@ -58,15 +47,11 @@
     anchors.list[0]?.hostname.replace(/\.local$/, "")
       ?? (auth.isLocalMode && socket.status === "connected" ? "This Mac" : null),
   );
-  const settings = $derived(taskSettings(pickedSettings));
+  const settings = $derived(newTaskOptions(picks, models.options, models.defaultModel));
 
   $effect(() => {
     // Lists can change while disconnected, so refetch on every (re)connect.
-    if (socket.status === "connected") {
-      threads.fetch();
-      models.fetch();
-      threads.fetchCollaborationPresets();
-    }
+    if (socket.status === "connected") models.fetch();
   });
 
   function pick(next: Target) {
@@ -79,7 +64,7 @@
     if (!target) return;
     error = null;
     try {
-      await start(target, text, settings, images);
+      await tasks.start({ cwd: target.path, text, images, options: settings });
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't start the task.";
     }
@@ -110,22 +95,22 @@
 
   <MacCard
     name={macName}
-    running={sections.running.length}
+    {running}
     levels={heatLevels(account.usage?.dailyUsageBuckets ?? [], WEEKS)}
     weeks={WEEKS}
     weeklyPercent={weeklyLimit(account.rateLimits)}
   />
 
-  {#if sections.waiting.length}
+  {#if waiting.length}
     <section class="section">
       <h2 class="waiting"><span class="dot"></span>Waiting on you</h2>
-      {#each sections.waiting as { thread, request } (thread.id)}
-        {@const owner = threadOwner(thread, projects.list)}
-        <AgentRow href="/thread/{thread.id}" title={owner.name} project={owner.project?.name} folder={!owner.agent} waiting>
-          {#if request?.approval?.command}
-            Wants to run <code>{request.approval.command}</code>
+      {#each waiting as task (task.id)}
+        {@const owner = taskOwner(task, projects.list)}
+        <AgentRow href="/thread/{task.id}" title={owner.name} project={owner.project?.name} folder={!owner.agent} waiting>
+          {#if task.request?.approval?.command}
+            Wants to run <code>{task.request.approval.command}</code>
           {:else}
-            {requestSummary(request)}
+            {requestSummary(task.request)}
           {/if}
           {#snippet trailing()}
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
@@ -143,12 +128,12 @@
     {#if grouped.other.length}
       <section class="other">
         <h2>{projects.list.length ? "Other folders" : "Recent work"}</h2>
-        {#each grouped.other as thread (thread.id)}
-          {@const owner = threadOwner(thread, projects.list)}
-          <AgentRow href={thread.cwd ? tasksHref(thread.cwd) : `/thread/${thread.id}`} title={taskTitle(thread)} folder compact>
+        {#each grouped.other as task (task.id)}
+          {@const owner = taskOwner(task, projects.list)}
+          <AgentRow href={task.cwd ? tasksHref(task.cwd) : `/thread/${task.id}`} title={taskTitle(task)} folder compact>
             {owner.name}
             {#snippet trailing()}
-              {#if sections.running.includes(thread)}<ShimmerDot />{:else}<span class="date">{taskDate(thread)}</span>{/if}
+              {#if task.state === "working"}<ShimmerDot />{:else}<span class="date">{taskDate(task)}</span>{/if}
             {/snippet}
           </AgentRow>
         {/each}
@@ -192,7 +177,7 @@
   open={optionsOpen}
   {settings}
   models={models.options}
-  onChange={(update) => (pickedSettings = { ...pickedSettings, ...update })}
+  onChange={(update) => (picks = { ...picks, ...update })}
   onClose={() => (optionsOpen = false)}
 />
 

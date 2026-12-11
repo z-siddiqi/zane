@@ -16,14 +16,14 @@
   {#each [...section.agents, ...section.repos] as line (line.path)}
     <AgentRow
       href={tasksHref(line.path)}
-      title={line.agent || !line.thread ? line.name : taskTitle(line.thread)}
+      title={line.agent || !line.task ? line.name : taskTitle(line.task)}
       folder={!line.agent}
       compact
     >
       {#if line.agent && line.state === "waiting"}
         <span class="waiting">Waiting on you</span>
       {:else if line.agent}
-        {line.thread ? taskTitle(line.thread) : line.agent.job || "No tasks yet"}
+        {line.task ? taskTitle(line.task) : line.agent.job || "No tasks yet"}
       {:else}
         {line.name}
       {/if}
@@ -32,8 +32,8 @@
           <span class="waiting">Waiting</span>
         {:else if line.state === "running"}
           <ShimmerDot />
-        {:else if line.thread && !line.state}
-          <span class="date">{taskDate(line.thread)}</span>
+        {:else if line.task && !line.state}
+          <span class="date">{taskDate(line.task)}</span>
         {/if}
       {/snippet}
     </AgentRow>

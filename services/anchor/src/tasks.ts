@@ -55,7 +55,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     if (event.type === "summary") {
       const task = open.get(event.task.id);
       if (task) task.task = event.task;
-      broadcast({ method: EVENTS.tasksChanged, params: { task: event.task } });
+      announce(event.task);
       return;
     }
     const task = open.get(event.taskId);
@@ -67,7 +67,10 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
   // Requests from phones
 
   const handlers: Record<string, (params: Record<string, unknown>) => Promise<unknown>> = {
-    "zane.tasks.list": (p) => engine.listTasks({ path: string(p.path) || undefined, cursor: string(p.cursor) || null, limit: Number(p.limit) || 50 }),
+    "zane.tasks.list": async (p) => {
+      const page = await engine.listTasks({ path: string(p.path) || undefined, cursor: string(p.cursor) || null, limit: Number(p.limit) || 50 });
+      return { ...page, tasks: page.tasks.map(withRequest) };
+    },
     "zane.task.open": async (p) => view(await load(required(p, "taskId"))),
     "zane.task.older": (p) => older(required(p, "taskId"), required(p, "cursor")),
     "zane.task.start": (p) => start(p as unknown as StartTask),
@@ -223,6 +226,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
       }
       case "request":
         task.requests = [...task.requests.filter((r) => r.id !== event.request.id), { ...event.request, turnId: event.turnId }];
+        announce(task.task);
         broadcast({
           method: EVENTS.taskWaiting,
           params: { taskId: task.task.id, title: task.task.title, text: event.request.approval?.description ?? event.request.questions?.[0]?.question ?? "" },
@@ -230,12 +234,26 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
         break;
       case "resolved":
         task.requests = task.requests.filter((request) => request.id !== event.requestId);
+        announce(task.task);
         break;
     }
     schedule(task);
   }
 
   // Views and updates
+
+  /** A summary with what the task is waiting for, when it's open here. */
+  function withRequest(summary: TaskSummary): TaskSummary {
+    const request = open.get(summary.id)?.requests[0];
+    if (!request) return summary;
+    const { turnId: _turnId, ...shown } = request;
+    return { ...summary, state: "waiting", request: shown };
+  }
+
+  /** Tells every phone a task's summary changed, so Home's lists stay current. */
+  function announce(summary: TaskSummary): void {
+    broadcast({ method: EVENTS.tasksChanged, params: { task: withRequest(summary) } });
+  }
 
   function changed(task: Open, messageId: string): void {
     task.changed.add(messageId);

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { toolsOff } from "../services/anchor/src/engines/codex";
 import { answerResult, messageFromItem, requestFrom } from "../services/anchor/src/engines/codex/items";
 
 describe("codex items", () => {
@@ -58,5 +59,15 @@ describe("codex items", () => {
     expect(answerResult("item/permissions/requestApproval", { permissions: { network: { enabled: true } } }, { decision: "allow" }))
       .toEqual({ permissions: { network: { enabled: true } }, scope: "turn" });
     expect(answerResult("item/tool/requestUserInput", {}, { answers: { q: ["yes"] } })).toEqual({ answers: { q: { answers: ["yes"] } } });
+  });
+
+  test("an agent's task gets only its tools", () => {
+    const tool = (name: string, appIds: string[], mcpServer: string | null = null) =>
+      ({ name, displayName: name, description: "", logoUrl: null, installed: true, ready: true, signInUrl: null, appIds, mcpServer, signInCommand: null });
+    const tools = [tool("gmail", ["app_gmail"]), tool("stripe", ["app_stripe"]), tool("mac:stripe", [], "stripe"), tool("mac:paper", [], "paper")];
+    expect(toolsOff(["gmail", "mac:stripe"], { tools, appIds: ["app_gmail", "app_stripe", "app_sites"] })).toEqual({
+      apps: { app_stripe: { enabled: false }, app_sites: { enabled: false } },
+      mcp_servers: { paper: { enabled: false } },
+    });
   });
 });

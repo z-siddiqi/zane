@@ -37,7 +37,15 @@ export class CodexEngine implements Engine {
   }
 
   async openTask(taskId: string) {
-    const resumed = await resume(taskId);
+    let resumed: Json;
+    try {
+      resumed = await resume(taskId);
+    } catch (err) {
+      // A task with no turns yet isn't on disk, so Codex can't resume it; it can still read it.
+      if (!(err instanceof Error && /no rollout found/i.test(err.message))) throw err;
+      const read = await requestAppServer<{ thread: Json }>("thread/read", { threadId: taskId, includeTurns: false }).catch(() => Promise.reject(err));
+      return { task: this.#remember(read.thread), options: optionsFrom({}), turns: [], olderCursor: null };
+    }
     const page = await this.#turns(taskId, null);
     const running = page.turns.findLast((turn) => turn.status === "running");
     if (running) this.#running.set(taskId, running.id);
@@ -58,7 +66,7 @@ export class CodexEngine implements Engine {
       ...(spec.instructions ? { developerInstructions: spec.instructions } : {}),
       ...(options.serviceTier !== "default" ? { serviceTier: options.serviceTier } : {}),
       ...(options.personality !== "default" ? { personality: options.personality } : {}),
-      ...(spec.tools ? { config: await toolsOff(spec.tools) } : {}),
+      ...(spec.tools ? { config: toolsOff(spec.tools, await listTools()) } : {}),
     });
     return { task: this.#remember(started.thread), options: { ...options, ...optionsFrom(started, options) } };
   }
@@ -305,9 +313,8 @@ async function resume(taskId: string): Promise<Json> {
   }
 }
 
-/** Thread config that switches off every app and Mac MCP server outside `allowed`. */
-async function toolsOff(allowed: string[]): Promise<Json> {
-  const { tools, appIds } = await listTools();
+/** Thread config that switches off every installed app and Mac MCP server an agent wasn't given. */
+export function toolsOff(allowed: string[], { tools, appIds }: Awaited<ReturnType<typeof listTools>>): Json {
   const given = tools.filter((tool) => allowed.includes(tool.name));
   const keep = new Set(given.flatMap((tool) => tool.appIds));
   const off = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { enabled: false }]));
@@ -318,7 +325,9 @@ async function toolsOff(allowed: string[]): Promise<Json> {
 }
 
 function summaryOf(thread: Json): TaskSummary {
-  const branch = isJson(thread.gitInfo) ? str(thread.gitInfo.branch) : "";
+  const git = isJson(thread.gitInfo) ? thread.gitInfo : {};
+  const branch = str(git.branch);
+  const repo = str(git.originUrl).replace(/\.git$/, "").split(/[/:]/).filter(Boolean).pop();
   return {
     id: str(thread.id),
     title: str(thread.name) || str(thread.preview),
@@ -326,6 +335,7 @@ function summaryOf(thread: Json): TaskSummary {
     updatedAt: Number(thread.updatedAt) || 0,
     state: taskState(thread.status),
     ...(branch ? { branch } : {}),
+    ...(repo ? { repo } : {}),
   };
 }
 

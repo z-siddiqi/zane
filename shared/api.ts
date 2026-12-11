@@ -77,6 +77,10 @@ export interface TaskSummary {
   updatedAt: number;
   state: TaskState;
   branch?: string;
+  /** The repo's name from its git remote. */
+  repo?: string;
+  /** What it's waiting for, when Anchor knows. */
+  request?: Request;
 }
 
 /** The model decides which efforts it offers. */

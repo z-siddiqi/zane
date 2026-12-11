@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { ApprovalRequest } from "../types";
+  import type { Request } from "../types";
 
   interface Props {
-    approval: ApprovalRequest;
+    approval: NonNullable<Request["approval"]>;
     onAllow: (always: boolean) => void;
     onDeny: () => void;
     onStop: () => void;
@@ -10,16 +10,8 @@
 
   const { approval, onAllow, onDeny, onStop }: Props = $props();
 
-  const outcome: Record<ApprovalRequest["status"], string> = {
-    pending: "",
-    approved: "Allowed",
-    declined: "Denied · the agent will carry on without it",
-    cancelled: "Stopped",
-  };
-  const pending = $derived(approval.status === "pending");
-
   function handleKeydown(e: KeyboardEvent) {
-    if (!pending || e.metaKey || e.ctrlKey || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+    if (e.metaKey || e.ctrlKey || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
     const action = { y: () => onAllow(false), a: () => onAllow(true), n: onDeny, Escape: onStop }[e.key];
     if (action) {
       e.preventDefault();
@@ -35,22 +27,18 @@
   {#if approval.command}
     <code>$ {approval.command}</code>
   {/if}
-  {#each [approval.filePath, approval.grantRoot].filter(Boolean) as path (path)}
-    <code>{path}</code>
-  {/each}
+  {#if approval.grantRoot}
+    <code>{approval.grantRoot}</code>
+  {/if}
   {#if approval.description && approval.description !== approval.command}
     <p>{approval.description}</p>
   {/if}
-  {#if pending}
-    <div class="actions">
-      <button class="allow" type="button" onclick={() => onAllow(false)}>Allow</button>
-      <button class="always" type="button" onclick={() => onAllow(true)}>Always</button>
-      <button class="deny" type="button" onclick={onDeny}>Deny</button>
-    </div>
-    <button class="stop" type="button" onclick={onStop}>Stop the task instead</button>
-  {:else}
-    <p class={["outcome", approval.status]}>{outcome[approval.status]}</p>
-  {/if}
+  <div class="actions">
+    <button class="allow" type="button" onclick={() => onAllow(false)}>Allow</button>
+    <button class="always" type="button" onclick={() => onAllow(true)}>Always</button>
+    <button class="deny" type="button" onclick={onDeny}>Deny</button>
+  </div>
+  <button class="stop" type="button" onclick={onStop}>Stop the task instead</button>
 </section>
 
 <style>
@@ -133,7 +121,4 @@
     cursor: pointer;
   }
 
-  .outcome.approved {
-    color: var(--green);
-  }
 </style>

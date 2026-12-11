@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { UserInputRequest } from "../types";
+  import type { Request } from "../types";
 
   interface Props {
-    request: UserInputRequest;
+    request: Required<Pick<Request, "questions">>;
     onAnswer: (answers: Record<string, string[]>) => void;
   }
 
@@ -10,12 +10,11 @@
 
   // One answer per question: a chosen option's label, or typed text.
   const answers = $state<Record<string, string>>({});
-  const pending = $derived(request.status === "pending");
   const complete = $derived(request.questions.every((q) => answers[q.id]?.trim()));
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (!pending || !complete) return;
+    if (!complete) return;
     onAnswer(Object.fromEntries(request.questions.map((q) => [q.id, [answers[q.id].trim()]])));
   }
 </script>
@@ -23,7 +22,7 @@
 <form class="card" aria-label="Question" onsubmit={submit}>
   <span class="label"><span class="dot"></span>Waiting on you</span>
   {#each request.questions as question (question.id)}
-    <fieldset disabled={!pending}>
+    <fieldset>
       <legend>{question.header || question.question}</legend>
       {#if question.header && question.question !== question.header}<p>{question.question}</p>{/if}
       {#if question.options?.length}
@@ -50,11 +49,7 @@
       {/if}
     </fieldset>
   {/each}
-  {#if pending}
-    <button class="send" type="submit" disabled={!complete}>Send answer</button>
-  {:else}
-    <p>Answered</p>
-  {/if}
+  <button class="send" type="submit" disabled={!complete}>Send answer</button>
 </form>
 
 <style>

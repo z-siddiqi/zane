@@ -1,16 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { chatBlocks, diffStats, latestThought, stepOf, unwrapShell } from "../src/lib/labels";
+import { chatBlocks, diffStats, latestThought, stepOf } from "../src/lib/labels";
 import type { Message } from "../src/lib/types";
 
-const msg = (id: string, extra: Partial<Message>): Message => ({ id, threadId: "t", role: "tool", text: "", ...extra });
-
-describe("unwrapShell", () => {
-  test("strips the shell wrapper and a leading cd", () => {
-    expect(unwrapShell(`/bin/zsh -lc 'cd /repo && rg "forecast"'`)).toBe(`rg "forecast"`);
-    expect(unwrapShell(`bash -c "go test ./..."`)).toBe("go test ./...");
-    expect(unwrapShell("ls -la")).toBe("ls -la");
-  });
-});
+const msg = (id: string, extra: Partial<Message>): Message => ({ id, role: "tool", text: "", ...extra });
 
 describe("stepOf", () => {
   test("labels commands by rule", () => {
@@ -24,14 +16,14 @@ describe("stepOf", () => {
   });
 
   test("keeps the raw command and output", () => {
-    const step = stepOf(msg("c", { kind: "command", text: "$ bash -lc 'ls'\na\nb", metadata: { exitCode: 0 } }));
+    const step = stepOf(msg("c", { kind: "command", text: "$ ls\na\nb", exitCode: 0 }));
     expect(step).toMatchObject({ detail: "ls", body: "a\nb", state: "done" });
   });
 
   test("reads state from status and exit code", () => {
     expect(stepOf(msg("c", { kind: "command", text: "$ x", streaming: true })).state).toBe("running");
-    expect(stepOf(msg("c", { kind: "command", text: "$ x", metadata: { exitCode: 1 } })).state).toBe("failed");
-    expect(stepOf(msg("c", { kind: "command", text: "$ x", awaitingApproval: true })).state).toBe("waiting");
+    expect(stepOf(msg("c", { kind: "command", text: "$ x", exitCode: 1 })).state).toBe("failed");
+    expect(stepOf(msg("c", { kind: "command", text: "$ x" }), true).state).toBe("waiting");
   });
 
   test("summarises file changes", () => {
