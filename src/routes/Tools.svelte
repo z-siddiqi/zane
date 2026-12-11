@@ -121,6 +121,10 @@
 </div>
 
 <style>
+  .tools > :global(header) {
+    margin: 0 calc(-1 * var(--space-md));
+  }
+
   .tools {
     max-width: var(--app-max-width);
     margin: 0 auto;
