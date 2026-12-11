@@ -29,13 +29,13 @@
       <section aria-label={project.name}>
         <h2>{project.name}</h2>
         {#each project.agents as agent (agent.path)}
-          <AgentRow agent={agent.name} compact onclick={() => onPick({ name: agent.name, path: agent.path, project, agent })}>
+          <AgentRow title={agent.name} compact onclick={() => onPick({ name: agent.name, path: agent.path, project, agent })}>
             {agent.job}
           </AgentRow>
         {/each}
         {#each project.repos as repo (repo)}
           {@const name = agentName({ cwd: repo })}
-          <AgentRow agent={name} repo compact onclick={() => onPick({ name, path: repo, project, agent: null })}>Repo</AgentRow>
+          <AgentRow title={name} folder compact onclick={() => onPick({ name, path: repo, project, agent: null })} />
         {/each}
       </section>
     {/each}

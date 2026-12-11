@@ -89,6 +89,9 @@ export function threadOwner(thread: ThreadInfo, projects: Project[]): Owner {
   return { name: agent?.name ?? agentName(thread), project, agent };
 }
 
+/** The page listing every task for an agent, or in a folder. */
+export const tasksHref = (path: string) => `/tasks/${encodeURIComponent(path)}`;
+
 /** Instructions that tell a thread which project it works in. */
 export function projectInstructions(project: Project): string {
   const repos = project.repos.map((repo) => `- ${repo}`).join("\n");

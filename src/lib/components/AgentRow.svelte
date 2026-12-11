@@ -1,32 +1,38 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import AgentGlyph from "./AgentGlyph.svelte";
+  import FolderIcon from "./FolderIcon.svelte";
 
   interface Props {
     /** Opens a task; without it the row is a button. */
     href?: string;
     onclick?: () => void;
-    agent: string;
-    /** Shown after the name, as in "Writer · Augur". */
+    /** The agent's name, or for a folder its task. */
+    title: string;
+    /** Shown after the title, as in "Writer · Augur". */
     project?: string;
-    /** Repo names are set in mono, like paths. */
-    repo?: boolean;
+    /** A plain folder, not an agent: a folder icon instead of a face. */
+    folder?: boolean;
     waiting?: boolean;
     /** Smaller, flatter rows inside a project section. */
     compact?: boolean;
-    /** The line under the agent's name. */
-    children: Snippet;
+    /** The line under the title. */
+    children?: Snippet;
     trailing?: Snippet;
   }
 
-  const { href, onclick, agent, project, repo = false, waiting = false, compact = false, children, trailing }: Props = $props();
+  const { href, onclick, title, project, folder = false, waiting = false, compact = false, children, trailing }: Props = $props();
 </script>
 
 {#snippet body()}
-  <AgentGlyph name={agent} size={compact ? 36 : 44} ground={waiting ? "bg" : "surface"} />
+  {#if folder}
+    <FolderIcon size={compact ? 36 : 44} />
+  {:else}
+    <AgentGlyph name={title} size={compact ? 36 : 44} ground={waiting ? "bg" : "surface"} />
+  {/if}
   <span class="text">
-    <span class={["agent", { repo }]}>{agent}{#if project}<span class="project">{` · ${project}`}</span>{/if}</span>
-    <span class="detail">{@render children()}</span>
+    <span class="title">{title}{#if project}<span class="project">{` · ${project}`}</span>{/if}</span>
+    {#if children}<span class="detail">{@render children()}</span>{/if}
   </span>
   {@render trailing?.()}
 {/snippet}
@@ -70,20 +76,18 @@
     flex-direction: column;
   }
 
-  .agent {
+  .title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-size: var(--text-lg);
     font-weight: 500;
     line-height: 22px;
   }
 
-  .compact .agent {
+  .compact .title {
     font-size: var(--text-md);
     line-height: 20px;
-  }
-
-  .repo {
-    font-family: var(--font-mono);
-    font-weight: 400;
   }
 
   .project {

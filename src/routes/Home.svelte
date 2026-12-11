@@ -4,30 +4,27 @@
   import { auth } from "../lib/auth.svelte";
   import { connectionManager } from "../lib/connection-manager.svelte";
   import {
-    agentConfig,
     heatLevels,
     homeSections,
-    projectInstructions,
     projectSections,
     requestSummary,
     taskDate,
     taskTitle,
+    tasksHref,
     threadOwner,
     weeklyLimit,
-    type Line,
-    type ProjectSection as Section,
     type Target,
   } from "../lib/home";
   import { messages } from "../lib/messages.svelte";
+  import { startTask as start, taskSettings } from "../lib/start-task";
   import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
-  import { normalizeSettings, turnParams } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
-  import { tools } from "../lib/tools.svelte";
   import { worktrees } from "../lib/worktrees.svelte";
   import type { ThreadSettings } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
+  import FolderIcon from "../lib/components/FolderIcon.svelte";
   import AgentRow from "../lib/components/AgentRow.svelte";
   import Composer from "../lib/components/Composer.svelte";
   import ComposerOptions from "../lib/components/ComposerOptions.svelte";
@@ -64,12 +61,7 @@
     anchors.list[0]?.hostname.replace(/\.local$/, "")
       ?? (auth.isLocalMode && socket.status === "connected" ? "This Mac" : null),
   );
-  const model = $derived(
-    models.options.find((m) => m.value === (pickedSettings.model ?? models.defaultModel?.value)) ?? null,
-  );
-  const settings = $derived(
-    normalizeSettings({ ...threads.getSettings(null), model: model?.value ?? "", ...pickedSettings }, model),
-  );
+  const settings = $derived(taskSettings(pickedSettings));
 
   $effect(() => {
     // Lists can change while disconnected, so refetch on every (re)connect.
@@ -86,10 +78,6 @@
     document.getElementById("composer-input")?.focus();
   }
 
-  function pickLine(section: Section, line: Line) {
-    pick({ name: line.name, path: line.path, project: section.project, agent: line.agent });
-  }
-
   async function chooseFolder(path: string) {
     folderPickerOpen = false;
     pick({ ...threadOwner({ id: "", cwd: path }, projects.list), path });
@@ -101,23 +89,7 @@
     if (!target) return;
     error = null;
     try {
-      const collaborationMode = settings.model
-        ? threads.resolveCollaborationMode(settings.mode, settings.model, settings.reasoningEffort)
-        : undefined;
-      if (target.agent) {
-        // Without the tool list an agent would get every tool, so don't start.
-        await tools.ready();
-        if (tools.error) throw new Error(`Couldn't load tools: ${tools.error}`);
-      }
-      const threadId = await threads.start(target.path, {
-        collaborationMode,
-        serviceTier: settings.serviceTier,
-        personality: settings.personality,
-        sandbox: settings.sandbox,
-        developerInstructions: target.project ? projectInstructions(target.project) : undefined,
-        config: target.agent ? agentConfig(target.agent, tools.list, tools.appIds) : undefined,
-      });
-      messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode));
+      await start(target, text, settings);
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't start the task.";
     }
@@ -159,7 +131,7 @@
       <h2 class="waiting"><span class="dot"></span>Waiting on you</h2>
       {#each sections.waiting as { thread, request } (thread.id)}
         {@const owner = threadOwner(thread, projects.list)}
-        <AgentRow href="/thread/{thread.id}" agent={owner.name} project={owner.project?.name} waiting>
+        <AgentRow href="/thread/{thread.id}" title={owner.name} project={owner.project?.name} folder={!owner.agent} waiting>
           {#if request?.approval?.command}
             Wants to run <code>{request.approval.command}</code>
           {:else}
@@ -175,16 +147,16 @@
 
   <div class="projects">
     {#each grouped.projects as section (section.project.path)}
-      <ProjectSection {section} onPick={(line) => pickLine(section, line)} />
+      <ProjectSection {section} />
     {/each}
 
     {#if grouped.other.length}
       <section class="other">
-        <h2>{projects.list.length ? "Other" : "Recent work"}</h2>
+        <h2>{projects.list.length ? "Other folders" : "Recent work"}</h2>
         {#each grouped.other as thread (thread.id)}
           {@const owner = threadOwner(thread, projects.list)}
-          <AgentRow href="/thread/{thread.id}" agent={owner.name} repo compact>
-            {taskTitle(thread)}
+          <AgentRow href={thread.cwd ? tasksHref(thread.cwd) : `/thread/${thread.id}`} title={taskTitle(thread)} folder compact>
+            {owner.name}
             {#snippet trailing()}
               {#if sections.running.includes(thread)}<ShimmerDot />{:else}<span class="date">{taskDate(thread)}</span>{/if}
             {/snippet}
@@ -203,7 +175,7 @@
   <div class="composer">
     <Composer
       label="Start a task"
-      placeholder={target?.agent ? `Ask ${target.name}…` : "Start a task…"}
+      placeholder={target?.agent ? `Ask ${target.name}…` : target ? `Start a task in ${target.name}…` : "Start a task…"}
       ready={!!target && socket.status === "connected"}
       onSend={startTask}
       onOptions={() => (optionsOpen = true)}
@@ -211,9 +183,13 @@
       {#snippet chip()}
         <button class="to" type="button" onclick={() => (targetsOpen = true)}>
           <span class="muted">To</span>
-          {#if target}<AgentGlyph name={target.name} size={22} ground="bg" />{/if}
-          <span class={["name", { repo: target && !target.agent }]}>
-            {target ? [target.name, target.agent && target.project?.name].filter(Boolean).join(" · ") : "Pick an agent or repo"}
+          {#if target?.agent}
+            <AgentGlyph name={target.name} size={22} ground="bg" />
+          {:else if target}
+            <FolderIcon size={26} />
+          {/if}
+          <span class="name">
+            {target ? [target.name, target.agent && target.project?.name].filter(Boolean).join(" · ") : "Pick an agent or folder"}
           </span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
         </button>
@@ -448,10 +424,6 @@
     text-overflow: ellipsis;
   }
 
-  .to .repo {
-    font-family: var(--font-mono);
-    font-weight: 400;
-  }
 
   .to svg {
     width: 14px;

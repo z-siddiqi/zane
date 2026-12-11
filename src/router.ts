@@ -7,6 +7,7 @@ import Chat from "./routes/Chat.svelte";
 import Trace from "./routes/Trace.svelte";
 import Settings from "./routes/Settings.svelte";
 import Tools from "./routes/Tools.svelte";
+import Tasks from "./routes/Tasks.svelte";
 import Device from "./routes/Device.svelte";
 
 export const { navigate, route } = createRouter({
@@ -18,6 +19,7 @@ export const { navigate, route } = createRouter({
   "/thread/:id/trace": Trace,
   "/settings": Settings,
   "/tools": Tools,
+  "/tasks/:path": Tasks,
   "/device": Device,
   // Old links (/inbox, /sessions) and unknown paths show Home.
   "*": Home,

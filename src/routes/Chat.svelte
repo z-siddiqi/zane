@@ -10,6 +10,7 @@
   import { threads } from "../lib/threads.svelte";
   import type { FuzzyFileSearchResponse, Skill, SkillsListResponse } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
+  import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ApprovalCard from "../lib/components/ApprovalCard.svelte";
   import Composer from "../lib/components/Composer.svelte";
   import ComposerOptions from "../lib/components/ComposerOptions.svelte";
@@ -108,7 +109,9 @@
 
 <div class="chat">
   <TopBar back="/app" title={agent} subtitle={owner?.agent ? owner.project?.name : git?.branch ? [git.branch, git.sha?.slice(0, 7)].filter(Boolean).join(" · ") : thread?.cwd} divider>
-    {#snippet lead()}<AgentGlyph name={agent} size={40} />{/snippet}
+    {#snippet lead()}
+      {#if owner?.agent}<AgentGlyph name={agent} size={40} />{:else}<FolderIcon size={40} />{/if}
+    {/snippet}
     {#snippet trailing()}
       <a class="trace-link" href="/thread/{threadId}/trace">
         <span class={["dot", request ? "waiting" : turnActive && "running"]}></span>Trace
