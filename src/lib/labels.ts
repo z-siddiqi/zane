@@ -1,7 +1,7 @@
 import type { Message, MessageKind } from "./types";
 
 /** Transcript items shown as steps rather than as conversation. */
-const STEP_KINDS = new Set<MessageKind>(["command", "file", "mcp", "web", "image", "review", "collab", "wait", "terminal"]);
+const STEP_KINDS = new Set<MessageKind>(["command", "file", "mcp", "web", "review", "collab", "wait", "terminal"]);
 
 export type StepState = "running" | "done" | "failed" | "waiting";
 
@@ -101,8 +101,6 @@ export function stepOf(message: Message): Step {
     }
     case "web":
       return step("Searched the web", first.replace(/^Search:\s*/, ""));
-    case "image":
-      return step("Looked at an image", first.replace(/^Image:\s*/, ""));
     case "collab":
       return step("Asked another agent", first);
     case "wait":
@@ -126,6 +124,8 @@ export function chatBlocks(messages: Message[]): ChatBlock[] {
       const last = blocks.at(-1);
       if (last?.kind === "steps") last.steps.push(stepOf(message));
       else blocks.push({ kind: "steps", id: `steps-${message.id}`, steps: [stepOf(message)] });
+      // A tool's screenshots show in the conversation, not folded into the step.
+      if (message.images) blocks.push({ kind: "message", message: { ...message, id: `${message.id}-images`, role: "assistant", kind: "image", text: "" } });
       continue;
     }
     blocks.push({ kind: "message", message });

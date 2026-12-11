@@ -406,7 +406,7 @@ export function messageFromItem(
 
   switch (item.type) {
     case "userMessage":
-      return makeMessage(id, threadId, turnId, "user", textFromUserContent(item.content));
+      return withImages(makeMessage(id, threadId, turnId, "user", textFromUserContent(item.content)), imagesFromInput(item.content));
     case "agentMessage": {
       const text = stripPlanTags(stringValue(item.text)).trim();
       return text ? makeMessage(id, threadId, turnId, "assistant", text) : null;
@@ -436,18 +436,26 @@ export function messageFromItem(
       }).filter(Boolean).join("\n\n");
       return { ...makeMessage(id, threadId, turnId, "tool", text, "file"), metadata: status ? { status } : undefined, ...streaming };
     }
-    case "mcpToolCall":
-      return {
-        ...makeMessage(id, threadId, turnId, "tool", `Tool: ${stringValue(item.tool)}\n${jsonValue(item.error ?? item.result)}`, "mcp"),
+    case "mcpToolCall": {
+      const content = isRecord(item.result) && Array.isArray(item.result.content) ? item.result.content : [];
+      const isImage = (part: unknown) => isRecord(part) && part.type === "image" && typeof part.data === "string";
+      const images = content.filter(isImage).map((part) => `data:${stringValue(part.mimeType) || "image/png"};base64,${part.data}`);
+      const result = images.length ? { ...(item.result as object), content: content.filter((part) => !isImage(part)) } : item.result;
+      return withImages({
+        ...makeMessage(id, threadId, turnId, "tool", `Tool: ${stringValue(item.tool)}\n${jsonValue(item.error ?? result)}`, "mcp"),
         metadata: status ? { status } : undefined,
         ...streaming,
-      };
+      }, images);
+    }
     case "dynamicToolCall":
       return makeMessage(id, threadId, turnId, "tool", `Tool: ${stringValue(item.tool)}\n${jsonValue(item.contentItems)}`, "mcp");
     case "webSearch":
       return makeMessage(id, threadId, turnId, "tool", `Search: ${stringValue(item.query)}`, "web");
     case "imageView":
-      return makeMessage(id, threadId, turnId, "tool", `Image: ${stringValue(item.path)}`, "image");
+    case "imageGeneration": {
+      const path = stringValue(item.path ?? item.savedPath);
+      return path ? withImages(makeMessage(id, threadId, turnId, "assistant", "", "image"), [path]) : null;
+    }
     case "enteredReviewMode":
       return makeMessage(id, threadId, turnId, "tool", stringValue(item.review) ? `Review started: ${stringValue(item.review)}` : "Review started.", "review");
     case "exitedReviewMode":
@@ -499,6 +507,18 @@ function markApprovedPlans(messages: TranscriptMessage[]): TranscriptMessage[] {
     }
   }
   return result;
+}
+
+function withImages(message: TranscriptMessage, images: string[]): TranscriptMessage {
+  return images.length ? { ...message, images } : message;
+}
+
+/** Photos in a message's input: `localImage` paths and `image` URLs. */
+export function imagesFromInput(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((part) => !isRecord(part) ? "" : part.type === "localImage" ? stringValue(part.path) : part.type === "image" ? stringValue(part.url) : "")
+    .filter(Boolean);
 }
 
 function textFromUserContent(value: unknown): string {

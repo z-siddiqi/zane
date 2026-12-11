@@ -85,11 +85,11 @@
     if (!worktrees.repoRoot) await worktrees.inspect(path);
   }
 
-  async function startTask(text: string) {
+  async function startTask(text: string, images: string[]) {
     if (!target) return;
     error = null;
     try {
-      await start(target, text, settings);
+      await start(target, text, settings, images);
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't start the task.";
     }

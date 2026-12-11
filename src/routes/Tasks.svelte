@@ -65,10 +65,10 @@
     if (socket.status === "connected" && path) void load(null);
   });
 
-  async function send(text: string) {
+  async function send(text: string, images: string[]) {
     error = null;
     try {
-      await startTask({ ...owner, path }, text, settings);
+      await startTask({ ...owner, path }, text, settings, images);
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't start the task.";
     }

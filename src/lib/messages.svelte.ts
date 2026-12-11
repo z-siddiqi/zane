@@ -15,6 +15,7 @@ import {
   applySnapshot,
   createThreadState,
   errorNotice,
+  imagesFromInput,
   latestTurnStatus,
   removeEntry,
   removeRequest,
@@ -23,7 +24,7 @@ import {
   type ThreadState,
   type TurnSnapshot,
 } from "./thread-state";
-import { codexTextInput } from "./codex-input";
+import { codexInput } from "./codex-input";
 import { unwrapShell } from "./labels";
 import { ConnectionError, RpcError, randomId, socket } from "./socket.svelte";
 import { threads } from "./threads.svelte";
@@ -78,6 +79,7 @@ class MessagesStore {
       threadId: state.threadId,
       role: "user",
       text: entry.text,
+      images: imagesFromInput(entry.params.input),
       delivery: entry.delivery,
     }));
     const messages = threadMessages(state).map((message): Message => {
@@ -206,12 +208,12 @@ class MessagesStore {
     this.#setOutgoing(threadId, this.#outgoing(threadId).filter((entry) => entry.id !== id));
   }
 
-  async steer(threadId: string, text: string): Promise<void> {
+  async steer(threadId: string, text: string, images: string[] = []): Promise<void> {
     const turn = this.#activeTurnId(threadId);
     if (!turn) throw new Error("No active turn to steer");
     await socket.request("turn/steer", {
       threadId,
-      input: [codexTextInput(text)],
+      input: codexInput(text, images),
       expectedTurnId: turn,
     });
   }

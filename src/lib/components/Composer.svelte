@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { findTrigger, insertFile } from "../composer";
+  import { savePhoto } from "../images";
   import type { Skill } from "../types";
 
   interface Props {
@@ -12,7 +13,8 @@
     running?: boolean;
     skills?: Skill[];
     searchFiles?: (query: string) => Promise<string[]>;
-    onSend: (text: string) => void;
+    /** `images` are the photos' paths on the Mac. */
+    onSend: (text: string, images: string[]) => void;
     onStop?: () => void;
     onOptions: () => void;
     /** Home's "To" picker: gets a row of its own above the text box, beside the options button. */
@@ -26,6 +28,9 @@
   let files = $state<string[]>([]);
   let active = $state(0);
   let input: HTMLTextAreaElement | undefined = $state();
+  /** Picked photos: a preview straight away, the Mac path once saved there. */
+  let photos = $state<{ preview: string; path: string | null }[]>([]);
+  let photoError = $state<string | null>(null);
 
   const trigger = $derived(findTrigger(text, cursor));
   const suggestions = $derived.by(() => {
@@ -34,7 +39,7 @@
     }
     return trigger?.kind === "file" ? files : [];
   });
-  const canSend = $derived(ready && text.trim().length > 0);
+  const canSend = $derived(ready && (text.trim().length > 0 || photos.length > 0) && photos.every((p) => p.path));
 
   async function lookUpFiles(query: string) {
     const found = (await searchFiles?.(query).catch(() => [])) ?? [];
@@ -54,9 +59,34 @@
     input?.focus();
   }
 
+  function pick(e: Event & { currentTarget: HTMLInputElement }) {
+    photoError = null;
+    for (const file of e.currentTarget.files ?? []) {
+      const photo = { preview: URL.createObjectURL(file), path: null as string | null };
+      photos.push(photo);
+      savePhoto(file)
+        .then((path) => {
+          const saved = photos.find((p) => p.preview === photo.preview);
+          if (saved) saved.path = path;
+        })
+        .catch((err) => {
+          photoError = err instanceof Error ? err.message : "Couldn't send the photo.";
+          remove(photo.preview);
+        });
+    }
+    e.currentTarget.value = "";
+  }
+
+  function remove(preview: string) {
+    URL.revokeObjectURL(preview);
+    photos = photos.filter((p) => p.preview !== preview);
+  }
+
   function send() {
     if (!canSend) return;
-    onSend(text.trim());
+    onSend(text.trim(), photos.map((p) => p.path as string));
+    photos.forEach((p) => URL.revokeObjectURL(p.preview));
+    photos = [];
     text = "";
     cursor = 0;
   }
@@ -101,14 +131,28 @@
     </button>
   {/snippet}
 
-  <div class={["pill", { stacked: !!chip }]}>
+  <div class={["pill", { stacked: !!chip || photos.length > 0 }]}>
     {#if chip}
       <div class="top">
         {@render chip()}
         {@render options()}
       </div>
     {/if}
+    {#if photos.length || photoError}
+      <div class="photos">
+        {#each photos as photo (photo.preview)}
+          <button type="button" class={["photo", { saving: !photo.path }]} aria-label="Remove photo" onclick={() => remove(photo.preview)}>
+            <img src={photo.preview} alt="" />
+          </button>
+        {/each}
+        {#if photoError}<span class="photo-error">{photoError}</span>{/if}
+      </div>
+    {/if}
     <div class="row">
+      <label class="round quiet attach" aria-label="Add photos">
+        <input type="file" accept="image/*" multiple onchange={pick} />
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><polyline points="21 16 15.5 11 6 19" /></svg>
+      </label>
       <label class="visually-hidden" for="composer-input">{label}</label>
       <textarea
         id="composer-input"
@@ -220,6 +264,46 @@
   .send:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+
+  .attach {
+    margin-left: calc(-1 * var(--space-sm));
+  }
+
+  .attach input {
+    display: none;
+  }
+
+  .photos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) 0;
+  }
+
+  .photo {
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .photo img {
+    display: block;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+  }
+
+  .saving {
+    opacity: 0.5;
+  }
+
+  .photo-error {
+    color: var(--red);
+    font-size: var(--text-sm);
   }
 
   .stop {

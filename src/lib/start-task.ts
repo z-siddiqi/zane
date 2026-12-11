@@ -13,7 +13,7 @@ export function taskSettings(picked: Partial<ThreadSettings>): ThreadSettings {
 }
 
 /** Starts a task for an agent or in a folder, then opens it. */
-export async function startTask(target: Target, text: string, settings: ThreadSettings): Promise<void> {
+export async function startTask(target: Target, text: string, settings: ThreadSettings, images: string[] = []): Promise<void> {
   const collaborationMode = settings.model
     ? threads.resolveCollaborationMode(settings.mode, settings.model, settings.reasoningEffort)
     : undefined;
@@ -30,5 +30,5 @@ export async function startTask(target: Target, text: string, settings: ThreadSe
     developerInstructions: target.project ? projectInstructions(target.project) : undefined,
     config: target.agent ? agentConfig(target.agent, tools.list, tools.appIds) : undefined,
   });
-  messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode));
+  messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode, images));
 }

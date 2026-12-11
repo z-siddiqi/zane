@@ -1,13 +1,7 @@
-export interface CodexTextInput {
-  type: "text";
-  text: string;
-  text_elements: [];
-}
-
-export function codexTextInput(text: string): CodexTextInput {
-  return {
-    type: "text",
-    text,
-    text_elements: [],
-  };
+/** A message's input for Codex: the text, then each photo by its path on the Mac. */
+export function codexInput(text: string, images: string[] = []): Record<string, unknown>[] {
+  return [
+    ...(text ? [{ type: "text", text, text_elements: [] }] : []),
+    ...images.map((path) => ({ type: "localImage", path })),
+  ];
 }

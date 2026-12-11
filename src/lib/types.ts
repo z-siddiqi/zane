@@ -182,6 +182,8 @@ export interface Message {
   role: MessageRole;
   kind?: MessageKind;
   text: string;
+  /** Photos and screenshots: a path on the Mac, or a data URL. */
+  images?: string[];
   threadId: string;
   language?: string;
   metadata?: MessageMetadata;

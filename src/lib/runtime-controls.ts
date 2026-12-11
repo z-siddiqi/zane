@@ -1,4 +1,4 @@
-import { codexTextInput } from "./codex-input";
+import { codexInput } from "./codex-input";
 import type { CollaborationMode, ModelOption, Personality, ReasoningEffort, SandboxMode, ThreadSettings } from "./types";
 
 export const DEFAULT_SERVICE_TIER = "default";
@@ -85,10 +85,11 @@ export function turnParams(
   text: string,
   settings: ThreadSettings,
   collaborationMode?: CollaborationMode,
+  images: string[] = [],
 ): Record<string, unknown> {
   return {
     threadId,
-    input: [codexTextInput(text)],
+    input: codexInput(text, images),
     ...(settings.model ? { model: settings.model } : {}),
     effort: settings.reasoningEffort,
     serviceTier: settings.serviceTier === DEFAULT_SERVICE_TIER ? null : settings.serviceTier,

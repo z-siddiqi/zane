@@ -1,5 +1,6 @@
 <script lang="ts">
   import { renderMarkdown } from "../markdown";
+  import ChatImage from "./ChatImage.svelte";
   import type { Message } from "../types";
 
   interface Props {
@@ -9,8 +10,15 @@
   const { message }: Props = $props();
 </script>
 
-{#if message.role === "user"}
-  <p class={["bubble", { sending: message.delivery?.status === "sending" }]}>{message.text}</p>
+{#if message.images}
+  <div class={["images", { mine: message.role === "user" }]}>
+    {#each message.images as src (src)}<ChatImage threadId={message.threadId} {src} />{/each}
+  </div>
+{/if}
+{#if message.kind === "image"}
+  <!-- the images above are the whole message -->
+{:else if message.role === "user"}
+  {#if message.text}<p class={["bubble", { sending: message.delivery?.status === "sending" }]}>{message.text}</p>{/if}
 {:else if message.kind === "error" || message.kind === "warning"}
   <p class={["notice", message.kind]}>{message.text}</p>
 {:else if message.kind === "compaction"}
@@ -35,6 +43,17 @@
     line-height: 21px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+
+  .mine {
+    align-self: flex-end;
+    justify-content: flex-end;
   }
 
   .sending {

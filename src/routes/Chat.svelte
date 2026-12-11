@@ -72,13 +72,13 @@
     return files.map((file) => file.path);
   }
 
-  function send(text: string) {
+  function send(text: string, images: string[]) {
     if (!threadId) return;
     error = null;
     if (turnActive) {
-      messages.steer(threadId, text).catch((err) => (error = err instanceof Error ? err.message : "Couldn't steer the task."));
+      messages.steer(threadId, text, images).catch((err) => (error = err instanceof Error ? err.message : "Couldn't steer the task."));
     } else {
-      messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode));
+      messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode, images));
     }
   }
 

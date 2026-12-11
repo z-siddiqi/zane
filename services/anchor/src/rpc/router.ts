@@ -9,6 +9,7 @@ import {
   handleGitWorktreePrune,
 } from "./git";
 import { handleAgentCreate, handleProjectsList } from "./projects";
+import { handleImageRead, handleImageSave } from "./images";
 import { handleToolsInstall, handleToolsList, handleToolsSearch } from "./tools";
 
 export async function maybeHandleAnchorLocalRpc(message: JsonObject): Promise<JsonObject | null> {
@@ -24,6 +25,12 @@ export async function maybeHandleAnchorLocalRpc(message: JsonObject): Promise<Js
   }
   if (message.method === "anchor.agents.create") {
     return handleAgentCreate(id, params);
+  }
+  if (message.method === "anchor.images.save") {
+    return handleImageSave(id, params);
+  }
+  if (message.method === "anchor.images.read") {
+    return handleImageRead(id, params);
   }
   if (message.method === "anchor.tools.list") {
     return handleToolsList(id);
