@@ -3,7 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
 import { requestAppServer } from "../app-server";
 import type { JsonObject } from "../types";
-import { getParamString } from "./git";
+import { getParamString } from "../utils";
 
 /** Photos sent from the phone; tasks get their path, so history never carries the bytes. */
 const UPLOADS = join(homedir(), ".local", "share", "zane", "uploads");

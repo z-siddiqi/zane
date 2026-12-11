@@ -327,49 +327,6 @@ export interface RateLimitResetCreditConsumeResponse {
   outcome: string;
 }
 
-export interface GitInspectResult {
-  isGitRepo: boolean;
-  repoRoot?: string;
-  currentBranch?: string | null;
-}
-
-export interface GitWorktree {
-  path: string;
-  branch: string | null;
-  head: string;
-  isMain: boolean;
-  locked: boolean;
-  prunable: boolean;
-}
-
-export interface GitWorktreeListResult {
-  repoRoot: string;
-  mainPath: string;
-  worktrees: GitWorktree[];
-}
-
-export interface GitWorktreeCreateParams {
-  repoRoot: string;
-  baseRef?: string;
-  branchName?: string;
-  path?: string;
-}
-
-export interface GitWorktreeCreateResult {
-  repoRoot: string;
-  path: string;
-  branch: string;
-  head: string;
-}
-
-export interface GitWorktreeRemoveResult {
-  removed: boolean;
-}
-
-export interface GitWorktreePruneResult {
-  prunedCount: number;
-}
-
 export interface ListDirsResult {
   dirs: string[];
   parent: string;

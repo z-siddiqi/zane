@@ -45,3 +45,11 @@ export function extractThreadId(message: JsonObject): string | null {
 
   return null;
 }
+
+export function getParamString(params: JsonObject | null, key: string): string {
+  const value = params?.[key];
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`${key} is required`);
+  }
+  return value.trim();
+}

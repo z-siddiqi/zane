@@ -5,22 +5,6 @@ export interface WsClient {
 
 export type JsonObject = Record<string, unknown>;
 
-export interface GitCommandResult {
-  ok: boolean;
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
-export interface GitWorktree {
-  path: string;
-  branch: string | null;
-  head: string;
-  isMain: boolean;
-  locked: boolean;
-  prunable: boolean;
-}
-
 export interface Credentials {
   sessionToken: string;
 }

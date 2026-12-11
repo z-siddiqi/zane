@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import type { JsonObject } from "../types";
-import { getParamString } from "./git";
+import { getParamString } from "../utils";
 
 /** Project folders from ZANE_PROJECTS (comma separated). Each keeps its brief and agents in `.zane/`. */
 const PROJECT_PATHS = (process.env.ZANE_PROJECTS ?? "")

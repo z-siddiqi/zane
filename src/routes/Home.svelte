@@ -21,7 +21,6 @@
   import { projects } from "../lib/projects.svelte";
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
-  import { worktrees } from "../lib/worktrees.svelte";
   import type { ThreadSettings } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
@@ -33,7 +32,6 @@
   import ProjectSection from "../lib/components/ProjectSection.svelte";
   import ShimmerDot from "../lib/components/ShimmerDot.svelte";
   import TargetSheet from "../lib/components/TargetSheet.svelte";
-  import WorktreeModal from "../lib/components/WorktreeModal.svelte";
 
   const WEEKS = 26;
 
@@ -41,7 +39,6 @@
   let pickedSettings = $state<Partial<ThreadSettings>>({});
   let optionsOpen = $state(false);
   let targetsOpen = $state(false);
-  let folderPickerOpen = $state(false);
   let newAgentOpen = $state(false);
   let error = $state<string | null>(null);
 
@@ -76,13 +73,6 @@
     picked = next;
     targetsOpen = false;
     document.getElementById("composer-input")?.focus();
-  }
-
-  async function chooseFolder(path: string) {
-    folderPickerOpen = false;
-    pick({ ...threadOwner({ id: "", cwd: path }, projects.list), path });
-    worktrees.select(path);
-    if (!worktrees.repoRoot) await worktrees.inspect(path);
   }
 
   async function startTask(text: string, images: string[]) {
@@ -210,10 +200,6 @@
   open={targetsOpen}
   onClose={() => (targetsOpen = false)}
   onPick={pick}
-  onOtherFolder={() => {
-    targetsOpen = false;
-    folderPickerOpen = true;
-  }}
 />
 
 <NewAgentSheet
@@ -224,13 +210,6 @@
     newAgentOpen = false;
     pick({ name: agent.name, path: agent.path, project, agent });
   }}
-/>
-
-<WorktreeModal
-  open={folderPickerOpen}
-  project={target?.path ?? ""}
-  on:close={() => (folderPickerOpen = false)}
-  on:confirm={(e) => chooseFolder(e.detail.project)}
 />
 
 <style>

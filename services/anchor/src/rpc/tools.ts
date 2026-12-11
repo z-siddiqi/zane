@@ -1,6 +1,6 @@
 import { requestAppServer } from "../app-server";
 import type { JsonObject } from "../types";
-import { getParamString } from "./git";
+import { getParamString } from "../utils";
 
 /** OpenAI's curated plugins: tools that sign in through the user's ChatGPT account. */
 const MARKETPLACE = "openai-curated-remote";
