@@ -6,7 +6,7 @@ import type { JsonObject } from "../types";
 import { getParamString } from "../utils";
 
 /** Photos sent from the phone; tasks get their path, so history never carries the bytes. */
-const UPLOADS = join(homedir(), ".local", "share", "zane", "uploads");
+export const UPLOADS = join(homedir(), ".local", "share", "zane", "uploads");
 const GENERATED = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "generated_images");
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 30 * 1024 * 1024;

@@ -21,6 +21,7 @@ export function extractThreadId(message: Record<string, unknown>): string | null
   const threadFromResult = asRecord(result?.thread);
 
   const candidates = [
+    params?.taskId,
     params?.threadId,
     params?.thread_id,
     params?.conversationId,

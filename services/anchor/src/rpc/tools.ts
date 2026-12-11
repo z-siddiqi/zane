@@ -173,30 +173,33 @@ function fail(id: number | string, err: unknown, fallback: string): JsonObject {
 }
 
 /** ChatGPT tools the user added (signed in or not), suggestions not yet added, the Mac's MCP servers, and every installed app id. */
+export async function listTools(): Promise<{ tools: Tool[]; appIds: string[] }> {
+  const [{ marketplaces }, { apps }, servers] = await Promise.all([
+    requestAppServer<{ marketplaces: { plugins: PluginSummary[] }[] }>("plugin/installed"),
+    requestAppServer<{ apps: { id: string; callable: boolean }[] }>("app/installed"),
+    macServers().catch(() => []),
+  ]);
+  // Plugins Codex installs for everyone (templates, pages…) aren't the user's tools.
+  const added = marketplaces.flatMap((m) => m.plugins)
+    .filter((p) => p.installed && p.installPolicy !== "INSTALLED_BY_DEFAULT")
+    .map((p) => p.name);
+  const names = [...new Set([...added, ...SUGGESTED])];
+  const callable = new Set(apps.filter((app) => app.callable).map((app) => app.id));
+  const details = await Promise.all(names.map((name) => readPlugin(name).catch(() => null)));
+  const tools = details
+    .filter((detail): detail is PluginDetail => detail !== null)
+    // plugin/read can report a just-installed plugin as not installed; plugin/installed is right.
+    .map((detail) => toTool({ ...detail.summary, installed: added.includes(detail.summary.name) }, detail.apps, callable));
+  // Apps only show as installed once signed in, so add each tool's own too.
+  const appIds = [...new Set([...apps.map((app) => app.id), ...tools.flatMap((tool) => tool.appIds)])];
+  return { tools: [...tools, ...servers.map(macTool)], appIds };
+}
+
 export async function handleToolsList(id: number | string): Promise<JsonObject> {
   // Warm the catalogue now, so the first search doesn't wait for it.
   void loadCatalogue().catch(() => {});
   try {
-    const [{ marketplaces }, { apps }, servers] = await Promise.all([
-      requestAppServer<{ marketplaces: { plugins: PluginSummary[] }[] }>("plugin/installed"),
-      requestAppServer<{ apps: { id: string; callable: boolean }[] }>("app/installed"),
-      macServers().catch(() => []),
-    ]);
-    // Plugins Codex installs for everyone (templates, pages…) aren't the user's tools.
-    const added = marketplaces.flatMap((m) => m.plugins)
-      .filter((p) => p.installed && p.installPolicy !== "INSTALLED_BY_DEFAULT")
-      .map((p) => p.name);
-    const names = [...new Set([...added, ...SUGGESTED])];
-    const callable = new Set(apps.filter((app) => app.callable).map((app) => app.id));
-    const details = await Promise.all(names.map((name) => readPlugin(name).catch(() => null)));
-    const tools = details
-      .filter((detail): detail is PluginDetail => detail !== null)
-      // plugin/read can report a just-installed plugin as not installed; plugin/installed is right.
-      .map((detail) => toTool({ ...detail.summary, installed: added.includes(detail.summary.name) }, detail.apps, callable));
-    // Apps only show as installed once signed in, so add each tool's own too.
-    const appIds = [...new Set([...apps.map((app) => app.id), ...tools.flatMap((tool) => tool.appIds)])];
-    const result = { tools: [...tools, ...servers.map(macTool)], appIds };
-    return { id, result: result as unknown as JsonObject };
+    return { id, result: (await listTools()) as unknown as JsonObject };
   } catch (err) {
     return fail(id, err, "Couldn't list tools");
   }

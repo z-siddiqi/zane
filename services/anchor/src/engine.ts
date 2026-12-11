@@ -1,0 +1,59 @@
+import type { Answer, Message, Request, Role, MessageKind, TaskOptions, TaskSummary } from "../../../shared/api";
+
+/**
+ * What Anchor needs from an agent server. tasks.ts keeps every task's state and enforces Zane's
+ * rules; an engine only translates its own protocol into these calls and events. Codex's
+ * app-server is the model: a task has turns, a turn has messages, and the agent can ask for
+ * approvals or answers.
+ */
+
+export type TurnStatus = "running" | "completed" | "interrupted" | "failed";
+
+export interface TurnSnapshot {
+  id: string;
+  status: TurnStatus;
+  /** Unix ms. */
+  startedAt: number | null;
+  messages: Message[];
+}
+
+export interface TaskPage {
+  turns: TurnSnapshot[];
+  /** Cursor for the turns before these; null when there are none. */
+  olderCursor: string | null;
+}
+
+/** Everything a task starts with, already decided by tasks.ts. */
+export interface TaskSpec {
+  cwd: string;
+  /** Project brief plus the agent's role. */
+  instructions?: string;
+  /** Names of the only tools the task may use (an agent's tools.json); undefined means every tool. */
+  tools?: string[];
+  options: TaskOptions;
+}
+
+export type TaskEvent =
+  | { type: "turn"; taskId: string; turnId: string; status: TurnStatus; startedAt?: number | null }
+  /** Adds or replaces a whole message. */
+  | { type: "message"; taskId: string; turnId: string; message: Message }
+  /** Appends streamed text, creating the message if it's new. */
+  | { type: "delta"; taskId: string; turnId: string; messageId: string; role: Role; kind?: MessageKind; text: string }
+  | { type: "remove"; taskId: string; messageId: string }
+  | { type: "request"; taskId: string; turnId: string | null; request: Request }
+  | { type: "resolved"; taskId: string; requestId: string }
+  | { type: "summary"; task: TaskSummary };
+
+export interface Engine {
+  listTasks(filter: { path?: string; cursor?: string | null; limit?: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
+  /** Attaches to a task so its events flow, and returns its newest turns. */
+  openTask(taskId: string): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
+  olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
+  startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
+  /** Starts a turn, or adds to the running one; returns the turn it went into. */
+  /** `clientId` comes back on the recorded user message, so it replaces the "sending" copy. */
+  send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TaskOptions): Promise<string>;
+  stop(taskId: string): Promise<void>;
+  answer(taskId: string, requestId: string, answer: Answer): Promise<void>;
+  onEvent(listener: (event: TaskEvent) => void): void;
+}

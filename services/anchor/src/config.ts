@@ -48,6 +48,19 @@ export function setWarnedNoAppServer(v: boolean): void {
 }
 
 export let orbitSocket: WebSocket | null = null;
+
+/** Sends a message to every phone: local ones directly, the rest through Orbit. */
+export function broadcast(message: unknown): void {
+  const payload = JSON.stringify(message);
+  for (const client of clients) {
+    try {
+      client.send(payload);
+    } catch {
+      // A closed client is removed when its socket closes.
+    }
+  }
+  if (orbitSocket?.readyState === WebSocket.OPEN) orbitSocket.send(payload);
+}
 export let orbitConnecting = false;
 export let orbitHeartbeatInterval: ReturnType<typeof setInterval> | null = null;
 export let orbitHeartbeatTimeout: ReturnType<typeof setTimeout> | null = null;

@@ -245,7 +245,7 @@ export async function connectOrbit(): Promise<void> {
           try { orbitSocket.send(JSON.stringify(resp)); } catch { /* ignore */ }
         }
       });
-      if (typeof message.method === "string" && message.method.startsWith("anchor.")) return;
+      if (typeof message.method === "string" && /^(anchor|zane)\./.test(message.method)) return;
     }
 
     if (message && !allowedFromClient(message)) {

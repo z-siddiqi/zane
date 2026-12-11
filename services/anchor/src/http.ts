@@ -78,7 +78,7 @@ export const server = Bun.serve({
           if (!resp) return;
           try { (ws as WsClient).send(JSON.stringify(resp)); } catch { /* ignore */ }
         });
-        if (typeof parsed.method === "string" && parsed.method.startsWith("anchor.")) return;
+        if (typeof parsed.method === "string" && /^(anchor|zane)\./.test(parsed.method)) return;
       }
 
       if (parsed && !allowedFromClient(parsed)) {

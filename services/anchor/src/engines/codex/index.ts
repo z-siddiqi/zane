@@ -1,0 +1,349 @@
+import type { Answer, TaskOptions, TaskSummary } from "../../../../../shared/api";
+import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
+import type { Engine, TaskEvent, TaskPage, TaskSpec } from "../../engine";
+import { listTools } from "../../rpc/tools";
+import { answerResult, errorNotice, isJson, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
+
+type Json = Record<string, unknown>;
+
+const PAGE_SIZE = 20;
+const SANDBOX = { "read-only": "readOnly", "workspace-write": "workspaceWrite" } as const;
+
+/** Codex's app-server as a Zane engine: the gold standard the others are measured against. */
+export class CodexEngine implements Engine {
+  #listeners: ((event: TaskEvent) => void)[] = [];
+  /** Requests waiting on the user, by Zane request id. */
+  #pending = new Map<string, { taskId: string; rpcId: string | number; method: string; params: Json }>();
+  /** Each task's running turn. */
+  #running = new Map<string, string>();
+  /** Running commands, so "waiting for output" can name them, and what was typed into them. */
+  #commands = new Map<string, { command: string; typed: string }>();
+  #summaries = new Map<string, TaskSummary>();
+  #presets: Promise<Json[]> | null = null;
+
+  constructor() {
+    onAppServerMessage((message) => this.handle(message));
+  }
+
+  onEvent(listener: (event: TaskEvent) => void): void {
+    this.#listeners.push(listener);
+  }
+
+  async listTasks({ path, cursor, limit = 50 }: { path?: string; cursor?: string | null; limit?: number }) {
+    const page = await requestAppServer<{ data?: Json[]; nextCursor?: string | null }>("thread/list", {
+      cursor: cursor ?? null, limit, sortKey: "updated_at", ...(path ? { cwd: path } : {}),
+    });
+    return { tasks: (page.data ?? []).map((thread) => this.#remember(thread)), nextCursor: page.nextCursor ?? null };
+  }
+
+  async openTask(taskId: string) {
+    const resumed = await resume(taskId);
+    const page = await this.#turns(taskId, null);
+    const running = page.turns.findLast((turn) => turn.status === "running");
+    if (running) this.#running.set(taskId, running.id);
+    return { task: this.#remember(resumed.thread), options: optionsFrom(resumed), ...page };
+  }
+
+  olderTurns(taskId: string, cursor: string): Promise<TaskPage> {
+    return this.#turns(taskId, cursor);
+  }
+
+  async startTask(spec: TaskSpec) {
+    const { options } = spec;
+    const started = await requestAppServer<Json>("thread/start", {
+      cwd: spec.cwd,
+      approvalPolicy: "on-request",
+      sandbox: options.sandbox,
+      ...(options.model ? { model: options.model } : {}),
+      ...(spec.instructions ? { developerInstructions: spec.instructions } : {}),
+      ...(options.serviceTier !== "default" ? { serviceTier: options.serviceTier } : {}),
+      ...(options.personality !== "default" ? { personality: options.personality } : {}),
+      ...(spec.tools ? { config: await toolsOff(spec.tools) } : {}),
+    });
+    return { task: this.#remember(started.thread), options: { ...options, ...optionsFrom(started, options) } };
+  }
+
+  async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TaskOptions): Promise<string> {
+    const content = [
+      ...(input.text ? [{ type: "text", text: input.text, text_elements: [] }] : []),
+      ...input.images.map((path) => ({ type: "localImage", path })),
+    ];
+    const running = this.#running.get(taskId);
+    if (running) {
+      const steered = await requestAppServer<{ turnId?: string }>("turn/steer", {
+        threadId: taskId, input: content, expectedTurnId: running, clientUserMessageId: input.clientId,
+      });
+      return steered.turnId ?? running;
+    }
+    const started = await requestAppServer<{ turn: { id: string } }>("turn/start", {
+      threadId: taskId, input: content, clientUserMessageId: input.clientId, approvalPolicy: "on-request",
+      ...(options ? await this.#turnOptions(options) : {}),
+    });
+    this.#running.set(taskId, started.turn.id);
+    return started.turn.id;
+  }
+
+  async stop(taskId: string): Promise<void> {
+    const turnId = this.#running.get(taskId);
+    if (turnId) await requestAppServer("turn/interrupt", { threadId: taskId, turnId });
+  }
+
+  async answer(taskId: string, requestId: string, answer: Answer): Promise<void> {
+    const pending = this.#pending.get(requestId);
+    if (!pending || pending.taskId !== taskId) throw new Error("That request was already answered.");
+    respondToAppServer(pending.rpcId, { result: answerResult(pending.method, pending.params, answer) });
+    this.#pending.delete(requestId);
+    this.#emit({ type: "resolved", taskId, requestId });
+  }
+
+  // Codex → events
+
+  /** Every message from Codex comes through here. Returns true when it was answered here, so it isn't relayed. */
+  handle(message: Json): boolean {
+    const method = str(message.method);
+    const params = isJson(message.params) ? message.params : {};
+    if (method === "zane/codex/exited") {
+      for (const [taskId, turnId] of this.#running) this.#emit({ type: "turn", taskId, turnId, status: "interrupted" });
+      for (const [requestId, { taskId }] of this.#pending) this.#emit({ type: "resolved", taskId, requestId });
+      this.#running.clear();
+      this.#pending.clear();
+      return false;
+    }
+    const taskId = str(params.threadId);
+    if (message.id != null && method) return this.#request(method, message.id as string | number, params, taskId);
+    if (!method) return false;
+    const turnId = str(params.turnId) || (isJson(params.turn) ? str(params.turn.id) : "") || this.#running.get(taskId) || "";
+    const emit = (event: Record<string, unknown>) => this.#emit({ taskId, turnId, ...event } as TaskEvent);
+    const delta = (role: "user" | "assistant" | "tool", kind?: string, text = str(params.delta)) => {
+      const messageId = str(params.itemId);
+      if (messageId && text) emit({ type: "delta", messageId, role, kind, text });
+    };
+    const item = isJson(params.item) ? params.item : null;
+
+    switch (method) {
+      case "thread/started":
+        if (isJson(params.thread)) this.#emit({ type: "summary", task: this.#remember(params.thread) });
+        break;
+      case "thread/status/changed":
+      case "thread/name/updated": {
+        const known = this.#summaries.get(taskId);
+        if (!known) break;
+        const task = method === "thread/name/updated"
+          ? { ...known, title: str(params.name) || known.title }
+          : { ...known, state: taskState(params.status), updatedAt: Math.floor(Date.now() / 1000) };
+        this.#summaries.set(taskId, task);
+        this.#emit({ type: "summary", task });
+        break;
+      }
+      case "turn/started":
+        this.#running.set(taskId, turnId);
+        emit({ type: "turn", status: "running", startedAt: isJson(params.turn) && typeof params.turn.startedAt === "number" ? params.turn.startedAt * 1000 : Date.now() });
+        break;
+      case "turn/completed": {
+        if (this.#running.get(taskId) === turnId) this.#running.delete(taskId);
+        const turn = isJson(params.turn) ? params.turn : {};
+        const status = turnStatus(turn.status) ?? "completed";
+        emit({ type: "turn", status });
+        const outcome = turnOutcome(turnId, status, turn.error);
+        if (outcome) emit({ type: "message", message: outcome });
+        break;
+      }
+      case "item/started":
+      case "item/completed": {
+        if (!item) break;
+        const id = str(item.id);
+        if (item.type === "commandExecution" && method === "item/started") this.#commands.set(id, { command: str(item.command), typed: "" });
+        if (method === "item/completed") {
+          this.#commands.delete(id);
+          emit({ type: "remove", messageId: `terminal-wait-${id}` });
+        }
+        const parsed = messageFromItem(item);
+        if (parsed) emit({ type: "message", message: method === "item/started" ? { ...parsed, streaming: true } : parsed });
+        // Nothing to show (empty reasoning): drop whatever its deltas made.
+        else if (method === "item/completed" && id) emit({ type: "remove", messageId: id });
+        break;
+      }
+      case "item/agentMessage/delta": delta("assistant"); break;
+      case "item/commandExecution/outputDelta": delta("tool", "command"); break;
+      case "item/fileChange/outputDelta": delta("tool", "file"); break;
+      case "item/mcpToolCall/progress": delta("tool", "mcp", `${str(params.message)}\n`); break;
+      case "item/plan/delta": delta("tool", "plan"); break;
+      case "item/reasoning/summaryTextDelta": delta("assistant", "reasoning"); break;
+      case "item/reasoning/summaryPartAdded":
+        if (typeof params.summaryIndex === "number" && params.summaryIndex > 0) delta("assistant", "reasoning", "\n\n");
+        break;
+      case "item/commandExecution/terminalInteraction": {
+        const itemId = str(params.itemId);
+        const command = this.#commands.get(itemId) ?? { command: "", typed: "" };
+        const stdin = str(params.stdin).replace(/\r?\n$/, "");
+        if (!stdin) {
+          const text = command.command ? `(waiting for ${command.command})` : "(waiting for command output)";
+          emit({ type: "message", message: { id: `terminal-wait-${itemId}`, role: "tool", kind: "wait", text } });
+          break;
+        }
+        command.typed += `${stdin}\n`;
+        this.#commands.set(itemId, command);
+        emit({ type: "remove", messageId: `terminal-wait-${itemId}` });
+        emit({ type: "message", message: { id: `terminal-${itemId}`, role: "tool", kind: "terminal", text: command.typed } });
+        break;
+      }
+      case "turn/diff/updated":
+        if (typeof params.diff === "string") emit({ type: "message", message: { id: `diff-${turnId}`, role: "tool", kind: "diff", text: params.diff } });
+        break;
+      case "error": {
+        const error = isJson(params.error) ? str(params.error.message) : str(params.error);
+        emit({ type: "message", message: errorNotice(turnId, str(params.message) || error || "Unknown error") });
+        break;
+      }
+      case "deprecationNotice":
+      case "configWarning":
+      case "model/rerouted": {
+        const text = method === "model/rerouted"
+          ? `Model changed from ${str(params.fromModel)} to ${str(params.toModel)}${str(params.reason) ? `: ${str(params.reason)}` : ""}`
+          : [str(params.message) || str(params.summary), str(params.details)].filter(Boolean).join("\n");
+        emit({ type: "message", message: { id: `${method}-${turnId}-${text}`, role: "tool", kind: "warning", text: text || "Unknown warning" } });
+        break;
+      }
+      case "serverRequest/resolved":
+        for (const [requestId, pending] of this.#pending) {
+          if (String(pending.rpcId) !== String(params.requestId)) continue;
+          this.#pending.delete(requestId);
+          this.#emit({ type: "resolved", taskId: pending.taskId, requestId });
+        }
+        break;
+    }
+    return false;
+  }
+
+  /** Codex asking its client something. Returns true when answered here, so it isn't relayed. */
+  #request(method: string, rpcId: string | number, params: Json, taskId: string): boolean {
+    switch (method) {
+      case "currentTime/read":
+        respondToAppServer(rpcId, { result: { currentTimeAt: Math.floor(Date.now() / 1000) } });
+        return true;
+      case "account/chatgptAuthTokens/refresh":
+      case "attestation/generate":
+        respondToAppServer(rpcId, { error: { code: -32000, message: `Zane can't handle ${method}.` } });
+        return true;
+      case "item/tool/call": {
+        const text = `${str(params.namespace) ? `${str(params.namespace)}.` : ""}${str(params.tool) || "dynamic tool"} isn't available in Zane.`;
+        respondToAppServer(rpcId, { result: { success: false, contentItems: [{ type: "inputText", text }] } });
+        if (taskId) this.#emit({ type: "message", taskId, turnId: str(params.turnId) || this.#running.get(taskId) || "", message: { id: `dynamic-tool-${str(params.callId) || String(rpcId)}`, role: "tool", kind: "mcp", text } });
+        return true;
+      }
+    }
+    const request = requestFrom(method, rpcId, params);
+    if (request && taskId) {
+      this.#pending.set(request.id, { taskId, rpcId, method, params });
+      this.#emit({ type: "request", taskId, turnId: str(params.turnId) || null, request });
+    }
+    // Still relayed while old clients answer requests themselves.
+    return false;
+  }
+
+  // Helpers
+
+  #emit(event: TaskEvent): void {
+    for (const listener of this.#listeners) listener(event);
+  }
+
+  #remember(thread: unknown): TaskSummary {
+    const task = summaryOf(isJson(thread) ? thread : {});
+    this.#summaries.set(task.id, task);
+    return task;
+  }
+
+  async #turns(taskId: string, cursor: string | null): Promise<TaskPage> {
+    try {
+      const page = await requestAppServer<{ data?: Json[]; nextCursor?: string | null }>("thread/turns/list", {
+        threadId: taskId, cursor, limit: PAGE_SIZE, sortDirection: "desc", itemsView: "full",
+      });
+      return { turns: (page.data ?? []).flatMap((turn) => turnFromSnapshot(turn) ?? []).reverse(), olderCursor: page.nextCursor ?? null };
+    } catch (err) {
+      // A task has no stored history until its first message lands.
+      if (err instanceof Error && err.message.includes("not materialized")) return { turns: [], olderCursor: null };
+      throw err;
+    }
+  }
+
+  async #turnOptions(options: TaskOptions): Promise<Json> {
+    return {
+      ...(options.model ? { model: options.model } : {}),
+      effort: options.reasoningEffort,
+      serviceTier: options.serviceTier === "default" ? null : options.serviceTier,
+      ...(options.personality !== "default" ? { personality: options.personality } : {}),
+      sandboxPolicy: { type: SANDBOX[options.sandbox] },
+      ...(options.model ? { collaborationMode: await this.#collaborationMode(options) } : {}),
+    };
+  }
+
+  /** Plan or code mode, with the instructions Codex ships for it. */
+  async #collaborationMode(options: TaskOptions): Promise<Json> {
+    this.#presets ??= requestAppServer<{ data?: Json[] }>("collaborationMode/list").then((r) => r.data ?? [], () => []);
+    const preset = (await this.#presets).find((p) => p.mode === options.mode);
+    return {
+      mode: options.mode,
+      settings: {
+        model: options.model,
+        reasoning_effort: options.reasoningEffort,
+        ...(str(preset?.developer_instructions) ? { developer_instructions: str(preset?.developer_instructions) } : {}),
+      },
+    };
+  }
+}
+
+/** Resumes a task, retrying briefly while Codex is still writing a brand new one to disk. */
+async function resume(taskId: string): Promise<Json> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await requestAppServer<Json>("thread/resume", { threadId: taskId, excludeTurns: true });
+    } catch (err) {
+      const transient = err instanceof Error && /rollout/i.test(err.message) && /empty|failed to read|session metadata/i.test(err.message);
+      if (!transient || attempt >= 4) throw err;
+      await Bun.sleep(100 * 2 ** attempt);
+    }
+  }
+}
+
+/** Thread config that switches off every app and Mac MCP server outside `allowed`. */
+async function toolsOff(allowed: string[]): Promise<Json> {
+  const { tools, appIds } = await listTools();
+  const given = tools.filter((tool) => allowed.includes(tool.name));
+  const keep = new Set(given.flatMap((tool) => tool.appIds));
+  const off = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { enabled: false }]));
+  return {
+    apps: off(appIds.filter((id) => !keep.has(id))),
+    mcp_servers: off(tools.flatMap((tool) => (tool.mcpServer && !given.includes(tool) ? [tool.mcpServer] : []))),
+  };
+}
+
+function summaryOf(thread: Json): TaskSummary {
+  const branch = isJson(thread.gitInfo) ? str(thread.gitInfo.branch) : "";
+  return {
+    id: str(thread.id),
+    title: str(thread.name) || str(thread.preview),
+    cwd: str(thread.cwd),
+    updatedAt: Number(thread.updatedAt) || 0,
+    state: taskState(thread.status),
+    ...(branch ? { branch } : {}),
+  };
+}
+
+function taskState(status: unknown): TaskSummary["state"] {
+  if (!isJson(status) || status.type !== "active") return "idle";
+  return Array.isArray(status.activeFlags) && status.activeFlags.length ? "waiting" : "working";
+}
+
+/** The options Codex reports for a task, over `fallback` for what it doesn't report. */
+function optionsFrom(response: Json, fallback?: TaskOptions): TaskOptions {
+  const sandbox = isJson(response.sandbox) ? str(response.sandbox.type) : str(response.sandbox);
+  const mode = isJson(response.collaborationMode) ? str(response.collaborationMode.mode) : "";
+  return {
+    model: str(response.model) || fallback?.model || "",
+    reasoningEffort: str(response.reasoningEffort) || fallback?.reasoningEffort || "medium",
+    serviceTier: str(response.serviceTier) || fallback?.serviceTier || "default",
+    personality: fallback?.personality ?? "default",
+    sandbox: /read/i.test(sandbox) ? "read-only" : "workspace-write",
+    mode: mode === "plan" ? "plan" : fallback?.mode ?? "code",
+  };
+}

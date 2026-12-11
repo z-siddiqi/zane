@@ -73,6 +73,23 @@ async function readProject(path: string): Promise<Project> {
   return { name: parseDoc(brief).title ?? basename(path), path, brief, repos, agents };
 }
 
+/**
+ * What a task started in `cwd` gets: its project's brief, and if `cwd` is an agent's folder, only
+ * that agent's tools. Read from disk, so the phone can't hand a task other instructions or tools.
+ */
+export async function taskContext(cwd: string): Promise<{ instructions?: string; tools?: string[] }> {
+  const path = resolve(cwd);
+  const root = PROJECT_PATHS.find((project) => path === project || path.startsWith(`${project}/`));
+  if (!root) return {};
+  const project = await readProject(root);
+  const repos = project.repos.map((repo) => `- ${repo}`).join("\n");
+  const instructions = [`You work on ${project.name}, at ${project.path}.`, repos && `Its repos:\n${repos}`, project.brief.trim()]
+    .filter(Boolean)
+    .join("\n\n");
+  const agent = project.agents.find((candidate) => candidate.path === path);
+  return { instructions, ...(agent ? { tools: agent.tools } : {}) };
+}
+
 export async function handleProjectsList(id: number | string): Promise<JsonObject> {
   const projects = await Promise.all(PROJECT_PATHS.map(readProject));
   return { id, result: { projects } as unknown as JsonObject };

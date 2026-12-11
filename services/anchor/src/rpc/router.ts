@@ -3,6 +3,7 @@ import { asRecord } from "../utils";
 import { handleListDirs } from "./fs";
 import { handleAgentCreate, handleProjectsList } from "./projects";
 import { handleImageRead, handleImageSave } from "./images";
+import { handlers } from "../tasks";
 import { handleToolsInstall, handleToolsList, handleToolsSearch } from "./tools";
 
 export async function maybeHandleAnchorLocalRpc(message: JsonObject): Promise<JsonObject | null> {
@@ -10,6 +11,15 @@ export async function maybeHandleAnchorLocalRpc(message: JsonObject): Promise<Js
   const id = message.id as number | string;
   const params = asRecord(message.params);
 
+  if (message.method.startsWith("zane.")) {
+    const handler = Object.hasOwn(handlers, message.method) ? handlers[message.method] : null;
+    if (!handler) return { id, error: { code: -32601, message: `${message.method} isn't a Zane method` } };
+    try {
+      return { id, result: (await handler(params ?? {})) as JsonObject };
+    } catch (err) {
+      return { id, error: { code: -1, message: err instanceof Error ? err.message : "Request failed" } };
+    }
+  }
   if (message.method === "anchor.listDirs") {
     return handleListDirs(id, params);
   }

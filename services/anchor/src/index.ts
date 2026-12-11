@@ -3,8 +3,11 @@ import { loadCredentials } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
 import { preflightOrbitConnection, connectOrbit } from "./orbit";
 import { ensureAppServer } from "./app-server";
+import { CodexEngine } from "./engines/codex";
+import { serveTasks } from "./tasks";
 import { server } from "./http";
 
+serveTasks(new CodexEngine());
 ensureAppServer();
 
 async function startup() {

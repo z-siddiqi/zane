@@ -52,6 +52,19 @@ function handleOwnResponse(message: Record<string, unknown>): boolean {
   return true;
 }
 
+type Listener = (message: Record<string, unknown>) => boolean | void;
+const listeners: Listener[] = [];
+
+/** Lets an engine see every Codex message. A listener that returns true has handled it, so it isn't relayed. */
+export function onAppServerMessage(listener: Listener): void {
+  listeners.push(listener);
+}
+
+/** Answers one of Codex's own requests (an approval, a question). */
+export function respondToAppServer(id: string | number, reply: { result: unknown } | { error: { code: number; message: string } }): void {
+  sendToAppServer(JSON.stringify({ id, ...reply }) + "\n");
+}
+
 export function sendToAppServer(payload: string): void {
   if (!appServer || appServer.stdin === undefined || typeof appServer.stdin === "number") {
     if (!warnedNoAppServer) {
@@ -133,6 +146,7 @@ export function ensureAppServer(): void {
       queuedPayloads.length = 0;
       for (const pending of ownRequests.values()) pending.reject(new Error("Codex stopped"));
       ownRequests.clear();
+      for (const listener of listeners) listener({ method: "zane/codex/exited" });
       clearRelaySnapshots();
     });
 
@@ -142,6 +156,9 @@ export function ensureAppServer(): void {
         if (handleInitializeResponse(parsed) || handleOwnResponse(parsed)) {
           return;
         }
+        let handled = false;
+        for (const listener of listeners) handled = listener(parsed) === true || handled;
+        if (handled) return;
 
         const threadId = extractThreadId(parsed);
         if (threadId) {
