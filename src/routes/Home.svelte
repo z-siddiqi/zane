@@ -3,43 +3,70 @@
   import { anchors } from "../lib/anchors.svelte";
   import { auth } from "../lib/auth.svelte";
   import { connectionManager } from "../lib/connection-manager.svelte";
-  import { agentName, heatLevels, homeSections, requestSummary, taskTitle, weeklyLimit } from "../lib/home";
+  import {
+    heatLevels,
+    homeSections,
+    projectInstructions,
+    projectSections,
+    requestSummary,
+    taskDate,
+    taskTitle,
+    threadOwner,
+    weeklyLimit,
+    type Line,
+    type ProjectSection as Section,
+    type Target,
+  } from "../lib/home";
   import { messages } from "../lib/messages.svelte";
   import { models } from "../lib/models.svelte";
+  import { projects } from "../lib/projects.svelte";
   import { normalizeSettings, turnParams } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
   import { worktrees } from "../lib/worktrees.svelte";
   import type { ThreadSettings } from "../lib/types";
+  import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import AgentRow from "../lib/components/AgentRow.svelte";
   import Composer from "../lib/components/Composer.svelte";
   import ComposerOptions from "../lib/components/ComposerOptions.svelte";
   import MacCard from "../lib/components/MacCard.svelte";
+  import NewAgentSheet from "../lib/components/NewAgentSheet.svelte";
+  import ProjectSection from "../lib/components/ProjectSection.svelte";
   import ShimmerDot from "../lib/components/ShimmerDot.svelte";
+  import TargetSheet from "../lib/components/TargetSheet.svelte";
   import WorktreeModal from "../lib/components/WorktreeModal.svelte";
 
   const WEEKS = 26;
 
-  let project = $state("");
-  let picked = $state<Partial<ThreadSettings>>({});
+  let picked = $state<Target | null>(null);
+  let pickedSettings = $state<Partial<ThreadSettings>>({});
   let optionsOpen = $state(false);
-  let repoPickerOpen = $state(false);
-  let showDone = $state(false);
+  let targetsOpen = $state(false);
+  let folderPickerOpen = $state(false);
+  let newAgentOpen = $state(false);
   let error = $state<string | null>(null);
 
   const sections = $derived(homeSections(threads.list, messages.pendingRequests));
+  const grouped = $derived(projectSections(projects.list, threads.list, sections));
+  /** Where a task goes unless picked: the agent you used last, else the first agent. */
+  const target = $derived.by((): Target | null => {
+    if (picked) return picked;
+    for (const thread of [...threads.list].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))) {
+      const owner = threadOwner(thread, projects.list);
+      if (owner.agent) return { ...owner, path: owner.agent.path };
+    }
+    const project = projects.list.find((p) => p.agents.length);
+    return project ? { name: project.agents[0].name, path: project.agents[0].path, project, agent: project.agents[0] } : null;
+  });
   const macName = $derived(
     anchors.list[0]?.hostname.replace(/\.local$/, "")
       ?? (auth.isLocalMode && socket.status === "connected" ? "This Mac" : null),
   );
   const model = $derived(
-    models.options.find((m) => m.value === (picked.model ?? models.defaultModel?.value)) ?? null,
+    models.options.find((m) => m.value === (pickedSettings.model ?? models.defaultModel?.value)) ?? null,
   );
   const settings = $derived(
-    normalizeSettings({ ...threads.getSettings(null), model: model?.value ?? "", ...picked }, model),
-  );
-  const repo = $derived(
-    project ? agentName({ cwd: worktrees.repoRoot ?? project }) : null,
+    normalizeSettings({ ...threads.getSettings(null), model: model?.value ?? "", ...pickedSettings }, model),
   );
 
   $effect(() => {
@@ -51,24 +78,36 @@
     }
   });
 
-  async function chooseRepo(path: string) {
-    project = path;
-    repoPickerOpen = false;
+  function pick(next: Target) {
+    picked = next;
+    targetsOpen = false;
+    document.getElementById("composer-input")?.focus();
+  }
+
+  function pickLine(section: Section, line: Line) {
+    pick({ name: line.name, path: line.path, project: section.project, agent: line.agent });
+  }
+
+  async function chooseFolder(path: string) {
+    folderPickerOpen = false;
+    pick({ ...threadOwner({ id: "", cwd: path }, projects.list), path });
     worktrees.select(path);
     if (!worktrees.repoRoot) await worktrees.inspect(path);
   }
 
   async function startTask(text: string) {
+    if (!target) return;
     error = null;
     try {
       const collaborationMode = settings.model
         ? threads.resolveCollaborationMode(settings.mode, settings.model, settings.reasoningEffort)
         : undefined;
-      const threadId = await threads.start(project, {
+      const threadId = await threads.start(target.path, {
         collaborationMode,
         serviceTier: settings.serviceTier,
         personality: settings.personality,
         sandbox: settings.sandbox,
+        developerInstructions: target.project ? projectInstructions(target.project) : undefined,
       });
       messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode));
     } catch (err) {
@@ -111,7 +150,8 @@
     <section class="section">
       <h2 class="waiting"><span class="dot"></span>Waiting on you</h2>
       {#each sections.waiting as { thread, request } (thread.id)}
-        <AgentRow href="/thread/{thread.id}" agent={agentName(thread)} waiting>
+        {@const owner = threadOwner(thread, projects.list)}
+        <AgentRow href="/thread/{thread.id}" agent={owner.name} project={owner.project?.name} waiting>
           {#if request?.approval?.command}
             Wants to run <code>{request.approval.command}</code>
           {:else}
@@ -125,38 +165,50 @@
     </section>
   {/if}
 
-  <section class="section">
-    {#if sections.running.length}
-      <h2>Running</h2>
-      {#each sections.running as thread (thread.id)}
-        <AgentRow href="/thread/{thread.id}" agent={agentName(thread)}>
-          {taskTitle(thread)}
-          {#snippet trailing()}<ShimmerDot />{/snippet}
-        </AgentRow>
-      {/each}
+  <div class="projects">
+    {#each grouped.projects as section (section.project.path)}
+      <ProjectSection {section} onPick={(line) => pickLine(section, line)} />
+    {/each}
+
+    {#if grouped.other.length}
+      <section class="other">
+        <h2>{projects.list.length ? "Other" : "Recent work"}</h2>
+        {#each grouped.other as thread (thread.id)}
+          {@const owner = threadOwner(thread, projects.list)}
+          <AgentRow href="/thread/{thread.id}" agent={owner.name} repo compact>
+            {taskTitle(thread)}
+            {#snippet trailing()}
+              {#if sections.running.includes(thread)}<ShimmerDot />{:else}<span class="date">{taskDate(thread)}</span>{/if}
+            {/snippet}
+          </AgentRow>
+        {/each}
+      </section>
     {/if}
 
-    <button class="done" type="button" aria-expanded={showDone} onclick={() => (showDone = !showDone)}>
-      <span>Done today</span>
-      <span class="count">{sections.doneToday.length} {sections.doneToday.length === 1 ? "task" : "tasks"}</span>
-    </button>
-    {#if showDone}
-      {#each sections.doneToday as thread (thread.id)}
-        <AgentRow href="/thread/{thread.id}" agent={agentName(thread)}>{taskTitle(thread)}</AgentRow>
-      {/each}
+    {#if projects.list.length}
+      <button class="new" type="button" onclick={() => (newAgentOpen = true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>New agent
+      </button>
     {/if}
-  </section>
+  </div>
 
   <div class="composer">
     <Composer
       label="Start a task"
-      placeholder="Start a task…"
-      ready={!!project && socket.status === "connected"}
+      placeholder={target?.agent ? `Ask ${target.name}…` : "Start a task…"}
+      ready={!!target && socket.status === "connected"}
       onSend={startTask}
       onOptions={() => (optionsOpen = true)}
     >
       {#snippet chip()}
-        <button class="chip" type="button" onclick={() => (repoPickerOpen = true)}>{repo ?? "Pick repo"}</button>
+        <button class="to" type="button" onclick={() => (targetsOpen = true)}>
+          <span class="muted">To</span>
+          {#if target}<AgentGlyph name={target.name} size={22} ground="bg" />{/if}
+          <span class={["name", { repo: target && !target.agent }]}>
+            {target ? [target.name, target.agent && target.project?.name].filter(Boolean).join(" · ") : "Pick an agent or repo"}
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+        </button>
       {/snippet}
     </Composer>
   </div>
@@ -166,15 +218,35 @@
   open={optionsOpen}
   {settings}
   models={models.options}
-  onChange={(update) => (picked = { ...picked, ...update })}
+  onChange={(update) => (pickedSettings = { ...pickedSettings, ...update })}
   onClose={() => (optionsOpen = false)}
 />
 
+<TargetSheet
+  open={targetsOpen}
+  onClose={() => (targetsOpen = false)}
+  onPick={pick}
+  onOtherFolder={() => {
+    targetsOpen = false;
+    folderPickerOpen = true;
+  }}
+/>
+
+<NewAgentSheet
+  open={newAgentOpen}
+  project={target?.project}
+  onClose={() => (newAgentOpen = false)}
+  onCreated={(agent, project) => {
+    newAgentOpen = false;
+    pick({ name: agent.name, path: agent.path, project, agent });
+  }}
+/>
+
 <WorktreeModal
-  open={repoPickerOpen}
-  {project}
-  on:close={() => (repoPickerOpen = false)}
-  on:confirm={(e) => chooseRepo(e.detail.project)}
+  open={folderPickerOpen}
+  project={target?.path ?? ""}
+  on:close={() => (folderPickerOpen = false)}
+  on:confirm={(e) => chooseFolder(e.detail.project)}
 />
 
 <style>
@@ -283,43 +355,101 @@
     stroke-width: 2;
   }
 
-  .done {
+  .projects {
     display: flex;
-    justify-content: space-between;
-    margin-top: var(--space-xs);
-    padding: 12px;
+    flex-direction: column;
+  }
+
+  .other {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .other h2 {
+    padding: 12px var(--space-xs) 6px;
+    color: var(--text);
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+
+  .new {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: var(--touch);
+    padding: 0 var(--space-xs);
     border: 0;
-    border-top: 1px solid var(--line);
     background: transparent;
     color: var(--muted);
     font-size: var(--text-md);
     cursor: pointer;
   }
 
-  .count {
-    color: var(--text);
+  .new svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2.2;
   }
 
-  .composer {
-    position: sticky;
-    bottom: var(--space-md);
-    margin-top: auto;
-  }
-
-  .chip {
-    height: 36px;
-    align-self: center;
-    max-width: 40%;
-    overflow: hidden;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--surface-2);
-    color: var(--text);
-    font-family: var(--font-mono);
+  .date {
+    display: inline-block;
+    flex-shrink: 0;
+    color: var(--muted);
     font-size: var(--text-sm);
     white-space: nowrap;
-    text-overflow: ellipsis;
+  }
+
+  .date::first-letter {
+    text-transform: uppercase;
+  }
+
+  /* Full-width bar under the list, so it never covers the last rows. */
+  .composer {
+    position: sticky;
+    bottom: 0;
+    margin: auto calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
+    padding: var(--space-sm) 12px calc(var(--space-sm) + env(safe-area-inset-bottom));
+    background: var(--bg);
+  }
+
+  .to {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 0 var(--space-sm);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--text-md);
+    text-align: left;
     cursor: pointer;
+  }
+
+  .to .muted {
+    color: var(--muted);
+  }
+
+  .to .name {
+    overflow: hidden;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .to .repo {
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+
+  .to svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    stroke: var(--muted);
+    stroke-width: 2.2;
   }
 </style>

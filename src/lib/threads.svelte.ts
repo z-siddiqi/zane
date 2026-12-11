@@ -104,7 +104,7 @@ class ThreadsStore {
     try {
       const result = await socket.request<{ data?: ThreadInfo[]; nextCursor?: string | null }>(
         "thread/list",
-        { cursor, limit: 50 },
+        { cursor, limit: 50, sortKey: "updated_at" },
       );
       const page = result.data ?? [];
       const known = new Set(this.list.map((t) => t.id));

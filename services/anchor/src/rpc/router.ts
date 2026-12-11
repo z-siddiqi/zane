@@ -8,6 +8,7 @@ import {
   handleGitWorktreeRemove,
   handleGitWorktreePrune,
 } from "./git";
+import { handleAgentCreate, handleProjectsList } from "./projects";
 
 export async function maybeHandleAnchorLocalRpc(message: JsonObject): Promise<JsonObject | null> {
   if (message.id == null || typeof message.method !== "string") return null;
@@ -16,6 +17,12 @@ export async function maybeHandleAnchorLocalRpc(message: JsonObject): Promise<Js
 
   if (message.method === "anchor.listDirs") {
     return handleListDirs(id, params);
+  }
+  if (message.method === "anchor.projects.list") {
+    return handleProjectsList(id);
+  }
+  if (message.method === "anchor.agents.create") {
+    return handleAgentCreate(id, params);
   }
   if (message.method === "anchor.git.inspect") {
     return handleGitInspect(id, params);

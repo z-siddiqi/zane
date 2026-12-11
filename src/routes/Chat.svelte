@@ -1,6 +1,7 @@
 <script lang="ts">
   import { route } from "../router";
-  import { agentName } from "../lib/home";
+  import { threadOwner } from "../lib/home";
+  import { projects } from "../lib/projects.svelte";
   import { chatBlocks, latestThought } from "../lib/labels";
   import { messages } from "../lib/messages.svelte";
   import { models } from "../lib/models.svelte";
@@ -26,7 +27,8 @@
 
   const threadId = $derived(route.params.id);
   const thread = $derived(threads.info(threadId ?? null));
-  const agent = $derived(thread ? agentName(thread) : "Task");
+  const owner = $derived(thread ? threadOwner(thread, projects.list) : null);
+  const agent = $derived(owner?.name ?? "Task");
   const git = $derived(thread?.gitInfo);
   const turnActive = $derived(messages.turnStatus === "InProgress");
   const blocks = $derived(chatBlocks(messages.current));
@@ -105,7 +107,7 @@
 </svelte:head>
 
 <div class="chat">
-  <TopBar back="/app" title={agent} subtitle={git?.branch ? [git.branch, git.sha?.slice(0, 7)].filter(Boolean).join(" · ") : thread?.cwd} divider>
+  <TopBar back="/app" title={agent} subtitle={owner?.agent ? owner.project?.name : git?.branch ? [git.branch, git.sha?.slice(0, 7)].filter(Boolean).join(" · ") : thread?.cwd} divider>
     {#snippet lead()}<AgentGlyph name={agent} size={40} />{/snippet}
     {#snippet trailing()}
       <a class="trace-link" href="/thread/{threadId}/trace">

@@ -20,6 +20,24 @@ export interface ThreadInfo {
   tokenUsage?: TokenUsage;
 }
 
+/** An agent: a folder in its project's `.zane/agents/` whose AGENTS.md gives it a role. */
+export interface Agent {
+  name: string;
+  path: string;
+  /** First line of its AGENTS.md. */
+  job: string;
+}
+
+/** A project folder from Anchor's ZANE_PROJECTS. */
+export interface Project {
+  name: string;
+  path: string;
+  /** PROJECT.md, sent to every thread started in the project. */
+  brief: string;
+  repos: string[];
+  agents: Agent[];
+}
+
 export interface TokenUsage {
   inputTokens?: number;
   outputTokens?: number;

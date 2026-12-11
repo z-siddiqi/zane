@@ -30,7 +30,11 @@
 
   // The native dialog gives focus trapping, Escape and a backdrop for free.
   function sheet(dialog: HTMLDialogElement) {
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Focus the sheet, not its first button, so Safari draws no focus ring on open.
+      dialog.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }
 </script>
@@ -48,7 +52,7 @@
   </fieldset>
 {/snippet}
 
-<dialog {@attach sheet} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Task options">
+<dialog tabindex="-1" {@attach sheet} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Task options">
   <div class="body">
     {#if models.length}
       <fieldset>
@@ -85,6 +89,10 @@
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     background: var(--surface);
     color: var(--text);
+  }
+
+  dialog:focus {
+    outline: none;
   }
 
   dialog::backdrop {

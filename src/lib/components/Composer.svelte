@@ -15,7 +15,7 @@
     onSend: (text: string) => void;
     onStop?: () => void;
     onOptions: () => void;
-    /** Shown before the buttons, such as Home's repo chip. */
+    /** Home's "To" picker: gets a row of its own above the text box, beside the options button. */
     chip?: Snippet;
   }
 
@@ -95,29 +95,40 @@
     </ul>
   {/if}
 
-  <div class="pill">
-    <label class="visually-hidden" for="composer-input">{label}</label>
-    <textarea
-      id="composer-input"
-      bind:this={input}
-      bind:value={text}
-      oninput={handleInput}
-      onclick={handleInput}
-      onkeydown={handleKeydown}
-      {placeholder}
-      rows="1"
-    ></textarea>
-    {@render chip?.()}
+  {#snippet options()}
     <button type="button" class="round quiet" aria-label="Task options" onclick={onOptions}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
     </button>
-    {#if running && !text.trim() && onStop}
-      <button type="button" class="round stop" aria-label="Stop" onclick={onStop}><span></span></button>
-    {:else}
-      <button type="submit" class="round send" aria-label="Send" disabled={!canSend}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="6 11 12 5 18 11" /></svg>
-      </button>
+  {/snippet}
+
+  <div class={["pill", { stacked: !!chip }]}>
+    {#if chip}
+      <div class="top">
+        {@render chip()}
+        {@render options()}
+      </div>
     {/if}
+    <div class="row">
+      <label class="visually-hidden" for="composer-input">{label}</label>
+      <textarea
+        id="composer-input"
+        bind:this={input}
+        bind:value={text}
+        oninput={handleInput}
+        onclick={handleInput}
+        onkeydown={handleKeydown}
+        {placeholder}
+        rows="1"
+      ></textarea>
+      {#if !chip}{@render options()}{/if}
+      {#if running && !text.trim() && onStop}
+        <button type="button" class="round stop" aria-label="Stop" onclick={onStop}><span></span></button>
+      {:else}
+        <button type="submit" class="round send" aria-label="Send" disabled={!canSend}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="6 11 12 5 18 11" /></svg>
+        </button>
+      {/if}
+    </div>
   </div>
 </form>
 
@@ -128,11 +139,32 @@
 
   .pill {
     display: flex;
-    align-items: flex-end;
-    gap: var(--space-sm);
+    flex-direction: column;
+    gap: 2px;
     padding: 6px 6px 6px var(--space-md);
     border-radius: var(--radius-full);
     background: var(--surface);
+  }
+
+  .stacked {
+    padding-left: var(--space-sm);
+    border-radius: var(--radius-xl);
+  }
+
+  .top,
+  .row {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-sm);
+  }
+
+  .top {
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  .stacked textarea {
+    padding-left: var(--space-sm);
   }
 
   textarea {

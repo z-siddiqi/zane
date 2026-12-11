@@ -32,3 +32,6 @@ credentials.json
 .DS_Store
 .ideas
 plans
+
+# zane project brief and agents (local)
+.zane/

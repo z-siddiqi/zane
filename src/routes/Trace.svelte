@@ -1,6 +1,7 @@
 <script lang="ts">
   import { route } from "../router";
-  import { agentName } from "../lib/home";
+  import { threadOwner } from "../lib/home";
+  import { projects } from "../lib/projects.svelte";
   import { latestThought, traceOf } from "../lib/labels";
   import { messages } from "../lib/messages.svelte";
   import { socket } from "../lib/socket.svelte";
@@ -15,7 +16,8 @@
 
   const threadId = $derived(route.params.id);
   const thread = $derived(threads.info(threadId ?? null));
-  const agent = $derived(thread ? agentName(thread) : "Task");
+  const owner = $derived(thread ? threadOwner(thread, projects.list) : null);
+  const agent = $derived(owner?.name ?? "Task");
   const turnActive = $derived(messages.turnStatus === "InProgress");
   const trace = $derived(traceOf(messages.current));
   const request = $derived(messages.currentRequests[0]);

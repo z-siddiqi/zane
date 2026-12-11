@@ -33,7 +33,8 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 1px;
     padding: calc(var(--size) * 0.18);
-    border-radius: var(--radius-md);
+    /* Scales with the tile, so small glyphs stay rounded squares: 12px at 44, 6px at 22. */
+    border-radius: calc(var(--size) * 0.27);
   }
 
   .surface {
