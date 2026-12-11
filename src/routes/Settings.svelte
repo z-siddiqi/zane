@@ -116,6 +116,11 @@
   </TopBar>
 
   <div class="content stack">
+    <a class="tools-link" href="/tools">
+      <span>Tools</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
+    </a>
+
     <div class="section stack">
       <div class="section-header">
         <span class="section-title">Connection</span>
@@ -379,6 +384,30 @@
   .content {
     --stack-gap: var(--space-lg);
     padding: var(--space-md);
+  }
+
+  .tools-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--touch);
+    padding: 0 var(--space-md);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--text-md);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .tools-link svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .section {

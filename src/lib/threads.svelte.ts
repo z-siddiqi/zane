@@ -27,6 +27,8 @@ export interface StartThreadOptions {
   developerInstructions?: string;
   serviceTier?: string;
   personality?: Personality;
+  /** Codex config overrides for this thread only, such as switching apps off. */
+  config?: Record<string, unknown>;
 }
 
 /** `error` is set when the thread couldn't be attached (and won't be retried automatically). */
@@ -142,6 +144,7 @@ class ThreadsStore {
       ...(options.developerInstructions ? { developerInstructions: options.developerInstructions } : {}),
       ...(serviceTier !== "default" ? { serviceTier } : {}),
       ...(personality !== "default" ? { personality } : {}),
+      ...(options.config ? { config: options.config } : {}),
     });
 
     const thread = result.thread;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { projects } from "../projects.svelte";
+  import { tools } from "../tools.svelte";
   import type { Agent, Project } from "../types";
   import AgentGlyph from "./AgentGlyph.svelte";
 
@@ -16,6 +17,7 @@
   let name = $state("");
   let projectPath = $state("");
   let job = $state("");
+  let picked = $state<string[]>([]);
   let saving = $state(false);
   let error = $state<string | null>(null);
 
@@ -25,6 +27,7 @@
     if (open && !dialog.open) {
       name = "";
       job = "";
+      picked = [];
       projectPath = initial?.path ?? projects.list[0]?.path ?? "";
       error = null;
       dialog.showModal();
@@ -39,7 +42,7 @@
     saving = true;
     error = null;
     try {
-      const agent = await projects.createAgent(project, name.trim(), job.trim());
+      const agent = await projects.createAgent(project, name.trim(), job.trim(), picked);
       onCreated(agent, project);
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't create the agent.";
@@ -75,9 +78,28 @@
       </div>
     </fieldset>
 
+    {#if tools.added.length}
+      <fieldset>
+        <legend>Tools it can use</legend>
+        <div class="pills">
+          {#each tools.added as tool (tool.name)}
+            {@const on = picked.includes(tool.name)}
+            <button
+              type="button"
+              class={["tool", { on }]}
+              aria-pressed={on}
+              onclick={() => (picked = on ? picked.filter((name) => name !== tool.name) : [...picked, tool.name])}
+            >
+              <span class="check" aria-hidden="true">{on ? "✓" : ""}</span>{tool.displayName}
+            </button>
+          {/each}
+        </div>
+      </fieldset>
+    {/if}
+
     <label>
       <span>What's its job?</span>
-      <textarea bind:value={job} rows="5" required></textarea>
+      <textarea bind:value={job} rows="4" required></textarea>
       <small>Saved as AGENTS.md in the agent's folder. The project's brief and repos come with it.</small>
     </label>
 
@@ -177,6 +199,24 @@
     font-size: var(--text-md);
     font-weight: 500;
     cursor: pointer;
+  }
+
+  .tool {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 10px;
+  }
+
+  .check {
+    width: 18px;
+    height: 18px;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid currentColor;
+    border-radius: var(--radius-full);
+    font-size: 11px;
   }
 
   .pills .on {

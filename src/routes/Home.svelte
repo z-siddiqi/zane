@@ -4,6 +4,7 @@
   import { auth } from "../lib/auth.svelte";
   import { connectionManager } from "../lib/connection-manager.svelte";
   import {
+    agentConfig,
     heatLevels,
     homeSections,
     projectInstructions,
@@ -23,6 +24,7 @@
   import { normalizeSettings, turnParams } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { threads } from "../lib/threads.svelte";
+  import { tools } from "../lib/tools.svelte";
   import { worktrees } from "../lib/worktrees.svelte";
   import type { ThreadSettings } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
@@ -102,12 +104,18 @@
       const collaborationMode = settings.model
         ? threads.resolveCollaborationMode(settings.mode, settings.model, settings.reasoningEffort)
         : undefined;
+      if (target.agent) {
+        // Without the tool list an agent would get every tool, so don't start.
+        await tools.ready();
+        if (tools.error) throw new Error(`Couldn't load tools: ${tools.error}`);
+      }
       const threadId = await threads.start(target.path, {
         collaborationMode,
         serviceTier: settings.serviceTier,
         personality: settings.personality,
         sandbox: settings.sandbox,
         developerInstructions: target.project ? projectInstructions(target.project) : undefined,
+        config: target.agent ? agentConfig(target.agent, tools.list, tools.appIds) : undefined,
       });
       messages.startTurn(threadId, text, turnParams(threadId, text, settings, collaborationMode));
     } catch (err) {

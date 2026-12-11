@@ -19,6 +19,39 @@ import { clearRelaySnapshots, recordRelayMessage } from "./relay-state";
 const MAX_QUEUED_PAYLOADS = 500;
 const queuedPayloads: string[] = [];
 
+/** Anchor's own requests to Codex, answered here instead of broadcast to clients. */
+const ownRequests = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
+let ownRequestSeq = 0;
+const OWN_REQUEST_TIMEOUT_MS = 60_000;
+
+export function requestAppServer<T>(method: string, params: unknown = {}): Promise<T> {
+  ensureAppServer();
+  const id = `anchor:${++ownRequestSeq}`;
+  return new Promise<T>((resolve, reject) => {
+    // A request sent before Codex is up is dropped, so don't wait forever.
+    const timer = setTimeout(() => {
+      ownRequests.delete(id);
+      reject(new Error(`${method} timed out`));
+    }, OWN_REQUEST_TIMEOUT_MS);
+    const settle = <A>(fn: (arg: A) => void) => (arg: A) => {
+      clearTimeout(timer);
+      fn(arg);
+    };
+    ownRequests.set(id, { resolve: settle(resolve as (result: unknown) => void), reject: settle(reject) });
+    sendToAppServer(JSON.stringify({ id, method, params }) + "\n");
+  });
+}
+
+function handleOwnResponse(message: Record<string, unknown>): boolean {
+  const pending = typeof message.id === "string" ? ownRequests.get(message.id) : undefined;
+  if (!pending) return false;
+  ownRequests.delete(message.id as string);
+  const error = message.error as { message?: string } | undefined;
+  if (error) pending.reject(new Error(error.message ?? "Codex request failed"));
+  else pending.resolve(message.result);
+  return true;
+}
+
 export function sendToAppServer(payload: string): void {
   if (!appServer || appServer.stdin === undefined || typeof appServer.stdin === "number") {
     if (!warnedNoAppServer) {
@@ -98,13 +131,15 @@ export function ensureAppServer(): void {
       setAppServerInitialized(false);
       setAppServerInitializeId(null);
       queuedPayloads.length = 0;
+      for (const pending of ownRequests.values()) pending.reject(new Error("Codex stopped"));
+      ownRequests.clear();
       clearRelaySnapshots();
     });
 
     streamLines(proc.stdout, (line) => {
       const parsed = parseJsonRpcMessage(line);
       if (parsed) {
-        if (handleInitializeResponse(parsed)) {
+        if (handleInitializeResponse(parsed) || handleOwnResponse(parsed)) {
           return;
         }
 

@@ -16,6 +16,8 @@ interface Agent {
   path: string;
   /** First line of the agent's AGENTS.md after its heading. */
   job: string;
+  /** Plugin names from tools.json; the agent's threads get only these tools. */
+  tools: string[];
 }
 
 interface Project {
@@ -46,9 +48,18 @@ async function subdirs(path: string): Promise<string[]> {
     .sort((a, b) => a.localeCompare(b));
 }
 
+async function readTools(path: string): Promise<string[]> {
+  try {
+    const tools: unknown = JSON.parse(await readFile(join(path, "tools.json"), "utf8"));
+    return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 async function readAgent(path: string): Promise<Agent> {
   const { title, firstLine } = parseDoc(await readText(join(path, "AGENTS.md")));
-  return { name: title ?? basename(path), path, job: firstLine };
+  return { name: title ?? basename(path), path, job: firstLine, tools: await readTools(path) };
 }
 
 async function readProject(path: string): Promise<Project> {
@@ -78,7 +89,9 @@ export async function handleAgentCreate(id: number | string, params: JsonObject 
     const path = join(project, ".zane", "agents", slug);
     if (await exists(path)) throw new Error(`There's already an agent called ${name}`);
     await mkdir(path, { recursive: true });
+    const tools = Array.isArray(params?.tools) ? params.tools.filter((tool) => typeof tool === "string") : [];
     await writeFile(join(path, "AGENTS.md"), `# ${name}\n\n${job}\n`);
+    await writeFile(join(path, "tools.json"), `${JSON.stringify(tools)}\n`);
     return { id, result: { agent: (await readAgent(path)) as unknown as JsonObject } };
   } catch (err) {
     return { id, error: { code: -1, message: err instanceof Error ? err.message : "Couldn't create the agent" } };

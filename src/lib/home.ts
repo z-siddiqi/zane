@@ -1,4 +1,4 @@
-import type { AccountTokenUsageDailyBucket, Agent, Message, Project, RateLimitSnapshot, ThreadInfo } from "./types";
+import type { AccountTokenUsageDailyBucket, Agent, Message, Project, RateLimitSnapshot, ThreadInfo, Tool } from "./types";
 
 const DAY_MS = 86_400_000;
 const WEEK_MINS = 7 * 24 * 60;
@@ -95,6 +95,12 @@ export function projectInstructions(project: Project): string {
   return [`You work on ${project.name}, at ${project.path}.`, repos && `Its repos:\n${repos}`, project.brief.trim()]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** Thread config that switches off every installed app the agent wasn't given. */
+export function agentConfig(agent: Agent, tools: Tool[], appIds: string[]): { apps: Record<string, { enabled: false }> } {
+  const allowed = new Set(tools.filter((tool) => agent.tools.includes(tool.name)).flatMap((tool) => tool.appIds));
+  return { apps: Object.fromEntries(appIds.filter((id) => !allowed.has(id)).map((id) => [id, { enabled: false }])) };
 }
 
 type LineState = "waiting" | "running" | null;

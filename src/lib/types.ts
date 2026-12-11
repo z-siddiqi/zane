@@ -26,6 +26,22 @@ export interface Agent {
   path: string;
   /** First line of its AGENTS.md. */
   job: string;
+  /** Plugin names it may use; its threads get no other tools. */
+  tools: string[];
+}
+
+/** A Codex plugin (Gmail, Stripe…) as the Tools screen shows it. */
+export interface Tool {
+  name: string;
+  displayName: string;
+  description: string;
+  logoUrl: string | null;
+  installed: boolean;
+  /** Installed and signed in. */
+  ready: boolean;
+  /** ChatGPT's connect page, while it still needs signing in. */
+  signInUrl: string | null;
+  appIds: string[];
 }
 
 /** A project folder from Anchor's ZANE_PROJECTS. */

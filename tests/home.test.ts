@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { agentName, heatLevels, homeSections, projectSections, requestSummary, threadOwner, weeklyLimit } from "../src/lib/home";
+import { agentConfig, agentName, heatLevels, homeSections, projectSections, requestSummary, threadOwner, weeklyLimit } from "../src/lib/home";
 import type { Message, Project, ThreadInfo } from "../src/lib/types";
 
 const NOW = new Date(2026, 11, 5, 15, 0).getTime();
@@ -42,8 +42,8 @@ describe("projectSections", () => {
     brief: "",
     repos: ["/p/augur/platform", "/p/augur/agent"],
     agents: [
-      { name: "Analyst", path: "/p/augur/.zane/agents/analyst", job: "" },
-      { name: "Writer", path: "/p/augur/.zane/agents/writer", job: "" },
+      { name: "Analyst", path: "/p/augur/.zane/agents/analyst", job: "", tools: [] },
+      { name: "Writer", path: "/p/augur/.zane/agents/writer", job: "", tools: [] },
     ],
   };
   const idle = { type: "idle" } as const;
@@ -112,5 +112,15 @@ describe("weeklyLimit", () => {
     })).toBe(41);
     expect(weeklyLimit({ primary: { usedPercent: 12, windowDurationMins: 300 } })).toBeNull();
     expect(weeklyLimit(null)).toBeNull();
+  });
+});
+
+describe("agentConfig", () => {
+  test("switches off every app the agent wasn't given", () => {
+    const tool = (name: string, appIds: string[]) =>
+      ({ name, displayName: name, description: "", logoUrl: null, installed: true, ready: true, signInUrl: null, appIds });
+    const agent = { name: "Ops", path: "/p/.zane/agents/ops", job: "", tools: ["gmail"] };
+    const config = agentConfig(agent, [tool("gmail", ["app_gmail"]), tool("stripe", ["app_stripe"])], ["app_gmail", "app_stripe", "app_sites"]);
+    expect(config).toEqual({ apps: { app_stripe: { enabled: false }, app_sites: { enabled: false } } });
   });
 });
