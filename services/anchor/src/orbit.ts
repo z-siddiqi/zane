@@ -18,6 +18,7 @@ import {
 } from "./config";
 import { parseJsonRpcMessage, extractThreadId } from "./utils";
 import { maybeHandleAnchorLocalRpc } from "./rpc/router";
+import { allowedFromClient, refusal } from "./rpc/allowed";
 import { ensureAppServer, sendToAppServer } from "./app-server";
 import { relaySnapshot } from "./relay-state";
 
@@ -245,6 +246,12 @@ export async function connectOrbit(): Promise<void> {
         }
       });
       if (typeof message.method === "string" && message.method.startsWith("anchor.")) return;
+    }
+
+    if (message && !allowedFromClient(message)) {
+      const reply = refusal(message);
+      if (reply && orbitSocket?.readyState === WebSocket.OPEN) orbitSocket.send(JSON.stringify(reply));
+      return;
     }
 
     ensureAppServer();

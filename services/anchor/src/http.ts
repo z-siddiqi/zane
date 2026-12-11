@@ -4,6 +4,7 @@ import type { WsClient } from "./types";
 import { PORT, startedAt, ORBIT_URL, orbitSocket, clients, appServer, appServerInitialized } from "./config";
 import { parseJsonRpcMessage } from "./utils";
 import { maybeHandleAnchorLocalRpc } from "./rpc/router";
+import { allowedFromClient, refusal } from "./rpc/allowed";
 import { ensureAppServer, sendToAppServer } from "./app-server";
 import { relaySnapshot } from "./relay-state";
 
@@ -78,6 +79,12 @@ export const server = Bun.serve({
           try { (ws as WsClient).send(JSON.stringify(resp)); } catch { /* ignore */ }
         });
         if (typeof parsed.method === "string" && parsed.method.startsWith("anchor.")) return;
+      }
+
+      if (parsed && !allowedFromClient(parsed)) {
+        const reply = refusal(parsed);
+        if (reply) (ws as WsClient).send(JSON.stringify(reply));
+        return;
       }
 
       ensureAppServer();
