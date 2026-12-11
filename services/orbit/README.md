@@ -1,6 +1,8 @@
 # Orbit
 
-Cloudflare Worker + Durable Object service for auth + relay between Anchor and the web client.
+Cloudflare Worker that serves the web app, signs users in, relays between phones and Anchor, and
+sends push notifications. See [architecture](../../docs/architecture.md#orbit) and
+[auth](../../docs/auth.md).
 
 ## Run (local)
 
@@ -12,32 +14,25 @@ bun run dev
 
 ## Endpoints
 
+- `/auth/*`: Better Auth (passkeys, device login, sessions)
+- `GET /ws/client`: phones, with the session cookie
+- `GET /ws/anchor`: Anchor, with its bearer session token
 - `GET /health`
-- `GET /auth/session`
-- `POST /auth/*` (passkey + device code flows)
-- `GET /ws/client`
-- `GET /ws/anchor`
+- Everything else: the web app from `../../dist`
 
-## Auth
+## Secrets
 
-Orbit expects a passkey session JWT from its auth endpoints:
+`BETTER_AUTH_SECRET`, and `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` for push.
+`zane self-host` sets them.
 
-- `Authorization: Bearer <jwt>` header, or
-- `?token=<jwt>` query param (for browsers)
+## D1
 
-For Anchor service-to-service auth, set `ZANE_ANCHOR_JWT_SECRET` and use a JWT with:
+`zane self-host` creates the database and applies the schema. By hand:
 
-- `iss: "zane-anchor"`
-- `aud: "zane-orbit-anchor"`
-
-## D1 setup
-
-Setup:
-
-1. Create a D1 database (example name `zane-orbit`).
-2. Update `wrangler.toml` with the real `database_id`.
-3. Apply migrations:
+1. Create a D1 database named `zane`.
+2. Put its id in `wrangler.jsonc`.
+3. Apply the schema:
 
 ```bash
-bunx wrangler d1 migrations apply zane-orbit --remote
+bunx wrangler d1 execute zane --remote --file ../../migrations/001_create_tables.sql
 ```

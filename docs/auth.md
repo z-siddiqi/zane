@@ -1,91 +1,63 @@
-# Auth Overview
+# Auth
 
-This app uses passkeys for user authentication and JWTs for service-to-service auth.
+Orbit signs users in with [Better Auth](https://www.better-auth.com) and passkeys. There are no
+passwords. Local mode has no sign-in at all (see [security.md](security.md)).
 
-## Components
+## Accounts
 
-- Web client (Svelte)
-- Orbit (Cloudflare Worker + Durable Object) for passkey auth and WS relay
-- Anchor (local Bun service) bridging Orbit to `codex app-server`
+An account is a name plus one or more passkeys. Better Auth needs an email, so each user gets a
+placeholder (`<name>@users.zane.invalid`) that is never shown or mailed. Signing up is registering
+a passkey under a new name: the account is created only once the passkey is verified.
 
-## JWTs and secrets
+Names are up to 32 letters, numbers, dots, dashes or underscores.
 
-Two separate secrets are used:
+## Web app
 
-- `ZANE_WEB_JWT_SECRET` signs **user session** JWTs (issuer `zane-auth`, audience `zane-web`)
-- `ZANE_ANCHOR_JWT_SECRET` signs **Anchor** service JWTs (issuer `zane-anchor`, audience `zane-orbit-anchor`)
+1. The app asks Orbit for passkey options (`/auth/passkey/generate-authenticate-options`, or
+   `generate-register-options` to sign up), and the browser signs with the passkey.
+2. Orbit verifies it (`/auth/passkey/verify-authentication` or `verify-registration`) and sets an
+   **HttpOnly session cookie**. The app never sees the token.
+3. The app, API and WebSocket share Orbit's origin, so the cookie goes with every request,
+   including the WebSocket to `/ws/client`.
 
-Orbit accepts either token depending on audience/issuer.
+Sessions last 90 days and are extended once a day while in use.
 
-User JWTs are also stored server-side in `auth_sessions` for revocation and expiry checks.
+## Anchor: device login
 
-## Request flows
+`zane start` (or `zane login`) signs Anchor in with the OAuth device flow, which Better Auth's
+device authorization plugin provides:
 
-### Passkey login
+1. Anchor asks for a code: `POST /auth/device/code` with client id `zane-anchor`, the only client
+   allowed.
+2. It prints the code and opens the app's `/device` page, where a signed-in user approves it.
+3. Anchor polls `POST /auth/device/token` until approved, then receives a session token.
+4. It saves the token to `~/.zane/credentials.json` (mode `0600`) and sends it as a bearer token
+   when connecting to `/ws/anchor`.
 
-1) Web client calls Orbit auth endpoints to register or sign in:
-   - `POST /auth/register/options` + `POST /auth/register/verify`
-   - `POST /auth/login/options` + `POST /auth/login/verify`
-2) Orbit returns a JWT and a refresh token, both signed with `ZANE_WEB_JWT_SECRET`.
-3) Client stores both tokens in `localStorage`.
-4) Orbit stores the session id (`jti`) in D1.
-5) When the JWT expires, the client calls `POST /auth/refresh` with the refresh token to get a new JWT and rotated refresh token.
+The device endpoints are rate limited to 10 requests a minute.
 
-### Device code login (Anchor CLI)
+## WebSockets
 
-1) Anchor requests a device code via `POST /auth/device/code`.
-2) A user code is displayed in the terminal and a browser opens.
-3) User enters the code on the web client, which calls `POST /auth/device/authorise`.
-4) Anchor polls `POST /auth/device/token` until authorised, then receives a JWT.
-5) Credentials are saved to `ZANE_CREDENTIALS_FILE` (default: `~/.zane/credentials.json`).
+Orbit checks every WebSocket upgrade with Better Auth's `getSession`: the cookie for phones, the
+bearer token for Anchor. Browsers must also come from Orbit's own origin (or the Vite dev server),
+which stops other sites from opening sockets with your cookie. The user's id picks their Durable
+Object, so users never share a relay.
 
-### Web client to Orbit
+## Configuration
 
-1) Client connects to Orbit WS using:
-   - `wss://.../ws/client?token=<jwt>`
-2) Orbit verifies the JWT (issuer `zane-auth`, audience `zane-web`).
+Orbit (set as Cloudflare secrets by `zane self-host`):
+- `BETTER_AUTH_SECRET`: signs sessions.
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`: web push.
 
-### Anchor to Orbit
+Anchor (`~/.zane/.env`):
+- `AUTH_URL`: Orbit's URL, for device login.
+- `ANCHOR_ORBIT_URL`: Orbit's Anchor WebSocket (`wss://…/ws/anchor`).
+- `ZANE_CREDENTIALS_FILE`: where the token is saved; `zane` sets it to `~/.zane/credentials.json`.
 
-1) Anchor mints a short-lived JWT using `ZANE_ANCHOR_JWT_SECRET`.
-2) Anchor connects to:
-   - `wss://.../ws/anchor?token=<jwt>`
-3) Orbit verifies the JWT (issuer `zane-anchor`, audience `zane-orbit-anchor`).
+## Common problems
 
-### Anchor to app-server
-
-1) Anchor spawns `codex app-server`.
-2) Anchor sends an `initialize` JSON-RPC request with:
-   - `cwd` (from `ANCHOR_APP_CWD`)
-   - `clientInfo`
-
-## Required configuration
-
-Orbit auth:
-- `PASSKEY_ORIGIN`
-- `ZANE_WEB_JWT_SECRET`
-
-Orbit:
-- `ZANE_WEB_JWT_SECRET`
-- `ZANE_ANCHOR_JWT_SECRET` (required if Anchor connects remotely)
-
-Anchor:
-- `ZANE_ANCHOR_JWT_SECRET`
-- `ANCHOR_ORBIT_URL`
-- `ANCHOR_APP_CWD` (optional, defaults to `process.cwd()`)
-
-Client:
-- `AUTH_URL` (typically the same host as Orbit in self-host mode)
-
-## Common issues
-
-- `Orbit unavailable` in the client: `PASSKEY_ORIGIN` does not match your web origin, or `AUTH_URL` is incorrect.
-- `401` from Orbit WS: mismatched or missing JWT secret.
-- `Not initialized` JSON-RPC errors: app-server did not receive `initialize` or rejected params.
-- Wrong project files: `ANCHOR_APP_CWD` set to the wrong path.
-
-## Security notes
-
-- JWTs are sent in WS query params for browser compatibility; they may appear in logs.
-- User JWTs live in `localStorage` and last 7 days; server-side revocation requires calling `/auth/logout`.
-- Multiple users can register. The first user sees a streamlined setup screen; subsequent users see the normal login/register page.
+- **Anchor says authentication failed:** the saved session expired or was revoked. Run
+  `zane login`.
+- **`401` on the WebSocket:** the browser isn't signed in, or the page isn't on Orbit's origin.
+- **Passkey prompt fails on a new domain:** passkeys belong to the origin that created them.
+  Accounts made on one Orbit URL can't sign in on another.

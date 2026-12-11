@@ -4,7 +4,7 @@ Zane can be fully self-hosted on your own Cloudflare account. The `zane self-hos
 
 ## Prerequisites
 
-- **macOS** with [Bun](https://bun.sh) and [Codex CLI](https://github.com/openai/codex) installed
+- **macOS** with [Bun](https://bun.sh) and a recent [Codex CLI](https://github.com/openai/codex) installed and signed in
 - **A Cloudflare account** (the [free tier](https://www.cloudflare.com/plans/) is sufficient)
 - **Zane installed** via the [install script](installation.md)
 
@@ -12,16 +12,18 @@ The wizard will install [Wrangler](https://developers.cloudflare.com/workers/wra
 
 ## What gets deployed
 
-The wizard deploys two services to your Cloudflare account:
+One Cloudflare Worker, **Orbit**, which:
 
-| Service | Platform | Purpose |
-|---------|----------|---------|
-| **Orbit** | Cloudflare Worker + Durable Object | Passkey auth, JWT issuance, WebSocket relay between devices and Anchor |
-| **Web** | Cloudflare Pages | Static Svelte frontend |
+- serves the web app (built into `dist/`) from its own origin,
+- signs users in with passkeys (Better Auth) and Anchor with device login,
+- relays WebSocket traffic between your devices and Anchor through a Durable Object, and
+- sends push notifications.
 
-It also creates a shared **D1 database** (SQLite) for auth sessions and passkey credentials.
+It also creates a **D1 database** named `zane` for accounts, sessions, passkeys, device codes,
+rate limits and push subscriptions.
 
-Orbit uses two generated JWT secrets (`ZANE_WEB_JWT_SECRET` and `ZANE_ANCHOR_JWT_SECRET`) that are set as Cloudflare secrets automatically.
+The wizard generates `BETTER_AUTH_SECRET` and a VAPID key pair for push, and sets them as Orbit's
+Cloudflare secrets.
 
 ## Running the wizard
 
@@ -34,44 +36,44 @@ You can run this either:
 1. During `install.sh` when prompted, or
 2. Later from your terminal with `zane self-host`.
 
-The wizard walks through 10 steps:
+The wizard's steps:
 
-1. Validates local project files and required tools
-2. Checks for Wrangler and Cloudflare login
-3. Creates (or reuses) the D1 database
-4. Updates `wrangler.toml` files with the database ID
-5. Generates JWT and VAPID secrets
-6. Runs database migrations
-7. Deploys the Orbit worker and sets secrets
-8. Builds and deploys the web frontend to Pages
-9. Sets `PASSKEY_ORIGIN` and VAPID secrets
-10. Writes the Anchor `.env` with Orbit URLs and database ID
+0. Checks for an interactive terminal, Bun and OpenSSL
+1. Checks for Wrangler and your Cloudflare login
+2. Creates (or reuses) the D1 database
+3. Writes the database ID into `services/orbit/wrangler.jsonc`
+4. Generates the auth secret and VAPID keys
+5. Runs the database migration
+6. Builds the web app
+7. Deploys Orbit and sets its secrets
+8. Writes Anchor's `~/.zane/.env` with Orbit's URLs
 
-At the end, it prints your deployment URLs and next steps.
+At the end, it prints your app's URL and next steps.
 
 ## Failure behavior
 
-`zane self-host` now fails fast for critical deployment steps (migrations, worker deploy, Pages deploy, secret updates, final redeploy) and exits non-zero on failure.
+`zane self-host` fails fast on critical steps (migration, build, Orbit deploy, secrets) and exits non-zero on failure.
 
 If it fails, fix the reported issue and rerun `zane self-host`. The flow is designed to be safely rerunnable.
 
 ## After deployment
 
-1. Open your Pages URL (printed by the wizard) and create your account
-2. Run `zane start` to connect your local Anchor to your self-hosted Orbit
+1. Open the app URL printed by the wizard and create your account
+2. Run `zane start` to sign Anchor in and connect it to Orbit
+3. Optionally, set `ZANE_PROJECTS` in `~/.zane/.env` to your project folders (comma separated)
+   so Home shows their agents and repos. See [architecture.md](architecture.md#projects-and-agents).
 
 ## Updating a self-hosted deployment
 
-`zane update` now redeploys web + orbit automatically when self-host settings are present in `.env`.
+`zane update` rebuilds the web app, applies the database migration and redeploys Orbit when
+self-host settings are present in `.env`.
 
-If `zane update` fails on deploy, rerun the same command after fixing prerequisites (for example Wrangler auth), or redeploy manually:
+To redeploy by hand:
 
 ```bash
-# Redeploy orbit worker
-(cd ~/.zane/services/orbit && wrangler deploy)
-
-# Rebuild and redeploy web frontend
-(cd ~/.zane && bun run build && wrangler pages deploy dist --project-name zane)
+cd ~/.zane
+VAPID_PUBLIC_KEY=$(grep '^VAPID_PUBLIC_KEY=' .env | cut -d= -f2-) bun run build
+cd services/orbit && bunx wrangler deploy
 ```
 
 ## Architecture

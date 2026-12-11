@@ -1,44 +1,46 @@
 # Zane
 
-Zane lets you monitor and control [Codex CLI](https://github.com/openai/codex) sessions running on your Mac from your phone, tablet, or any browser. Start tasks, watch real-time output, approve file writes, and review diffs from a handheld web client while your agent runs locally.
+Zane lets you run your projects from your phone with a small crew of agents that work on your Mac through [Codex](https://github.com/openai/codex). Give an agent a task, watch it work, and approve or answer when it needs you. Tasks started in the Codex app, the CLI or an editor show up too.
 
 <p>
-  <img src="docs/assets/screenshots/home.png" alt="Home: start a task, recent sessions and usage" width="240" />
-  <img src="docs/assets/screenshots/inbox.png" alt="Inbox: approvals and questions waiting on you" width="240" />
-  <img src="docs/assets/screenshots/chat.png" alt="Chat: review changes and approve commands" width="240" />
+  <img src="docs/assets/screenshots/home.png" alt="Home: your agents, usage and recent tasks" width="240" />
+  <img src="docs/assets/screenshots/agent.png" alt="An agent: its job, tools and tasks" width="240" />
+  <img src="docs/assets/screenshots/chat.png" alt="A task: steps, changes and a command waiting for approval" width="240" />
 </p>
 
 ## Features
 
-- **Start tasks remotely** -- kick off Codex sessions from your phone
-- **Live streaming** -- watch agent output, reasoning, and diffs in real-time
-- **Approve or deny** -- handle permission prompts from anywhere
-- **Review diffs** -- inspect code changes per turn before they land
-- **Plan mode** -- review and approve plans before the agent writes code
-- **Push notifications** -- get notified on your phone for approvals and important session events
-- **No port forwarding** -- Anchor connects outbound to Cloudflare; no open ports on your Mac
-- **Passkey auth** -- WebAuthn passkeys, no passwords
-- **Self-host first** -- run Orbit and Pages in your own Cloudflare account
+- **Agents by project**: each project has agents with a job and their own tools, plus its repos
+- **Start tasks remotely**: from your phone, with photos if useful
+- **Live progress**: see each step in plain language, with commands, diffs and output when you want them
+- **Approve or answer**: handle permission prompts and questions from anywhere, with push notifications
+- **One Codex**: Zane joins the Codex app-server your Mac already runs, so tasks started anywhere can be continued from the phone
+- **Plan mode**: review and approve plans before the agent writes code
+- **No port forwarding**: Anchor connects out to Cloudflare; no open ports on your Mac
+- **Passkey auth**: no passwords
+- **Self-host first**: run Orbit in your own Cloudflare account
 
 ## How it works
 
 ```
    Phone / Browser
          |
-         | HTTPS + WebSocket
+         | Zane API over WebSocket
          ↓
-   Orbit (Cloudflare Workers)
+   Orbit (Cloudflare Worker)
          ↑
-         | WebSocket
+         | WebSocket (outbound from the Mac)
          ↓
-   Anchor (local daemon)
+   Anchor (on your Mac)
          |
-         | JSON-RPC over stdio
+         | app-server protocol over a Unix socket
          ↓
-   Codex app-server
+   Codex app-server daemon
 ```
 
-**Anchor** is a lightweight daemon on your Mac that spawns `codex app-server` and relays structured JSON-RPC messages. **Orbit** is a Cloudflare Worker + Durable Object that handles passkey auth, push notification fan-out, and WebSocket relay between your devices and Anchor. The **web client** is a static Svelte app on Cloudflare Pages.
+**Anchor** runs on your Mac. It joins the Codex app-server daemon and gives phones a small API of their own: tasks, messages and requests waiting on you. Phones never talk to Codex directly. **Orbit** is a Cloudflare Worker and Durable Object that serves the web app, signs you in with passkeys, relays between your devices and Anchor, and sends push notifications. The **web app** is a Svelte PWA.
+
+See [architecture](docs/architecture.md) for the details.
 
 ## Quick start
 
@@ -46,7 +48,7 @@ Zane lets you monitor and control [Codex CLI](https://github.com/openai/codex) s
 
 - macOS (Apple Silicon or Intel)
 - [Bun](https://bun.sh) 1.2 or later (`bun upgrade` to update)
-- [Codex CLI](https://github.com/openai/codex) installed and authenticated
+- A recent [Codex CLI](https://github.com/openai/codex), installed and signed in
 
 ### Install
 
@@ -54,7 +56,7 @@ Zane lets you monitor and control [Codex CLI](https://github.com/openai/codex) s
 curl -fsSL https://raw.githubusercontent.com/cospec-ai/zane/main/install.sh | bash
 ```
 
-The installer now prompts whether to run self-host deployment immediately or skip and run it later.
+The installer asks whether to run self-host deployment now or later.
 
 ### Run
 
@@ -74,7 +76,9 @@ On first run:
 1. A device code appears in your terminal.
 2. A browser window opens for authentication.
 3. You sign in with your passkey.
-4. Anchor connects to Orbit and is ready for commands from the web client.
+4. Anchor connects to Codex and Orbit, and is ready for your phone.
+
+To see your projects and their agents on Home, set `ZANE_PROJECTS` in `~/.zane/.env` (see [installation](docs/installation.md#projects-and-agents)).
 
 This path deploys and uses your own Cloudflare account, and is the current generally available setup. Managed Orbit access is currently waitlist-only.
 
@@ -87,11 +91,10 @@ If your devices are on a trusted private network (e.g., Tailscale, WireGuard, or
          |
          | WebSocket (no auth)
          ↓
-   Anchor (local daemon)
+   Anchor (on your Mac)
          |
-         | JSON-RPC over stdio
          ↓
-   Codex app-server
+   Codex app-server daemon
 ```
 
 ### Setup
@@ -146,7 +149,7 @@ Local mode activates automatically when no `AUTH_URL` is configured — no sign-
 - **Local development** — testing without Cloudflare deployment
 - **Air-gapped environments** — no external network access
 
-> **Security note:** Local mode has no authentication. Only use on networks you trust.
+> **Security note:** Local mode has no authentication, and Anchor listens on every network interface. Anyone who can reach port 8788 can start tasks and answer approvals. Only use it on networks you trust (see [security](docs/security.md)).
 
 ## CLI
 
@@ -166,10 +169,10 @@ Local mode activates automatically when no `AUTH_URL` is configured — no sign-
 |-----|-------------|
 | [Installation](docs/installation.md) | Detailed install and setup guide |
 | [Self-Hosting](docs/self-hosting.md) | Deploy to your own Cloudflare account |
-| [Architecture](docs/architecture.md) | System design, components, and data flows |
-| [Auth](docs/auth.md) | Passkey authentication and JWT details |
-| [Events](docs/events.md) | JSON-RPC protocol reference |
-| [Security](docs/security.md) | Threat model and security controls |
+| [Architecture](docs/architecture.md) | How the phone, Orbit, Anchor and Codex fit together |
+| [Zane API](docs/api.md) | Every method and event between phone and Anchor |
+| [Auth](docs/auth.md) | Passkeys, sessions and device login |
+| [Security](docs/security.md) | What's protected, and known limitations |
 | [Repo Structure](docs/repo-structure.md) | Project directory layout |
 | [Vision](docs/vision.md) | Product vision and design principles |
 

@@ -1,80 +1,85 @@
 # Security
 
-## Threat Model
-- Unauthorized remote control of the local machine.
-- Session hijacking or replay via leaked JWT or refresh token.
-- Exposure of sensitive data in logs or prompts.
-- Abuse of the Anchor local API (if reachable beyond localhost).
+## What Zane protects against
 
-## Baseline Controls
+- Someone else controlling the agent on your Mac, or reading its work.
+- A stolen or replayed session.
+- A phone, or anything pretending to be one, doing more on the Mac than Zane allows.
+- Secrets ending up in logs.
 
-### Authentication
-- Users authenticate via WebAuthn passkeys.
-- Orbit auth endpoints issue short-lived JWTs (1 hour) signed with `ZANE_WEB_JWT_SECRET` (issuer `zane-auth`, audience `zane-web`).
-- Refresh tokens (7 days) are issued alongside access JWTs. Only the SHA-256 hash is stored server-side.
-- Refresh token rotation: each refresh atomically revokes the old session and mints a new one, preventing replay.
-- The client auto-refreshes the access JWT 60 seconds before expiry.
-- `verifySession` checks the DB for `revoked_at` on every request, so server-side revocation is immediate.
-- Multiple users can register via passkeys.
+## Controls
 
-### Anchor Authentication
-- Anchor authenticates via a device code flow (`/auth/device/code` → `/auth/device/authorise` → `/auth/device/token`).
-- On successful device login, Orbit returns `ZANE_ANCHOR_JWT_SECRET` over HTTPS.
-- Anchor stores credentials in `~/.zane/credentials.json` with `0600` permissions.
-- Anchor mints short-lived JWTs (5 minutes) signed with `ZANE_ANCHOR_JWT_SECRET` (issuer `zane-anchor`, audience `zane-orbit-anchor`).
-- Orbit validates both web and anchor token types based on audience and issuer.
+### Sign-in (Orbit)
 
-### Transport
-- HTTPS/WSS via Cloudflare (TLS).
-- Anchor only opens outbound connections to Cloudflare.
+- Passkeys only, through Better Auth. See [auth.md](auth.md).
+- The web session is an HttpOnly cookie, so page scripts can't read it. Sessions last 90 days.
+- Anchor signs in with the OAuth device flow and keeps a session token in
+  `~/.zane/credentials.json` (mode `0600`).
+- Every WebSocket upgrade is checked with Better Auth. Browser sockets must come from Orbit's own
+  origin, so other sites can't open one with your cookie.
+- Better Auth's rate limiting is on, stored in D1, with tighter limits (10 a minute) on the device
+  login endpoints.
+- Each user has their own Durable Object, so one user's traffic never reaches another's devices.
 
-### Anchor Hardening
-- **BUG: The local HTTP API does not bind to `127.0.0.1`.** `Bun.serve()` has no `hostname` parameter, so it defaults to `0.0.0.0` (all interfaces).
-- **BUG: The local WebSocket (`/ws/anchor`) has no authentication.** Any process that can reach the port can connect and send commands.
+### What a phone can do (Anchor)
 
-### Session Safety
-- Three permission presets: Cautious (`on-request` + `read-only`), Standard (`on-request` + `workspace-write`), and Autonomous (`never` + `danger-full-access`).
-- Standard is the default — risky actions require user approval.
-- Autonomous mode disables all approval prompts.
-- Approval requests are exposed to the client in real time.
+- Phones speak only the Zane API. `rpc/router.ts` maps each `zane.*` method to a function and
+  refuses everything else, so no phone can call Codex directly: not `thread/start` with its own
+  settings, not `command/exec`, not config or file-system methods.
+- Anchor decides every task's settings. Approval policy is always `on-request`, and the sandbox is
+  at most `workspace-write`. Full disk access is refused whatever a phone asks for.
+- An agent's instructions and tools are read from its folder on disk when a task starts. The phone
+  only says where the task runs.
+- Photos sent to a task must be files Anchor saved itself (`~/.local/share/zane/uploads`).
+- `zane.images.read` returns images only from the task's folder, Codex's generated images, the
+  uploads folder or temporary folders, checked after resolving symlinks.
 
-### Logging & Persistence
-- Cloudflare Workers observability is enabled — `console.log` output goes to Cloudflare's logging infrastructure.
-- No application-level secret redaction is implemented.
-- Avoid sending environment variables or local file contents unless requested.
+### Codex
 
-### Data Isolation
-- Orbit creates one Durable Object per `userId`.
-- Push notification subscriptions (endpoint, keys) are stored per user in D1.
+- Anchor joins the Codex app-server daemon that the Codex app and CLI use. Codex reads its own
+  `~/.codex/config.toml`, so settings such as `approvals_reviewer = "auto_review"` apply to Zane's
+  tasks too: Codex's reviewer may approve a request before it reaches the phone.
+- The daemon sends approvals to every client attached to a task and takes the first answer. A
+  phone can therefore answer for a task started in the terminal while Zane has it open. Zane never
+  answers anything else on another client's behalf.
 
-### Security Headers
-- Static site: HSTS, `X-Frame-Options: DENY`, CSP with `frame-ancestors 'none'`, `Permissions-Policy` denying camera/mic/geo.
-- API responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`.
+### Transport and hosting
 
-### CORS
-- Orbit auth and relay endpoints validate origins against `PASSKEY_ORIGIN` / `ALLOWED_ORIGIN`.
-- `localhost` and `127.0.0.1` are always allowed regardless of the configured origin.
+- Phones reach Orbit over HTTPS and WSS. Anchor only opens outbound connections, so the Mac needs
+  no open ports.
+- The web app is served with strict headers (`public/_headers`): a content security policy that
+  allows only Zane's own scripts, `frame-ancestors 'none'`, HSTS, `nosniff`, and no camera,
+  microphone or location access.
 
-## Known Limitations
-- JWT and refresh token leakage on the client device (both stored in `localStorage`).
-- JWTs sent in WebSocket query params may appear in server logs.
-- Logs may contain sensitive info if the user requests it.
-- No E2E encryption between client and Anchor (Cloudflare terminates TLS).
-- `~/.zane/credentials.json` stores `ZANE_ANCHOR_JWT_SECRET` in plaintext.
-- `ZANE_ANCHOR_JWT_SECRET` is transmitted over HTTPS during device login — a single long-lived secret that lets the Anchor mint JWTs indefinitely.
-- No rate limiting on any endpoint (login, device code polls, refresh, WebSocket connections).
-- CORS always-allow-localhost could be a concern on shared machines.
-- Durable Object challenge store uses a single instance (`idFromName("default")`) for all concurrent auth operations.
+## Known limitations
 
-## Planned Improvements
-- Bind Anchor local API to `127.0.0.1` and add authentication to the local WebSocket.
-- Optional E2E encryption using per-session keys.
-- Cloudflare Access policy for extra protection.
-- Rate limiting on auth and WebSocket endpoints.
-- Command allowlisting (sandbox modes exist but are delegated to Codex).
+- **Anchor's local server listens on every network interface, and its WebSocket has no
+  authentication.** `Bun.serve()` is started without a hostname, so port 8788 is reachable from
+  the local network. Anyone who can reach it can use the whole Zane API: list and read tasks,
+  start tasks and answer their approvals, browse folder names, read images in task folders, create
+  agents and add tools. Within the limits above (no full disk access, approvals on request), that
+  is still control of the agent. Use local mode only on networks you trust, and block the port
+  otherwise.
+- Cloudflare terminates TLS, so Orbit could read the traffic it relays. There's no end-to-end
+  encryption between phone and Mac.
+- `~/.zane/credentials.json` holds a 90-day session token in plain text. Anyone who reads it can
+  connect as your Anchor until the session expires or is revoked.
+- Photos sent from the phone stay in `~/.local/share/zane/uploads`. Nothing deletes them.
+- Cloudflare Workers observability is on, so Orbit's logs (such as WebSocket upgrades with user ids)
+  are kept by Cloudflare. Message contents aren't logged.
 
-## Operational Guidance
-- Rotate JWT secrets if any device is compromised.
-- Call `/auth/logout` to revoke sessions server-side.
-- Each user's Anchor connects with their own credentials. Do not share Anchor credentials across users.
-- Protect `~/.zane/credentials.json` — it contains the Anchor JWT signing secret.
+## Planned
+
+- Bind Anchor to `127.0.0.1` by default, and require a token for local mode.
+- A Settings screen listing signed-in devices, with a way to sign each out.
+- Delete old uploads.
+- Optional end-to-end encryption between phone and Mac.
+
+## Operational guidance
+
+- Signing out in Settings ends that device's session only. Zane has no screen yet for revoking
+  another device's session, so a lost phone stays signed in until its session expires.
+- If the Mac's credentials leak, delete `~/.zane/credentials.json` and run `zane login`. The old
+  token stays valid until it expires.
+- Don't share Anchor credentials between people; each person's Anchor should sign in as them.
+- Review `approvals_reviewer` in `~/.codex/config.toml`: it decides how often you're asked at all.

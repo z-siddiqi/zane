@@ -1,23 +1,24 @@
 # Code Style Rules
 
-You are working on a Svelte 5 app with Vite, plus Cloudflare Workers and a local Bun service.
+You are working on a Svelte 5 app with Vite, plus a Cloudflare Worker (Orbit) and a local Bun service (Anchor).
 
 ## Tech Stack
 
 - **Frontend**: Svelte 5 + Vite
 - **Routing**: `sv-router`
 - **State**: Svelte 5 runes (`$state`, `$derived`, `$effect`)
-- **Auth**: WebAuthn passkeys (Auth worker), JWTs
-- **Workers**: Cloudflare Workers + D1
-- **Local bridge**: Bun (Anchor)
+- **Auth**: Better Auth with passkeys, in Orbit
+- **Worker**: Cloudflare Workers + Durable Objects + D1 (Orbit)
+- **Local service**: Bun (Anchor), on the Codex app-server daemon
 
 ## Project Structure
 
 ```
 src/             # Svelte UI
-services/        # Cloudflare Workers + Anchor
-migrations/      # D1 SQL migrations
-.docs/           # Project docs
+shared/          # Zane API types, shared by all three parts
+services/        # Orbit (Worker) + Anchor (Bun)
+migrations/      # D1 SQL schema
+docs/            # Project docs
 ```
 
 ## Imports
@@ -55,15 +56,15 @@ Use `import type` for type-only imports.
 - Override layout gaps with `--stack-gap`, `--row-gap`, or `--split-gap` on the component class when needed
 - Component styles stay in `<style>` blocks; keep `src/global.css` limited to global resets and imports
 
-## Workers (Auth/Orbit)
+## Worker (Orbit)
 
-- Use standard Web APIs (no Node-only APIs)
-- Keep CORS helpers in `services/auth/src/utils.ts`
-- Use JWT verify/sign with `jose` in Auth; raw `crypto.subtle` in Orbit
+- Use standard Web APIs where possible (`nodejs_compat` is on, for Better Auth)
+- Auth goes through Better Auth in `services/orbit/src/auth.ts`; don't hand-roll tokens
 
 ## Bun (Anchor)
 
-- Keep process/env wiring in `services/anchor/src/index.ts`
+- Keep env in `services/anchor/src/config.ts` and startup in `services/anchor/src/index.ts`
+- Phones get only `zane.*` methods; never pass engine protocol through to them
 - Avoid adding new dependencies unless necessary
 
 ## Do NOT

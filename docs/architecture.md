@@ -1,155 +1,119 @@
 # Architecture
 
-## High-Level Diagram
+## Overview
 
 ```
-      Web Client (mobile)
-              |
-              | HTTPS + WebSocket
-              v
-       Orbit (control plane)
-              |
-              | WebSocket relay (outbound from Mac)
-              v
-   Anchor (local bridge, macOS)
-              |
-              | JSON-RPC over stdio
-              v
-        codex app-server
+ Phone / browser (web app)
+        │  Zane API: zane.* requests and events, over WebSocket
+        ▼
+ Orbit (Cloudflare Worker + Durable Object)      only when you're away from the Mac
+        │  relays messages, sends push notifications
+        ▼
+ Anchor (Bun, on your Mac)
+        │  owns tasks; talks to an engine
+        ▼
+ Codex app-server daemon (shared with the Codex app, CLI and editors)
 ```
 
-## Components
+The phone speaks only the Zane API. Anchor translates it to whichever agent runs the work. Today
+that is Codex, through its app-server, whose model (tasks made of turns made of items, plus
+requests that wait on the user) shapes the API. Another engine, such as an ACP agent, could be
+added behind the same interface without the phone changing.
 
-### 1) Anchor (local bridge, macOS)
-Responsibilities:
-- Start and manage a `codex app-server` process.
-- Relay JSON-RPC messages between the web client and app-server.
-- Accept input/keystrokes from the remote client.
-- Handle approvals using app-server request/response flow.
-Process model:
-- Single `codex app-server` process with multiple threads (one per session).
+`shared/api.ts` is the contract between all three: tasks, messages, requests, answers, options and
+event names.
 
-Tech:
-- Bun runtime.
-- JSON-RPC line protocol (JSONL over stdio).
-- JWT auth to connect to Orbit.
+## Anchor
 
-### 2) Orbit (control plane)
-Responsibilities:
-- Handle passkey authentication and issue JWTs for web clients.
-- Authenticate clients (via user JWT) and Anchor (via service JWT).
-- Create a Durable Object per user (`idFromName(userId)`). All threads for a user share one DO.
-- Relay WebSocket messages between Anchor and client, routed by thread subscription.
+Anchor runs on the Mac and is the only part that does work. From the bottom up:
 
-Tech:
-- Cloudflare Workers + Durable Objects + D1.
-- WebAuthn for passkey auth.
+| Layer | Files | Job |
+|---|---|---|
+| Codex connection | `app-server.ts` | Connects to the Codex app-server daemon over its Unix socket (WebSocket), starting it with `codex app-server daemon start` if needed. Reconnects with backoff if the daemon restarts. Only the engine sees Codex's messages. |
+| Engine | `engine.ts`, `engines/codex/` | The `Engine` interface, and `CodexEngine`, which maps Codex's protocol to Zane's: tasks, messages, requests, answers, plus models, skills, file search and the account. `items.ts` holds the pure translators. |
+| Tasks | `tasks.ts` | The Zane API. Keeps each open task's turns, messages and waiting requests, applies the engine's events, and sends phones batched `zane.task.updated` changes. Enforces policy: no full disk access, photos only from Anchor's uploads folder, and an agent's tools and instructions read from disk. |
+| Local features | `rpc/projects.ts`, `rpc/tools.ts`, `rpc/images.ts`, `rpc/fs.ts` | Projects and agents on disk, ChatGPT tools, photos, folder browsing. |
+| Router | `rpc/router.ts` | The one entry point for phones. Each `zane.*` method maps to a function; anything else is refused, so a phone can never reach Codex directly. |
+| Connections | `http.ts`, `orbit.ts`, `config.ts`, `auth/` | Phones connect directly (`http.ts`, local mode) or through Orbit (`orbit.ts`). `broadcast()` sends an event to both. `auth/` handles device login to Orbit. |
 
-### 3) Web Client (Mobile Web)
-Responsibilities:
-- Authenticate via passkeys.
-- Show list of threads and live output.
-- Send approvals and input.
-- Reconnect on network loss.
+### Sharing the Codex daemon
 
-Tech:
-- Bun + Vite + Svelte.
-- WebSocket client with reconnection logic.
-Hosting:
-- Static build deployed to Cloudflare Pages.
+Codex keeps one app-server daemon per Mac, used by the Codex app, the CLI and editors. Anchor joins
+it as another client instead of running its own copy. As a result:
 
-## Data Flows
+- Tasks started anywhere appear on Home live, because the daemon tells every client about every
+  task's start and status.
+- Opening a task joins it, even mid-turn. Anchor reads the running turn from the live task, since
+  stored history lacks unfinished items.
+- Tasks keep running while Anchor restarts. After a reconnect, Anchor reloads its open tasks.
+- The daemon sends a request (an approval or a question) to every client attached to the task and
+  takes the first answer. Anchor answers only what the user can answer; dynamic tools, sign-in and
+  attestation belong to the client that set them up.
+- Codex reads `~/.codex/config.toml` as usual. If it sets `approvals_reviewer = "auto_review"`,
+  Codex's reviewer decides most approvals before they reach the phone.
 
-### A) Authentication
-1. Client registers/logs in via passkey at Orbit auth endpoints.
-2. Orbit returns a JWT (stored in localStorage).
-3. Client uses JWT to connect to Orbit.
+### Projects and agents
 
-### B) Session (from Web Client)
-1. Client connects to Orbit WebSocket with JWT.
-2. Orbit verifies JWT and routes the socket to the user's Durable Object.
-3. Client sends `orbit.subscribe` with a `threadId` to receive events for that thread.
-4. Anchor connects to Orbit WebSocket with its own service JWT (same DO, same user).
-5. Client sends `thread/start` and `turn/start` JSON-RPC calls.
-6. DO forwards JSON-RPC to Anchor; Anchor relays to `codex app-server`.
-7. App-server notifications are routed back to clients subscribed to the thread.
-
-### C) Approval Flow
-1. `codex app-server` emits `item/*/requestApproval` JSON-RPC request.
-2. Anchor forwards to client via WebSocket.
-3. Client responds with `{ "decision": "accept" | "decline" }`.
-4. Anchor forwards the decision to app-server.
-
-## Message Protocol (JSON over WebSocket)
-
-For MVP, Anchor relays `codex app-server` JSON-RPC messages directly over WebSocket.
-This avoids PTY parsing and provides structured events (command output, file diffs,
-approvals). The web client can use the generated schema from:
+`ZANE_PROJECTS` lists project folders, comma separated. Each project keeps Zane's files in
+`.zane/`:
 
 ```
-codex app-server generate-ts --out DIR
+project/
+├── .zane/
+│   ├── PROJECT.md            # brief: its heading names the project; sent to every task in it
+│   └── agents/
+│       └── writer/
+│           ├── AGENTS.md     # heading is the agent's name, first line its job
+│           └── tools.json    # the only tools its tasks may use, e.g. ["gmail", "mac:stripe"]
+└── repo-a/, repo-b/ …        # a project is a repo, or a folder of repos
 ```
 
-Orbit adds its own control messages:
-- `orbit.hello` — sent to each socket on connect
-- `anchor.hello` — sent by Anchor with hostname/platform metadata
-- `orbit.subscribe` / `orbit.unsubscribe` — thread subscription management
-- `orbit.list-anchors` / `orbit.anchors` — connected device listing
-- `orbit.anchor-connected` / `orbit.anchor-disconnected` — device status notifications
-- `ping` / `pong` — WebSocket keepalives
+A task started in an agent's folder is that agent's task. Anchor reads the brief and tools from
+disk when the task starts, so a phone can't give a task other instructions or tools.
 
-## Orbit Endpoints
+## Orbit
 
-### `GET /ws/client`
-WebSocket endpoint for the web client. Requires JWT with `zane-web` audience.
+A Cloudflare Worker that serves the web app, handles sign-in, and relays between phones and
+Anchors. One Durable Object (`OrbitRelay`) per user holds that user's sockets.
 
-### `GET /ws/anchor`
-WebSocket endpoint for Anchor. Requires JWT with `zane-orbit-anchor` audience.
+- **Phone to Anchor:** requests are forwarded to the Anchor that has the task (or the most recent
+  one), with the request id rewritten (`relay/rpc-route.ts`) so the reply returns to that phone.
+- **Anchor to phones:** `zane.task.updated` goes to phones that have the task open (subscribed
+  with `orbit.subscribe`); every other event goes to all the user's phones.
+- **Push:** when `zane.task.waiting` passes through, Orbit sends a web push to the user's devices.
+- **Sign-in:** Better Auth with passkeys (`auth.ts`). The web app uses an HttpOnly session cookie;
+  Anchor uses a bearer session token from device login. See [auth.md](auth.md).
 
-## Auth Endpoints (served by Orbit)
+Storage is D1: Better Auth's tables, and push subscriptions.
 
-### `GET /health`
-Health check.
+## Web app
 
-### `GET /auth/session`
-Validate current JWT and return session info.
+A static Svelte 5 app in `src/`, served by Orbit (or by Vite in local mode).
 
-### `POST /auth/register/options`
-Start passkey registration (returns WebAuthn options).
+- `lib/socket.svelte.ts`: the WebSocket, with requests, reconnects and task subscriptions.
+- `lib/tasks.svelte.ts`: Home's task list and the open task. It applies Anchor's updates and holds
+  almost no logic of its own.
+- Smaller stores: models, account, projects, tools, auth, Macs, notifications.
+- Pure helpers, tested without a browser: `home.ts` (who owns a task, Home's sections, usage),
+  `labels.ts` (plain-language step titles), `runtime-controls.ts` (task options).
+- Screens in `routes/`: Home, Tasks (one agent's or folder's history), Chat (one task), Settings,
+  Tools, sign-in pages.
 
-### `POST /auth/register/verify`
-Complete passkey registration and return JWT.
+## A message's journey
 
-### `POST /auth/login/options`
-Start passkey login (returns WebAuthn challenge).
+1. The phone sends `zane.task.send { taskId, text, images }`, through Orbit or directly.
+2. `rpc/router.ts` hands it to `tasks.ts`, which shows it at once as a "sending" message and asks
+   the engine to send it.
+3. `CodexEngine` starts a turn (or steers the running one) with Codex, passing the message's id
+   so Codex's recorded copy replaces the "sending" one.
+4. Codex's notifications come back through the engine as events. `tasks.ts` applies them and sends
+   `zane.task.updated` every 100 ms while there are changes.
+5. If Codex asks for approval, the engine holds the request and `tasks.ts` sends
+   `zane.task.waiting`, which Orbit turns into a push. The phone answers with `zane.task.answer`.
 
-### `POST /auth/login/verify`
-Complete passkey login and return JWT.
+See [api.md](api.md) for every method and event.
 
-### `POST /auth/logout`
-Revoke the current session.
+## Local mode
 
-### `POST /auth/device/code`
-Request a device code for CLI authentication.
-
-### `POST /auth/device/token`
-Poll for a JWT after device code authorisation.
-
-### `POST /auth/device/authorise`
-Authorise a pending device code from the web client.
-
-## Durable Object State (per user)
-
-The `OrbitRelay` DO manages all sockets for a single user. Internal state:
-- `clientSockets` — map of client WebSockets to their subscribed thread IDs
-- `anchorSockets` — map of Anchor WebSockets to their subscribed thread IDs
-- `anchorMeta` — metadata (hostname, platform, connection time) per Anchor socket
-- `threadToClients` / `threadToAnchors` — reverse index for fast thread-scoped routing
-
-## Security
-- Passkey auth for users (WebAuthn).
-- JWT tokens for session management.
-- Separate secrets for user JWTs and Anchor service JWTs.
-- All traffic is TLS over Cloudflare.
-
-See `docs/auth.md` and `docs/security.md` for details.
+Without Orbit, the web app connects straight to Anchor's WebSocket on port 8788. Use it only on a
+network you trust (see [security.md](security.md)).

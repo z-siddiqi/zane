@@ -1,12 +1,12 @@
 # Installing Zane
 
-Zane runs a local Anchor service on your Mac that connects to Orbit (the hosted control plane) so you can supervise Codex sessions remotely.
+Zane runs a local service, Anchor, on your Mac. Anchor connects to Orbit, which you deploy to your own Cloudflare account, so you can run your agents and Codex tasks from your phone.
 
 ## Requirements
 
 - macOS (Apple Silicon or Intel)
 - [Bun](https://bun.sh) runtime
-- [Codex CLI](https://github.com/openai/codex) installed
+- A recent [Codex CLI](https://github.com/openai/codex), installed and signed in (`codex login`). Anchor uses Codex's app-server daemon (`codex app-server daemon`), and starts it if needed.
 
 ## Install
 
@@ -42,7 +42,19 @@ Start Anchor:
 zane start
 ```
 
-Anchor connects to Orbit and waits for commands from the web client. Open the Zane web app in your browser to start supervising sessions.
+Anchor connects to Codex and to Orbit. Open the Zane web app on your phone to start tasks and see what's waiting on you.
+
+### Projects and agents
+
+To see your projects on Home, list their folders in `~/.zane/.env`:
+
+```bash
+ZANE_PROJECTS=/Users/you/Projects/acme,/Users/you/Projects/blog
+```
+
+Each project's agents live in `.zane/agents/` inside it, and can be created from the app. See
+[architecture.md](architecture.md#projects-and-agents) for the layout. Restart `zane start` after
+changing `.env`.
 
 ## CLI Commands
 
@@ -65,7 +77,7 @@ Check that everything is configured correctly:
 zane doctor
 ```
 
-This checks for Bun, Codex CLI, Anchor source, dependencies, `.env` configuration, credentials, and whether Anchor is running.
+This checks for Bun, the Codex CLI and its daemon, Anchor's source and dependencies, `.env`, credentials, and whether Anchor is running.
 
 ## Updating
 
@@ -73,7 +85,7 @@ This checks for Bun, Codex CLI, Anchor source, dependencies, `.env` configuratio
 zane update
 ```
 
-This resets local repo changes, pulls the latest code, reinstalls Anchor dependencies, and redeploys Cloudflare services when self-host settings are present.
+This discards local changes in `~/.zane`, pulls the latest code, reinstalls dependencies, and redeploys Orbit when self-host settings are present. Restart `zane start` afterwards.
 
 ## Self-hosting
 

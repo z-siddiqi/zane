@@ -1,6 +1,8 @@
 # Anchor
 
-Local bridge that runs `codex app-server` and relays JSON-RPC over WebSocket.
+Runs on the Mac. Joins the Codex app-server daemon and serves the Zane API to phones, directly
+(local mode) or through Orbit. See [architecture](../../docs/architecture.md) and the
+[Zane API](../../docs/api.md).
 
 ## Run
 
@@ -12,23 +14,23 @@ bun run dev
 
 Requirements:
 
-- Codex CLI installed and authenticated (`codex login`)
-- `codex app-server` available on PATH
+- A recent Codex CLI, signed in (`codex login`). Anchor runs `codex app-server daemon start`, which
+  does nothing if the daemon is already running, and connects to its socket.
 
 ## Configuration
 
-Env is loaded from the repo root `.env` via the run scripts.
+`zane start` loads `~/.zane/.env`.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `ANCHOR_PORT` | `8788` | Local WebSocket server port |
-| `ANCHOR_ORBIT_URL` | _(empty)_ | Orbit relay URL (e.g. `wss://orbit.<domain>.workers.dev/ws/anchor`) |
-| `AUTH_URL` | _(empty)_ | Auth endpoint base URL (served by Orbit) for device code login |
-| `ZANE_ANCHOR_JWT_SECRET` | _(empty)_ | Shared secret for Orbit service-to-service auth |
-| `ANCHOR_JWT_TTL_SEC` | `300` | JWT token lifetime in seconds |
-| `ANCHOR_APP_CWD` | `process.cwd()` | Working directory sent to app-server during init |
-| `ZANE_CREDENTIALS_FILE` | `~/.zane/credentials.json` | Path to stored login credentials |
+| `ANCHOR_PORT` | `8788` | Local HTTP and WebSocket port |
+| `ANCHOR_ORBIT_URL` | _(empty)_ | Orbit's Anchor WebSocket (`wss://…/ws/anchor`). Empty for local mode. |
+| `AUTH_URL` | _(empty)_ | Orbit's URL, for device login |
+| `ZANE_PROJECTS` | _(empty)_ | Project folders, comma separated |
+| `ZANE_CREDENTIALS_FILE` | _(empty)_ | Where the session token is saved; `zane` sets it to `~/.zane/credentials.json` |
+| `ZANE_FORCE_LOGIN` | _(empty)_ | `1` signs in again even with saved credentials (`zane login`) |
 
-## WebSocket endpoint
+## Endpoints
 
-- `ws://localhost:8788/ws/anchor`
+- `ws://localhost:8788/ws`: the Zane API, for phones in local mode
+- `GET /health`: `{ status, codex, orbit, uptime, port }`

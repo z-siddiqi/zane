@@ -77,7 +77,6 @@ ensure_env_file() {
 ANCHOR_PORT=8788
 ANCHOR_ORBIT_URL=
 AUTH_URL=
-ANCHOR_APP_CWD=
 ENVEOF
   warn ".env.example not found; created a minimal .env file."
 }

@@ -29,32 +29,29 @@ const count = $state(0);
 const doubled = $derived(count * 2);
 ```
 
-## WebSocket Connect (client)
+## Calling Anchor (client)
 
 ```ts
-socket.connect(config.url, auth.token);
+const view = await socket.request<TaskView>("zane.task.open", { taskId });
 ```
 
-## Orbit Auth (Worker)
+## Adding a Zane method (Anchor)
+
+Add the types to `shared/api.ts`, then a function in `services/anchor/src/rpc/` (or a handler in
+`tasks.ts` for anything about tasks) and its line in `rpc/router.ts`. Throw an `Error` with a
+message the user can read; the router turns it into a reply.
 
 ```ts
-const provided = req.headers.get("authorization") ?? "";
-```
-
-## Anchor Initialize
-
-```ts
-const initPayload = {
-  method: "initialize",
-  params: {
-    cwd: ANCHOR_APP_CWD,
-    clientInfo: { name: "zane-anchor", version: "dev", platform: process.platform },
-  },
+const local: Record<string, Handler> = {
+  "zane.folders.list": listFolders,
 };
 ```
 
-## Auth Logout (client)
+## Engine events (Anchor)
+
+Engines report changes as `TaskEvent`s; `tasks.ts` applies them. Keep engine-specific protocol
+inside `engines/<name>/`, and keep translators pure so they can be tested.
 
 ```ts
-await fetch(apiUrl("/auth/logout"), { method: "POST", headers: authHeaders });
+emit({ type: "message", taskId, turnId, message });
 ```
