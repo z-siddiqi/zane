@@ -72,7 +72,7 @@
     return files.map((file) => file.path);
   }
 
-  function send(text: string, images: string[]) {
+  function send(text: string, images: string[] = []) {
     if (!threadId) return;
     error = null;
     if (turnActive) {
@@ -113,9 +113,9 @@
       {#if owner?.agent}<AgentGlyph name={agent} size={40} />{:else}<FolderIcon size={40} />{/if}
     {/snippet}
     {#snippet trailing()}
-      <a class="trace-link" href="/thread/{threadId}/trace">
-        <span class={["dot", request ? "waiting" : turnActive && "running"]}></span>Trace
-      </a>
+      <span class="status">
+        <span class={["dot", request ? "waiting" : turnActive && "running"]}></span>{request ? "Waiting" : turnActive ? "Working" : "Idle"}
+      </span>
     {/snippet}
   </TopBar>
 
@@ -148,7 +148,7 @@
           onApprove={() => approvePlan(block.message.id)}
         />
       {:else if block.message.kind === "diff"}
-        <DiffCard diff={block.message.text} href="/thread/{threadId}/trace" />
+        <DiffCard diff={block.message.text} />
       {:else}
         <Message message={block.message} />
         {#if block.message.delivery && block.message.delivery.status !== "sending" && threadId}
@@ -254,7 +254,7 @@
     gap: var(--space-sm);
   }
 
-  .trace-link {
+  .status {
     height: 36px;
     display: flex;
     align-items: center;
@@ -265,7 +265,6 @@
     color: var(--text);
     font-size: var(--text-sm);
     font-weight: 500;
-    text-decoration: none;
   }
 
   .dot {

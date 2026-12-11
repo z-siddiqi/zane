@@ -3,10 +3,9 @@
 
   interface Props {
     diff: string;
-    href: string;
   }
 
-  const { diff, href }: Props = $props();
+  const { diff }: Props = $props();
   const PREVIEW_LINES = 3;
 
   const stats = $derived(diffStats(diff));
@@ -15,11 +14,11 @@
   );
 </script>
 
-<a class="card" {href}>
-  <span class="head">
+<details class="card">
+  <summary class="head">
     <span>{stats.files} {stats.files === 1 ? "file" : "files"} changed</span>
     <span class="mono"><span class="added">+{stats.added}</span> <span class="removed">−{stats.removed}</span></span>
-  </span>
+  </summary>
   {#if preview.length}
     <span class="preview">
       {#each preview as line, i (i)}
@@ -27,7 +26,8 @@
       {/each}
     </span>
   {/if}
-</a>
+  <pre class="preview patch">{#each diff.split("\n") as line, i (i)}<span class={{ added: /^\+(?!\+\+)/.test(line), removed: /^-(?!--)/.test(line) }}>{line}</span>{"\n"}{/each}</pre>
+</details>
 
 <style>
   .card {
@@ -43,6 +43,8 @@
 
   .head {
     display: flex;
+    list-style: none;
+    cursor: pointer;
     justify-content: space-between;
     font-size: var(--text-sm);
   }
@@ -63,7 +65,24 @@
     line-height: 18px;
   }
 
-  .preview span {
+  .head::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Closed: a few changed lines. Open: the whole diff. */
+  [open] .preview:not(.patch),
+  .card:not([open]) .patch {
+    display: none;
+  }
+
+  .patch {
+    display: block;
+    max-height: 60vh;
+    margin: 0;
+    overflow: auto;
+  }
+
+  .preview:not(.patch) span {
     overflow: hidden;
     white-space: pre;
     text-overflow: ellipsis;

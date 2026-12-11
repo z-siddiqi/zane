@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chatBlocks, diffStats, latestThought, stepOf, traceOf, unwrapShell } from "../src/lib/labels";
+import { chatBlocks, diffStats, latestThought, stepOf, unwrapShell } from "../src/lib/labels";
 import type { Message } from "../src/lib/types";
 
 const msg = (id: string, extra: Partial<Message>): Message => ({ id, threadId: "t", role: "tool", text: "", ...extra });
@@ -75,31 +75,3 @@ describe("latestThought", () => {
   });
 });
 
-describe("traceOf", () => {
-  test("covers the current turn only", () => {
-    const trace = traceOf([
-      msg("old", { kind: "command", text: "$ ls" }),
-      msg("u", { role: "user", text: "go" }),
-      msg("c1", { kind: "command", text: "$ rg x" }),
-      msg("f1", { kind: "file", text: "a.go\n+x" }),
-      msg("d", { kind: "diff", text: "+++ b/a.go\n+x" }),
-      msg("c2", { kind: "command", text: "$ go test ./...", streaming: true }),
-    ]);
-    expect(trace.running?.id).toBe("c2");
-    expect(trace.earlier.map((s) => s.id)).toEqual(["f1", "c1"]);
-    expect(trace.changes?.diff).toBe("+++ b/a.go\n+x");
-  });
-
-  test("falls back to file edits when there's no live diff", () => {
-    const trace = traceOf([
-      msg("u", { role: "user", text: "go" }),
-      msg("f1", { kind: "file", text: "a.go\n-x\n+y" }),
-      msg("f2", { kind: "file", text: "b.go\n+z\n\na.go\n+w" }),
-    ]);
-    expect(trace.changes?.stats).toEqual({ files: 2, added: 3, removed: 1 });
-  });
-
-  test("is empty before any steps", () => {
-    expect(traceOf([msg("u", { role: "user", text: "hi" })])).toEqual({ running: null, earlier: [], changes: null });
-  });
-});

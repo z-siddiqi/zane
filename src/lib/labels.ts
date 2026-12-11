@@ -140,29 +140,3 @@ export function latestThought(messages: Message[]): string | null {
   return line || null;
 }
 
-export interface Trace {
-  /** The step in progress, if any. */
-  running: Step | null;
-  /** Finished steps of this turn, newest first. */
-  earlier: Step[];
-  /** What the turn changed: Codex's live diff, else its file edits (history keeps only those). */
-  changes: { diff: string; stats: DiffStats } | null;
-}
-
-/** The current turn (everything since the last user message) as Trace shows it. */
-export function traceOf(messages: Message[]): Trace {
-  const start = messages.findLastIndex((message) => message.role === "user") + 1;
-  const turn = messages.slice(start);
-  const steps = turn.filter((message) => message.kind && STEP_KINDS.has(message.kind)).map(stepOf);
-  const running = steps.findLast((step) => step.state === "running" || step.state === "waiting") ?? null;
-  const live = turn.findLast((message) => message.kind === "diff")?.text;
-  const edits = turn.filter((message) => message.kind === "file").map((message) => message.text);
-  const editedFiles = new Set(edits.flatMap((text) => text.split("\n\n").map((block) => block.split("\n")[0])));
-  return {
-    running,
-    earlier: steps.filter((step) => step !== running).reverse(),
-    changes: live
-      ? { diff: live, stats: diffStats(live) }
-      : edits.length ? { diff: edits.join("\n\n"), stats: diffStats(edits.join("\n"), editedFiles.size) } : null,
-  };
-}
