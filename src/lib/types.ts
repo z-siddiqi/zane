@@ -30,7 +30,7 @@ export interface Agent {
   tools: string[];
 }
 
-/** A Codex plugin (Gmail, Stripe…) as the Tools screen shows it. */
+/** A ChatGPT plugin (Gmail, Stripe…) or a Mac MCP server, as the Tools screen shows it. */
 export interface Tool {
   name: string;
   displayName: string;
@@ -42,6 +42,10 @@ export interface Tool {
   /** ChatGPT's connect page, while it still needs signing in. */
   signInUrl: string | null;
   appIds: string[];
+  /** Set for an MCP server in the Mac's Codex config. */
+  mcpServer: string | null;
+  /** The command that signs a Mac MCP server in, while it needs one. */
+  signInCommand: string | null;
 }
 
 /** A project folder from Anchor's ZANE_PROJECTS. */

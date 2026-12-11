@@ -97,10 +97,17 @@ export function projectInstructions(project: Project): string {
     .join("\n\n");
 }
 
-/** Thread config that switches off every installed app the agent wasn't given. */
-export function agentConfig(agent: Agent, tools: Tool[], appIds: string[]): { apps: Record<string, { enabled: false }> } {
-  const allowed = new Set(tools.filter((tool) => agent.tools.includes(tool.name)).flatMap((tool) => tool.appIds));
-  return { apps: Object.fromEntries(appIds.filter((id) => !allowed.has(id)).map((id) => [id, { enabled: false }])) };
+type Off = Record<string, { enabled: false }>;
+
+/** Thread config that switches off every installed app and Mac MCP server the agent wasn't given. */
+export function agentConfig(agent: Agent, tools: Tool[], appIds: string[]): { apps: Off; mcp_servers: Off } {
+  const given = tools.filter((tool) => agent.tools.includes(tool.name));
+  const allowed = new Set(given.flatMap((tool) => tool.appIds));
+  const off = (ids: string[]): Off => Object.fromEntries(ids.map((id) => [id, { enabled: false }]));
+  return {
+    apps: off(appIds.filter((id) => !allowed.has(id))),
+    mcp_servers: off(tools.flatMap((tool) => (tool.mcpServer && !given.includes(tool) ? [tool.mcpServer] : []))),
+  };
 }
 
 type LineState = "waiting" | "running" | null;

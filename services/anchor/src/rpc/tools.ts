@@ -4,7 +4,7 @@ import { getParamString } from "./git";
 
 /** OpenAI's curated plugins: tools that sign in through the user's ChatGPT account. */
 const MARKETPLACE = "openai-curated-remote";
-const SUGGESTED = ["gmail", "stripe", "supabase"];
+const SUGGESTED = ["gmail"];
 const SEARCH_LIMIT = 20;
 
 interface PluginInterface {
@@ -26,7 +26,7 @@ interface PluginDetail {
   apps: { id: string; installUrl: string | null }[];
 }
 
-/** A plugin as the Tools screen shows it. */
+/** A ChatGPT plugin or a Mac MCP server, as the Tools screen shows it. */
 interface Tool {
   name: string;
   displayName: string;
@@ -39,7 +39,23 @@ interface Tool {
   signInUrl: string | null;
   /** The Codex apps this plugin brings; agents are scoped by these. */
   appIds: string[];
+  /** Set for an MCP server in the Mac's Codex config; agents are scoped by it. */
+  mcpServer: string | null;
+  /** The command that signs a Mac MCP server in, while it needs one. */
+  signInCommand: string | null;
 }
+
+interface McpServerStatus {
+  name: string;
+  pluginId: string | null;
+  serverInfo: { title?: string | null } | null;
+  tools: Record<string, unknown>;
+  toolsError: string | null;
+  authStatus: "unknown" | "unsupported" | "notLoggedIn" | "bearerToken" | "oAuth";
+}
+
+/** Codex's own server for ChatGPT apps; those are listed as plugins instead. */
+const APPS_SERVER = "codex_apps";
 
 function toTool(summary: PluginSummary, apps: PluginDetail["apps"] = [], callable = new Set<string>()): Tool {
   const waiting = apps.find((app) => !callable.has(app.id));
@@ -52,7 +68,41 @@ function toTool(summary: PluginSummary, apps: PluginDetail["apps"] = [], callabl
     ready: summary.installed && !waiting,
     signInUrl: summary.installed ? (waiting?.installUrl ?? null) : null,
     appIds: apps.map((app) => app.id),
+    mcpServer: null,
+    signInCommand: null,
   };
+}
+
+function macTool(server: McpServerStatus): Tool {
+  const count = Object.keys(server.tools ?? {}).length;
+  const signIn = server.authStatus === "notLoggedIn" ? `codex mcp login ${server.name}` : null;
+  const title = server.serverInfo?.title?.replace(/\s*MCP server$/i, "")
+    || server.name.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return {
+    name: `mac:${server.name}`,
+    displayName: title,
+    description: signIn ? `Sign in: ${signIn}` : server.toolsError ? "Couldn't start" : `${count} tool${count === 1 ? "" : "s"}`,
+    logoUrl: null,
+    installed: true,
+    ready: !signIn && !server.toolsError && count > 0,
+    signInUrl: null,
+    appIds: [],
+    mcpServer: server.name,
+    signInCommand: signIn,
+  };
+}
+
+/** MCP servers from the Mac's Codex config (not ones a plugin brings). */
+async function macServers(): Promise<McpServerStatus[]> {
+  const servers: McpServerStatus[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { data: McpServerStatus[]; nextCursor: string | null } =
+      await requestAppServer("mcpServerStatus/list", cursor ? { cursor } : {});
+    servers.push(...page.data);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return servers.filter((server) => server.name !== APPS_SERVER && !server.pluginId);
 }
 
 // The full catalogue is ~16k plugins and ~50 MB, so it stays here and only search results leave the Mac.
@@ -122,14 +172,15 @@ function fail(id: number | string, err: unknown, fallback: string): JsonObject {
   return { id, error: { code: -1, message: err instanceof Error ? err.message : fallback } };
 }
 
-/** Tools the user added (signed in or not), then suggestions not yet added, plus every installed app id. */
+/** ChatGPT tools the user added (signed in or not), suggestions not yet added, the Mac's MCP servers, and every installed app id. */
 export async function handleToolsList(id: number | string): Promise<JsonObject> {
   // Warm the catalogue now, so the first search doesn't wait for it.
   void loadCatalogue().catch(() => {});
   try {
-    const [{ marketplaces }, { apps }] = await Promise.all([
+    const [{ marketplaces }, { apps }, servers] = await Promise.all([
       requestAppServer<{ marketplaces: { plugins: PluginSummary[] }[] }>("plugin/installed"),
       requestAppServer<{ apps: { id: string; callable: boolean }[] }>("app/installed"),
+      macServers().catch(() => []),
     ]);
     // Plugins Codex installs for everyone (templates, pages…) aren't the user's tools.
     const added = marketplaces.flatMap((m) => m.plugins)
@@ -144,7 +195,7 @@ export async function handleToolsList(id: number | string): Promise<JsonObject> 
       .map((detail) => toTool({ ...detail.summary, installed: added.includes(detail.summary.name) }, detail.apps, callable));
     // Apps only show as installed once signed in, so add each tool's own too.
     const appIds = [...new Set([...apps.map((app) => app.id), ...tools.flatMap((tool) => tool.appIds)])];
-    const result = { tools, appIds };
+    const result = { tools: [...tools, ...servers.map(macTool)], appIds };
     return { id, result: result as unknown as JsonObject };
   } catch (err) {
     return fail(id, err, "Couldn't list tools");

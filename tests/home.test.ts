@@ -116,11 +116,15 @@ describe("weeklyLimit", () => {
 });
 
 describe("agentConfig", () => {
-  test("switches off every app the agent wasn't given", () => {
-    const tool = (name: string, appIds: string[]) =>
-      ({ name, displayName: name, description: "", logoUrl: null, installed: true, ready: true, signInUrl: null, appIds });
-    const agent = { name: "Ops", path: "/p/.zane/agents/ops", job: "", tools: ["gmail"] };
-    const config = agentConfig(agent, [tool("gmail", ["app_gmail"]), tool("stripe", ["app_stripe"])], ["app_gmail", "app_stripe", "app_sites"]);
-    expect(config).toEqual({ apps: { app_stripe: { enabled: false }, app_sites: { enabled: false } } });
+  const tool = (name: string, appIds: string[], mcpServer: string | null = null) =>
+    ({ name, displayName: name, description: "", logoUrl: null, installed: true, ready: true, signInUrl: null, appIds, mcpServer, signInCommand: null });
+  const tools = [tool("gmail", ["app_gmail"]), tool("stripe", ["app_stripe"]), tool("mac:stripe", [], "stripe"), tool("mac:paper", [], "paper")];
+
+  test("switches off every app and Mac server the agent wasn't given", () => {
+    const agent = { name: "Ops", path: "/p/.zane/agents/ops", job: "", tools: ["gmail", "mac:stripe"] };
+    expect(agentConfig(agent, tools, ["app_gmail", "app_stripe", "app_sites"])).toEqual({
+      apps: { app_stripe: { enabled: false }, app_sites: { enabled: false } },
+      mcp_servers: { paper: { enabled: false } },
+    });
   });
 });

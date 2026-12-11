@@ -91,6 +91,9 @@
               onclick={() => (picked = on ? picked.filter((name) => name !== tool.name) : [...picked, tool.name])}
             >
               <span class="check" aria-hidden="true">{on ? "✓" : ""}</span>{tool.displayName}
+              {#if tool.mcpServer}
+                <svg class="mac" viewBox="0 0 24 24" aria-label="On this Mac"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
+              {/if}
             </button>
           {/each}
         </div>
@@ -206,6 +209,17 @@
     align-items: center;
     gap: 6px;
     padding-left: 10px;
+  }
+
+  .mac {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.7;
   }
 
   .check {

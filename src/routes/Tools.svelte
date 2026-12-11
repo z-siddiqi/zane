@@ -12,6 +12,8 @@
   let adding = $state<string | null>(null);
   let error = $state<string | null>(null);
 
+  const chatgpt = $derived(tools.added.filter((tool) => !tool.mcpServer));
+  const mac = $derived(tools.list.filter((tool) => tool.mcpServer));
   const suggested = $derived(tools.list.filter((tool) => !tool.installed));
 
   $effect(() => {
@@ -55,7 +57,11 @@
 
 {#snippet row(tool: Tool)}
   <div class="row">
-    {#if tool.logoUrl}
+    {#if tool.mcpServer}
+      <span class="logo mac" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
+      </span>
+    {:else if tool.logoUrl}
       <img class="logo" src={tool.logoUrl} alt="" />
     {:else}
       <span class="logo letter" aria-hidden="true">{tool.displayName[0]}</span>
@@ -72,12 +78,16 @@
       <a class="sign-in" href={tool.signInUrl} target="_blank" rel="noopener">Sign in</a>
     {:else if tool.ready}
       <span class="ready">Ready</span>
+    {:else if tool.signInCommand}
+      <span class="waiting">Sign in on Mac</span>
+    {:else if tool.mcpServer}
+      <span class="off">Off</span>
     {/if}
   </div>
 {/snippet}
 
 <div class="tools">
-  <TopBar back="/settings" title="Tools" subtitle="Signed in through ChatGPT" />
+  <TopBar back="/settings" title="Tools" />
 
   <label class="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" /></svg>
@@ -101,12 +111,21 @@
   {:else if searching}
     <p class="muted">Searching…</p>
   {:else}
-    {#if tools.added.length}
+    {#if chatgpt.length}
       <section>
-        <h2>Connected</h2>
-        {#each tools.added as tool (tool.name)}
+        <h2>Through ChatGPT</h2>
+        {#each chatgpt as tool (tool.name)}
           {@render row(tool)}
         {/each}
+      </section>
+    {/if}
+    {#if mac.length}
+      <section>
+        <h2>On this Mac</h2>
+        {#each mac as tool (tool.name)}
+          {@render row(tool)}
+        {/each}
+        <p class="muted hint">Add more on your Mac with <code>codex mcp add</code>.</p>
       </section>
     {/if}
     {#if suggested.length}
@@ -193,6 +212,43 @@
     border-radius: 10px;
     background: var(--surface);
     object-fit: contain;
+  }
+
+  .mac {
+    display: grid;
+    place-items: center;
+  }
+
+  .mac svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hint {
+    padding-top: 4px;
+  }
+
+  .hint code {
+    font-family: var(--font-mono);
+  }
+
+  .waiting,
+  .off {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+  }
+
+  .waiting {
+    color: var(--amber);
+  }
+
+  .off {
+    color: var(--muted);
   }
 
   .letter {
