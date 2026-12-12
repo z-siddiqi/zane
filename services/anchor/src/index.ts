@@ -4,10 +4,12 @@ import { deviceLogin } from "./auth/device";
 import { preflightOrbitConnection, connectOrbit } from "./orbit";
 import { connectCodex } from "./app-server";
 import { CodexEngine } from "./engines/codex";
+import { serveSchedules } from "./schedules";
 import { serveTasks } from "./tasks";
 import { server } from "./http";
 
-serveTasks(new CodexEngine());
+const engine = new CodexEngine();
+serveSchedules(serveTasks(engine), engine);
 connectCodex();
 
 async function startup() {

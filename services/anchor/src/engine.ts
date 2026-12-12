@@ -30,6 +30,8 @@ export interface TaskSpec {
   instructions?: string;
   /** Names of the only tools the task may use (an agent's tools.json); undefined means every tool. */
   tools?: string[];
+  /** Names the task, instead of letting the engine title it from the first message. */
+  title?: string;
   options: TaskOptions;
 }
 

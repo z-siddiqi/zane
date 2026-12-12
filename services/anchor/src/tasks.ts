@@ -101,11 +101,12 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     "zane.account.resetLimits": async (p) => ({ outcome: await engine.resetLimits(string(p.creditId) || undefined) }),
   };
 
-  async function start(params: StartTask): Promise<{ taskId: string }> {
+  /** `title` names the task; only Anchor's own tasks (scheduled runs) pass one. */
+  async function start(params: StartTask, title?: string): Promise<{ taskId: string }> {
     const cwd = string(params.cwd);
     if (!cwd) throw new Error("Pick a folder or agent first.");
     const options = safeOptions(params.options ?? {}, DEFAULT_OPTIONS);
-    const { task, options: started } = await engine.startTask({ cwd, options, ...(await taskContext(cwd)) });
+    const { task, options: started } = await engine.startTask({ cwd, options, title, ...(await taskContext(cwd)) });
     track(task.id, { task, options: started, turns: [], olderCursor: null });
     await send(task.id, string(params.text), images(params.images), started);
     return { taskId: task.id };
@@ -330,14 +331,18 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     }, FLUSH_MS);
   }
 
-  return { handlers };
+  return { handlers, start };
 }
 
-/** The Zane methods Anchor serves, filled once index.ts picks the engine. */
-export const handlers: ReturnType<typeof createTasks>["handlers"] = {};
+export type Tasks = ReturnType<typeof createTasks>;
 
-export function serveTasks(engine: Engine): void {
-  Object.assign(handlers, createTasks(engine, broadcast).handlers);
+/** The Zane methods Anchor serves, filled once index.ts picks the engine. */
+export const handlers: Tasks["handlers"] = {};
+
+export function serveTasks(engine: Engine): Tasks {
+  const tasks = createTasks(engine, broadcast);
+  Object.assign(handlers, tasks.handlers);
+  return tasks;
 }
 
 /** A finished copy beats a streaming one; between two streaming copies the longer wins. */

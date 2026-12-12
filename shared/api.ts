@@ -163,4 +163,6 @@ export const EVENTS = {
   taskWaiting: "zane.task.waiting",
   /** The account or its limits changed; phones read it again. */
   accountChanged: "zane.account.changed",
+  /** { path }: an agent's schedules or their runs changed; phones showing it read them again. */
+  schedulesChanged: "zane.schedules.changed",
 } as const;

@@ -75,7 +75,10 @@ export class CodexEngine implements Engine {
       ...(options.personality !== "default" ? { personality: options.personality } : {}),
       ...(spec.tools ? { config: toolsOff(spec.tools, await listTools()) } : {}),
     });
-    return { task: this.#remember(started.thread), options: { ...options, ...optionsFrom(started, options) } };
+    const thread = isJson(started.thread) ? started.thread : {};
+    if (spec.title) await requestAppServer("thread/name/set", { threadId: thread.id, name: spec.title });
+    const task = this.#remember(spec.title ? { ...thread, name: spec.title } : thread);
+    return { task, options: { ...options, ...optionsFrom(started, options) } };
   }
 
   async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TaskOptions): Promise<string> {

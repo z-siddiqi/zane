@@ -1,3 +1,4 @@
+import { handlers as schedules } from "../schedules";
 import { handlers as tasks } from "../tasks";
 import type { JsonObject } from "../types";
 import { asRecord } from "../utils";
@@ -24,7 +25,7 @@ export async function answerClient(message: JsonObject): Promise<JsonObject | nu
   if (message.id == null) return null;
   const id = message.id as number | string;
   const method = typeof message.method === "string" ? message.method : "";
-  const handler = Object.hasOwn(local, method) ? local[method] : Object.hasOwn(tasks, method) ? tasks[method] : null;
+  const handler = [local, tasks, schedules].find((methods) => Object.hasOwn(methods, method))?.[method] ?? null;
   if (!handler) return { id, error: { code: -32601, message: `${method || "That"} isn't a Zane method` } };
   try {
     return { id, result: ((await handler(asRecord(message.params) ?? {})) ?? {}) as JsonObject };
