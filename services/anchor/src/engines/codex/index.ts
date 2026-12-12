@@ -108,6 +108,11 @@ export class CodexEngine implements Engine {
     if (turnId) await requestAppServer("turn/interrupt", { threadId: taskId, turnId });
   }
 
+  async delete(taskId: string): Promise<void> {
+    await requestAppServer("thread/delete", { threadId: taskId });
+    this.#forget(taskId);
+  }
+
   async answer(taskId: string, requestId: string, answer: Answer): Promise<void> {
     const pending = this.#pending.get(requestId);
     if (!pending || pending.taskId !== taskId) throw new Error("That request was already answered.");
@@ -190,6 +195,9 @@ export class CodexEngine implements Engine {
         break;
       case "thread/started":
         if (isJson(params.thread)) this.#emit({ type: "summary", task: this.#remember(params.thread) });
+        break;
+      case "thread/deleted":
+        this.#forget(taskId);
         break;
       case "thread/status/changed":
       case "thread/name/updated": {
@@ -301,6 +309,14 @@ export class CodexEngine implements Engine {
 
   #emit(event: TaskEvent): void {
     for (const listener of this.#listeners) listener(event);
+  }
+
+  /** Drops what's known of a deleted task, once, and says so. */
+  #forget(taskId: string): void {
+    const known = this.#summaries.delete(taskId);
+    this.#running.delete(taskId);
+    for (const [requestId, pending] of this.#pending) if (pending.taskId === taskId) this.#pending.delete(requestId);
+    if (known) this.#emit({ type: "deleted", taskId });
   }
 
   #remember(thread: unknown): TaskSummary {

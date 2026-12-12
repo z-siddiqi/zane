@@ -10,7 +10,7 @@
   import { anchors } from "../lib/anchors.svelte";
   import { auth } from "../lib/auth.svelte";
   import { connectionManager } from "../lib/connection-manager.svelte";
-  import { agentLines, heatLevels, inScope, taskOwner, weeklyLimit, type Target } from "../lib/home";
+  import { agentLines, heatLevels, inScope, taskOwner, taskTitle, weeklyLimit, type Target } from "../lib/home";
   import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
   import { newTaskOptions } from "../lib/runtime-controls";
@@ -26,6 +26,7 @@
   import NewAgentSheet from "../lib/components/NewAgentSheet.svelte";
   import ScopeSheet from "../lib/components/ScopeSheet.svelte";
   import TargetSheet from "../lib/components/TargetSheet.svelte";
+  import SwipeRow from "../lib/components/SwipeRow.svelte";
   import TaskRow from "../lib/components/TaskRow.svelte";
 
   const WEEKS = 26;
@@ -121,7 +122,9 @@
 
   <section class="tasks" aria-label="Tasks">
     {#each shown as task (task.id)}
-      <TaskRow {task} owner={taskOwner(task, projects.list)} showProject={scope === "all"} />
+      <SwipeRow label={taskTitle(task)} onDelete={() => (tasks.confirming = task)}>
+        <TaskRow {task} owner={taskOwner(task, projects.list)} showProject={scope === "all"} />
+      </SwipeRow>
     {:else}
       <p class="empty">No tasks yet.</p>
     {/each}

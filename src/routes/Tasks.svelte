@@ -15,6 +15,7 @@
   import ComposerOptions from "../lib/components/ComposerOptions.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ScheduleSheet from "../lib/components/ScheduleSheet.svelte";
+  import SwipeRow from "../lib/components/SwipeRow.svelte";
   import ShimmerDot from "../lib/components/ShimmerDot.svelte";
   import TopBar from "../lib/components/TopBar.svelte";
 
@@ -43,7 +44,7 @@
   const list = $derived.by(() => {
     const live = new Map(tasks.list.filter((t) => t.cwd === path).map((t) => [t.id, t]));
     const merged = new Map([...fetched.map((t) => [t.id, live.get(t.id) ?? t] as const), ...live]);
-    return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+    return [...merged.values()].filter((t) => !tasks.deleted.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
   });
 
   async function load(from: string | null) {
@@ -144,17 +145,19 @@
   <section>
     <h2>Tasks</h2>
     {#each list as task (task.id)}
-      <a class="task" href="/thread/{task.id}">
-        {#if runs.has(task.id)}<span class="run-mark" role="img" aria-label="Scheduled run">{@render clock()}</span>{/if}
-        <span class="title">{taskTitle(task)}</span>
-        {#if task.state === "waiting"}
-          <span class="waiting">Waiting</span>
-        {:else if task.state === "working"}
-          <ShimmerDot />
-        {:else}
-          <span class="muted date">{taskDate(task)}</span>
-        {/if}
-      </a>
+      <SwipeRow label={taskTitle(task)} onDelete={() => (tasks.confirming = task)}>
+        <a class="task" href="/thread/{task.id}">
+          {#if runs.has(task.id)}<span class="run-mark" role="img" aria-label="Scheduled run">{@render clock()}</span>{/if}
+          <span class="title">{taskTitle(task)}</span>
+          {#if task.state === "waiting"}
+            <span class="waiting">Waiting</span>
+          {:else if task.state === "working"}
+            <ShimmerDot />
+          {:else}
+            <span class="muted date">{taskDate(task)}</span>
+          {/if}
+        </a>
+      </SwipeRow>
     {:else}
       <p class="muted">{loading ? "Loading…" : "No tasks yet."}</p>
     {/each}

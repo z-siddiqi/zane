@@ -48,6 +48,8 @@ export type TaskEvent =
   | { type: "request"; taskId: string; turnId: string | null; request: Request }
   | { type: "resolved"; taskId: string; requestId: string }
   | { type: "summary"; task: TaskSummary }
+  /** The task is gone, whoever deleted it. */
+  | { type: "deleted"; taskId: string }
   | { type: "account" }
   /** The engine lost track (it reconnected): reload every open task. */
   | { type: "reset" };
@@ -62,6 +64,8 @@ export interface Engine {
   /** `clientId` comes back on the recorded user message, so it replaces the "sending" copy. */
   send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string>;
   stop(taskId: string): Promise<void>;
+  /** Deletes the task and its history for good. */
+  delete(taskId: string): Promise<void>;
   answer(taskId: string, requestId: string, answer: Answer): Promise<void>;
   onEvent(listener: (event: TaskEvent) => void): void;
 

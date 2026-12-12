@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Router } from "sv-router";
   import AuthGate from "./lib/components/AuthGate.svelte";
+  import DeleteTaskSheet from "./lib/components/DeleteTaskSheet.svelte";
   import { connectionManager } from "./lib/connection-manager.svelte";
   import { auth } from "./lib/auth.svelte";
 
@@ -15,6 +16,7 @@
   <div class="app">
     <Router />
   </div>
+  <DeleteTaskSheet />
 </AuthGate>
 
 <style>

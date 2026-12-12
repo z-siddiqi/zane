@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { route } from "../router";
+  import { navigate, route } from "../router";
   import { taskOwner } from "../lib/home";
   import { projects } from "../lib/projects.svelte";
   import { chatBlocks, latestThought } from "../lib/labels";
@@ -36,6 +36,20 @@
   const messages = $derived(view?.messages ?? []);
   const request = $derived(view?.requests[0]);
   const working = $derived(view?.task.state !== "idle" && !!view);
+  /** An opened task can come without its title; the list or its first message has it. */
+  function confirmDelete() {
+    if (!task) return;
+    const title = task.title || tasks.list.find((t) => t.id === taskId)?.title || messages.find((m) => m.role === "user")?.text.slice(0, 80) || "";
+    tasks.confirming = { ...task, title };
+  }
+
+  // Deleted here or anywhere else: go back where we came from.
+  $effect(() => {
+    if (!tasks.deleted.has(taskId)) return;
+    if (history.length > 1) history.back();
+    else navigate("/app");
+  });
+
   const blocks = $derived(chatBlocks(messages, new Set(view?.requests.flatMap((r) => r.messageId ?? []))));
   const lastPlan = $derived(messages.findLastIndex((m) => m.kind === "plan"));
   /** A plan is answered once anything was said after it. */
@@ -109,6 +123,9 @@
       <span class="status">
         <span class={["dot", request ? "waiting" : working && "running"]}></span>{request ? "Waiting" : working ? "Working" : "Idle"}
       </span>
+      <button class="bin" type="button" aria-label="Delete task" disabled={!task} onclick={confirmDelete}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 20 7" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
+      </button>
     {/snippet}
   </TopBar>
 
@@ -233,6 +250,29 @@
   .working {
     display: flex;
     gap: var(--space-sm);
+  }
+
+  .bin {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .bin svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .status {

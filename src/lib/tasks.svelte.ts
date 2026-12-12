@@ -1,4 +1,5 @@
 import { EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
+import { SvelteSet } from "svelte/reactivity";
 import { navigate } from "../router";
 import { socket } from "./socket.svelte";
 
@@ -12,6 +13,10 @@ class TasksStore {
   /** The open task. */
   current = $state<TaskView | null>(null);
   error = $state<string | null>(null);
+  /** The task the delete sheet is asking about. */
+  confirming = $state<TaskSummary | null>(null);
+  /** Tasks deleted while the app is open, from here or anywhere else. */
+  deleted = new SvelteSet<string>();
   #openId: string | null = null;
 
   constructor() {
@@ -66,6 +71,17 @@ class TasksStore {
     if (this.current) await socket.request("zane.task.send", { taskId: this.current.task.id, text, images, options });
   }
 
+  /** Stops the task if it's running, then deletes it for good. */
+  async delete(taskId: string): Promise<void> {
+    await socket.request("zane.task.delete", { taskId });
+    this.#forget(taskId);
+  }
+
+  #forget(taskId: string): void {
+    this.deleted.add(taskId);
+    this.list = this.list.filter((t) => t.id !== taskId);
+  }
+
   async stop(): Promise<void> {
     if (this.current) await socket.request("zane.task.stop", { taskId: this.current.task.id });
   }
@@ -75,8 +91,12 @@ class TasksStore {
   }
 
   #handle(method: string | undefined, params: unknown): void {
-    if (method === EVENTS.tasksChanged) {
+    if (method === EVENTS.taskDeleted) {
+      this.#forget((params as { taskId: string }).taskId);
+    } else if (method === EVENTS.tasksChanged) {
       const task = (params as { task: TaskSummary }).task;
+      // A late update mustn't bring a deleted task back.
+      if (this.deleted.has(task.id)) return;
       this.list = [task, ...this.list.filter((t) => t.id !== task.id)].sort((a, b) => b.updatedAt - a.updatedAt);
       if (this.current?.task.id === task.id) this.current = { ...this.current, task: { ...task, state: this.current.task.state } };
     } else if (method === EVENTS.taskUpdated) {

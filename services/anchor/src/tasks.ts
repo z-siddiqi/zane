@@ -60,6 +60,13 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
       for (const task of open.values()) void reload(task).catch((err) => console.warn(`[anchor] couldn't reload task ${task.task.id}`, err));
       return;
     }
+    if (event.type === "deleted") {
+      const task = open.get(event.taskId);
+      if (task?.flush) clearTimeout(task.flush);
+      open.delete(event.taskId);
+      broadcast({ method: EVENTS.taskDeleted, params: { taskId: event.taskId } });
+      return;
+    }
     if (event.type === "summary") {
       const task = open.get(event.task.id);
       if (task) task.task = event.task;
@@ -88,6 +95,13 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     },
     "zane.task.stop": async (p) => {
       await engine.stop(required(p, "taskId"));
+      return {};
+    },
+    /** Stops the task if it's running, then deletes it for good. */
+    "zane.task.delete": async (p) => {
+      const taskId = required(p, "taskId");
+      await engine.stop(taskId);
+      await engine.delete(taskId);
       return {};
     },
     "zane.task.answer": async (p) => {

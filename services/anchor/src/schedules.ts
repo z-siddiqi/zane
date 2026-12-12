@@ -88,6 +88,17 @@ function changed(agent: string): void {
 export function createSchedules(tasks: Tasks, engine: Engine) {
   const firing = new Set<string>();
 
+  // A deleted run leaves its schedule's history.
+  engine.onEvent((event) => {
+    if (event.type !== "deleted" || !state) return;
+    const touched = Object.entries(state).filter(([, runs]) => runs.runs.includes(event.taskId));
+    for (const [key, runs] of touched) {
+      runs.runs = runs.runs.filter((id) => id !== event.taskId);
+      changed(key.slice(0, key.lastIndexOf("#")));
+    }
+    if (touched.length) void saveState().catch((err) => console.warn("[anchor] couldn't save schedule runs", err));
+  });
+
   /**
    * Starts a run. A previous run that's still going is stopped first: a run stuck waiting on
    * you only ever holds up its own schedule, and never piles up behind the next one.
