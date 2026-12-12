@@ -1,4 +1,4 @@
-import type { Answer, Message, Request, Role, MessageKind, TaskOptions, TaskSummary } from "../../../shared/api";
+import type { AccountView, Answer, Message, MessageKind, ModelOption, Request, Role, Skill, TaskOptions, TaskSummary } from "../../../shared/api";
 
 /**
  * What Anchor needs from an agent server. tasks.ts keeps every task's state and enforces Zane's
@@ -42,7 +42,8 @@ export type TaskEvent =
   | { type: "remove"; taskId: string; messageId: string }
   | { type: "request"; taskId: string; turnId: string | null; request: Request }
   | { type: "resolved"; taskId: string; requestId: string }
-  | { type: "summary"; task: TaskSummary };
+  | { type: "summary"; task: TaskSummary }
+  | { type: "account" };
 
 export interface Engine {
   listTasks(filter: { path?: string; cursor?: string | null; limit?: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
@@ -56,4 +57,11 @@ export interface Engine {
   stop(taskId: string): Promise<void>;
   answer(taskId: string, requestId: string, answer: Answer): Promise<void>;
   onEvent(listener: (event: TaskEvent) => void): void;
+
+  models(): Promise<ModelOption[]>;
+  skills(cwd: string): Promise<Skill[]>;
+  searchFiles(cwd: string, query: string): Promise<string[]>;
+  account(): Promise<AccountView>;
+  /** Spends a credit that resets the usage limit, and says how it went. */
+  resetLimits(creditId?: string): Promise<string>;
 }

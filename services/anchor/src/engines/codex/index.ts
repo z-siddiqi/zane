@@ -1,4 +1,4 @@
-import type { Answer, TaskOptions, TaskSummary } from "../../../../../shared/api";
+import type { AccountView, Answer, ModelOption, Skill, TaskOptions, TaskSummary } from "../../../../../shared/api";
 import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
 import type { Engine, TaskEvent, TaskPage, TaskSpec } from "../../engine";
 import { listTools } from "../../rpc/tools";
@@ -104,10 +104,49 @@ export class CodexEngine implements Engine {
     this.#emit({ type: "resolved", taskId, requestId });
   }
 
+  // Models, skills, files and the account
+
+  async models(): Promise<ModelOption[]> {
+    const { data = [] } = await requestAppServer<{ data?: Json[] }>("model/list", {});
+    return data.filter((model) => !model.hidden).map((model) => ({
+      value: str(model.id),
+      label: str(model.displayName) || str(model.id),
+      supportedReasoningEfforts: list(model.supportedReasoningEfforts).map((effort) => str(effort.reasoningEffort)).filter(Boolean),
+      defaultReasoningEffort: str(model.defaultReasoningEffort) || undefined,
+      serviceTiers: list(model.serviceTiers).map((tier) => ({ id: str(tier.id), name: str(tier.name) || str(tier.id), description: str(tier.description) || undefined })),
+      supportsPersonality: model.supportsPersonality === true,
+      isDefault: model.isDefault === true,
+    }));
+  }
+
+  async skills(cwd: string): Promise<Skill[]> {
+    const { data = [] } = await requestAppServer<{ data?: Json[] }>("skills/list", { cwds: [cwd] });
+    return data.flatMap((entry) => list(entry.skills))
+      .filter((skill) => skill.enabled !== false)
+      .map((skill) => ({ name: str(skill.name), description: str(skill.description) || undefined }));
+  }
+
+  async searchFiles(cwd: string, query: string): Promise<string[]> {
+    const { files = [] } = await requestAppServer<{ files?: Json[] }>("fuzzyFileSearch", { query, roots: [cwd], cancellationToken: null });
+    return files.map((file) => str(file.path));
+  }
+
+  async account(): Promise<AccountView> {
+    const [account, limits, usage] = await Promise.all(
+      ["account/read", "account/rateLimits/read", "account/usage/read"].map((method) => requestAppServer(method, {}).catch(() => null)),
+    );
+    return { account, limits, usage };
+  }
+
+  async resetLimits(creditId?: string): Promise<string> {
+    const result = await requestAppServer<Json>("account/rateLimitResetCredit/consume", { idempotencyKey: crypto.randomUUID(), ...(creditId ? { creditId } : {}) });
+    return str(result.outcome);
+  }
+
   // Codex → events
 
-  /** Every message from Codex comes through here. Returns true when it was answered here, so it isn't relayed. */
-  handle(message: Json): boolean {
+  /** Every message from Codex comes through here. */
+  handle(message: Json): void {
     const method = str(message.method);
     const params = isJson(message.params) ? message.params : {};
     if (method === "zane/codex/exited") {
@@ -115,11 +154,11 @@ export class CodexEngine implements Engine {
       for (const [requestId, { taskId }] of this.#pending) this.#emit({ type: "resolved", taskId, requestId });
       this.#running.clear();
       this.#pending.clear();
-      return false;
+      return;
     }
     const taskId = str(params.threadId);
     if (message.id != null && method) return this.#request(method, message.id as string | number, params, taskId);
-    if (!method) return false;
+    if (!method) return;
     const turnId = str(params.turnId) || (isJson(params.turn) ? str(params.turn.id) : "") || this.#running.get(taskId) || "";
     const emit = (event: Record<string, unknown>) => this.#emit({ taskId, turnId, ...event } as TaskEvent);
     const delta = (role: "user" | "assistant" | "tool", kind?: string, text = str(params.delta)) => {
@@ -129,6 +168,10 @@ export class CodexEngine implements Engine {
     const item = isJson(params.item) ? params.item : null;
 
     switch (method) {
+      case "account/updated":
+      case "account/rateLimits/updated":
+        this.#emit({ type: "account" });
+        break;
       case "thread/started":
         if (isJson(params.thread)) this.#emit({ type: "summary", task: this.#remember(params.thread) });
         break;
@@ -220,33 +263,29 @@ export class CodexEngine implements Engine {
         }
         break;
     }
-    return false;
   }
 
-  /** Codex asking its client something. Returns true when answered here, so it isn't relayed. */
-  #request(method: string, rpcId: string | number, params: Json, taskId: string): boolean {
+  /** Codex asking something: answered here, or held for the user. */
+  #request(method: string, rpcId: string | number, params: Json, taskId: string): void {
     switch (method) {
       case "currentTime/read":
         respondToAppServer(rpcId, { result: { currentTimeAt: Math.floor(Date.now() / 1000) } });
-        return true;
-      case "account/chatgptAuthTokens/refresh":
-      case "attestation/generate":
-        respondToAppServer(rpcId, { error: { code: -32000, message: `Zane can't handle ${method}.` } });
-        return true;
+        return;
       case "item/tool/call": {
         const text = `${str(params.namespace) ? `${str(params.namespace)}.` : ""}${str(params.tool) || "dynamic tool"} isn't available in Zane.`;
         respondToAppServer(rpcId, { result: { success: false, contentItems: [{ type: "inputText", text }] } });
         if (taskId) this.#emit({ type: "message", taskId, turnId: str(params.turnId) || this.#running.get(taskId) || "", message: { id: `dynamic-tool-${str(params.callId) || String(rpcId)}`, role: "tool", kind: "mcp", text } });
-        return true;
+        return;
       }
     }
     const request = requestFrom(method, rpcId, params);
-    if (request && taskId) {
-      this.#pending.set(request.id, { taskId, rpcId, method, params });
-      this.#emit({ type: "request", taskId, turnId: str(params.turnId) || null, request });
+    if (!request || !taskId) {
+      // Nobody else will answer, so refuse rather than leave Codex waiting.
+      respondToAppServer(rpcId, { error: { code: -32000, message: `Zane can't handle ${method}.` } });
+      return;
     }
-    // Still relayed while old clients answer requests themselves.
-    return false;
+    this.#pending.set(request.id, { taskId, rpcId, method, params });
+    this.#emit({ type: "request", taskId, turnId: str(params.turnId) || null, request });
   }
 
   // Helpers
@@ -356,4 +395,8 @@ function optionsFrom(response: Json, fallback?: TaskOptions): TaskOptions {
     sandbox: /read/i.test(sandbox) ? "read-only" : "workspace-write",
     mode: mode === "plan" ? "plan" : fallback?.mode ?? "code",
   };
+}
+
+function list(value: unknown): Json[] {
+  return Array.isArray(value) ? value.filter(isJson) : [];
 }

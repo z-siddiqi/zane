@@ -90,27 +90,22 @@ export async function taskContext(cwd: string): Promise<{ instructions?: string;
   return { instructions, ...(agent ? { tools: agent.tools } : {}) };
 }
 
-export async function handleProjectsList(id: number | string): Promise<JsonObject> {
-  const projects = await Promise.all(PROJECT_PATHS.map(readProject));
-  return { id, result: { projects } as unknown as JsonObject };
+export async function listProjects() {
+  return { projects: await Promise.all(PROJECT_PATHS.map(readProject)) };
 }
 
-export async function handleAgentCreate(id: number | string, params: JsonObject | null): Promise<JsonObject> {
-  try {
-    const project = resolve(getParamString(params, "project"));
-    const name = getParamString(params, "name");
-    const job = getParamString(params, "job");
-    if (!PROJECT_PATHS.includes(project)) throw new Error("Unknown project");
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (!slug) throw new Error("Pick a name with letters or numbers");
-    const path = join(project, ".zane", "agents", slug);
-    if (await exists(path)) throw new Error(`There's already an agent called ${name}`);
-    await mkdir(path, { recursive: true });
-    const tools = Array.isArray(params?.tools) ? params.tools.filter((tool) => typeof tool === "string") : [];
-    await writeFile(join(path, "AGENTS.md"), `# ${name}\n\n${job}\n`);
-    await writeFile(join(path, "tools.json"), `${JSON.stringify(tools)}\n`);
-    return { id, result: { agent: (await readAgent(path)) as unknown as JsonObject } };
-  } catch (err) {
-    return { id, error: { code: -1, message: err instanceof Error ? err.message : "Couldn't create the agent" } };
-  }
+export async function createAgent(params: JsonObject) {
+  const project = resolve(getParamString(params, "project"));
+  const name = getParamString(params, "name");
+  const job = getParamString(params, "job");
+  if (!PROJECT_PATHS.includes(project)) throw new Error("Unknown project");
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!slug) throw new Error("Pick a name with letters or numbers");
+  const path = join(project, ".zane", "agents", slug);
+  if (await exists(path)) throw new Error(`There's already an agent called ${name}`);
+  await mkdir(path, { recursive: true });
+  const tools = Array.isArray(params?.tools) ? params.tools.filter((tool) => typeof tool === "string") : [];
+  await writeFile(join(path, "AGENTS.md"), `# ${name}\n\n${job}\n`);
+  await writeFile(join(path, "tools.json"), `${JSON.stringify(tools)}\n`);
+  return { agent: await readAgent(path) };
 }

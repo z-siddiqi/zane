@@ -1,16 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 
+import { EVENTS } from "../../../../shared/api";
 import { sendPush, type PushPayload, type VapidKeys } from "../push";
 import type { Env, Role } from "../types";
-import { asRecord, extractMethod, extractThreadId, parseJsonMessage } from "../utils/protocol";
-import {
-  parseRoutedRpcId,
-  routeAnchorRpcId,
-  routeClientRpcId,
-  type RpcId,
-} from "./rpc-route";
-
-const PENDING_REQUEST_PREFIX = "pending-request:";
+import { asRecord, extractMethod, extractTaskId, parseJsonMessage } from "../utils/protocol";
+import { parseRoutedRpcId, routeClientRpcId, type RpcId } from "./rpc-route";
 
 interface AnchorMeta {
   id: string;
@@ -30,14 +24,6 @@ interface SocketAttachment {
 
 interface StoredSocketAttachment extends Partial<SocketAttachment> {
   anchorMeta?: unknown;
-}
-
-interface PendingRequest {
-  anchorId: string;
-  anchorHostname: string;
-  frame: string;
-  publicId: string;
-  threadId: string | null;
 }
 
 export class OrbitRelay extends DurableObject<Env> {
@@ -84,7 +70,6 @@ export class OrbitRelay extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [role]);
     this.#register(server, attachment);
     this.#send(server, JSON.stringify({ type: "orbit.hello", role, ts: new Date().toISOString() }));
-    if (role === "client") this.ctx.waitUntil(this.#replayPending(server));
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -102,11 +87,8 @@ export class OrbitRelay extends DurableObject<Env> {
     if (!message) return;
     if (await this.#handleControl(socket, attachment, message)) return;
 
-    if (attachment.role === "client") {
-      await this.#routeClient(attachment, message);
-    } else {
-      await this.#routeAnchor(socket, data, message);
-    }
+    if (attachment.role === "client") this.#routeClient(attachment, message);
+    else this.#routeAnchor(socket, data, message);
   }
 
   webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean): void {
@@ -129,13 +111,6 @@ export class OrbitRelay extends DurableObject<Env> {
     if (message.type === "orbit.subscribe" && typeof message.threadId === "string") {
       this.#subscribe(socket, attachment.role, message.threadId);
       this.#send(socket, JSON.stringify({ type: "orbit.subscribed", threadId: message.threadId }));
-      if (attachment.role === "client") {
-        await this.#replayPending(socket, message.threadId);
-        const control = JSON.stringify({ type: "orbit.client-subscribed", threadId: message.threadId });
-        const anchors = this.#threadAnchors.get(message.threadId);
-        if (anchors?.size) this.#sendMany(anchors, control);
-        else this.#sendMany(this.#anchors.keys(), control);
-      }
       return true;
     }
     if (message.type === "orbit.unsubscribe" && typeof message.threadId === "string") {
@@ -155,16 +130,10 @@ export class OrbitRelay extends DurableObject<Env> {
       return true;
     }
     if (message.type === "orbit.push-test" && attachment.role === "client") {
-      await this.#sendTestPush();
+      await this.#push({ type: "test", title: "Zane", body: "Notifications work.", threadId: "", actionUrl: "/app" });
       return true;
     }
-    if (attachment.role !== "anchor") return false;
-    if (message.type === "anchor.app-server-reset") {
-      const anchorId = this.#anchorMeta.get(socket)?.id;
-      if (anchorId) await this.#clearPending((request) => request.anchorId === anchorId);
-      return true;
-    }
-    if (message.type !== "anchor.hello") return false;
+    if (attachment.role !== "anchor" || message.type !== "anchor.hello") return false;
 
     const meta: AnchorMeta = {
       id: typeof message.id === "string" && message.id ? message.id : crypto.randomUUID(),
@@ -172,8 +141,6 @@ export class OrbitRelay extends DurableObject<Env> {
       platform: typeof message.platform === "string" ? message.platform : "unknown",
       connectedAt: typeof message.ts === "string" ? message.ts : new Date().toISOString(),
     };
-    await this.#clearPending((request) =>
-      request.anchorHostname === meta.hostname && request.anchorId !== meta.id);
     const existing = this.#anchorConnections.get(meta.id);
     if (existing && existing !== socket) {
       this.#remove(existing, "anchor");
@@ -186,29 +153,8 @@ export class OrbitRelay extends DurableObject<Env> {
     return true;
   }
 
-  async #routeClient(
-    attachment: SocketAttachment,
-    message: Record<string, unknown>,
-  ): Promise<void> {
-    const routed = parseRoutedRpcId(message.id);
-    if (!message.method && routed?.source === "anchor") {
-      const pending = await this.#takePending(message.id as string);
-      if (!pending) return;
-      const anchor = this.#anchorConnections.get(routed.ownerId);
-      const delivered = anchor
-        ? this.#send(anchor, JSON.stringify({ ...message, id: routed.originalId }))
-        : false;
-      if (!delivered) {
-        await this.#savePending(pending);
-        const client = this.#clientConnections.get(attachment.connectionId);
-        if (client) this.#send(client, pending.frame);
-        return;
-      }
-      this.#broadcastResolved(pending);
-      return;
-    }
-
-    const anchor = this.#selectAnchor(extractThreadId(message));
+  #routeClient(attachment: SocketAttachment, message: Record<string, unknown>): void {
+    const anchor = this.#selectAnchor(extractTaskId(message));
     if (!anchor) {
       if (isRpcId(message.id)) {
         const client = this.#clientConnections.get(attachment.connectionId);
@@ -225,62 +171,20 @@ export class OrbitRelay extends DurableObject<Env> {
     this.#send(anchor, JSON.stringify(outgoing));
   }
 
-  async #routeAnchor(
-    socket: WebSocket,
-    data: string | ArrayBuffer,
-    message: Record<string, unknown>,
-  ): Promise<void> {
-    const meta = this.#anchorMeta.get(socket);
-    if (!meta) return;
+  #routeAnchor(socket: WebSocket, data: string | ArrayBuffer, message: Record<string, unknown>): void {
+    if (!this.#anchorMeta.has(socket)) return;
     const routed = parseRoutedRpcId(message.id);
-    if (!message.method && routed?.source === "client") {
+    if (!message.method && routed) {
       const client = this.#clientConnections.get(routed.ownerId);
       if (client) this.#send(client, JSON.stringify({ ...message, id: routed.originalId }));
       return;
     }
-
     const method = extractMethod(message);
-    const threadId = extractThreadId(message);
-    if (method && isRpcId(message.id)) {
-      const publicId = routeAnchorRpcId(meta.id, message.id);
-      const frame = JSON.stringify({ ...message, id: publicId });
-      await this.#savePending({
-        anchorId: meta.id,
-        anchorHostname: meta.hostname,
-        frame,
-        publicId,
-        threadId,
-      });
-      this.#broadcastClients(frame);
-      if (this.#pushWorthy(method)) {
-        this.ctx.waitUntil(this.#sendPushNotifications({ ...message, id: publicId }, method, threadId));
-      }
-      return;
-    }
-
-    if (method === "serverRequest/resolved") {
-      const params = asRecord(message.params);
-      if (params && isRpcId(params.requestId)) {
-        const publicId = routeAnchorRpcId(meta.id, params.requestId);
-        await this.ctx.storage.delete(this.#pendingKey(publicId));
-        this.#broadcastClients(JSON.stringify({ ...message, params: { ...params, requestId: publicId } }));
-        return;
-      }
-    }
-    if (method === "turn/completed" && threadId) {
-      await this.#clearPending((request) => request.threadId === threadId);
-    }
-    if (method && this.#pushWorthy(method)) {
-      this.#broadcastClients(data);
-      this.ctx.waitUntil(this.#sendPushNotifications(message, method, threadId));
-      return;
-    }
-    // Home lists every thread by status, so status changes go to all clients.
-    if (threadId && method !== "thread/status/changed") {
-      this.#sendMany(this.#threadClients.get(threadId), data);
-      return;
-    }
-    this.#broadcastClients(data);
+    if (method === EVENTS.taskWaiting) this.ctx.waitUntil(this.#pushWaiting(asRecord(message.params) ?? {}));
+    // A task's updates go to the phones that have it open; everything else is for every phone.
+    const taskId = method === EVENTS.taskUpdated ? extractTaskId(message) : null;
+    if (taskId) this.#sendMany(this.#threadClients.get(taskId), data);
+    else this.#broadcastClients(data);
   }
 
   #register(socket: WebSocket, attachment: SocketAttachment): void {
@@ -421,52 +325,6 @@ export class OrbitRelay extends DurableObject<Env> {
     this.#sendMany(this.#clients.keys(), data);
   }
 
-  #pendingKey(publicId: string): string {
-    return `${PENDING_REQUEST_PREFIX}${publicId}`;
-  }
-
-  async #savePending(request: PendingRequest): Promise<void> {
-    await this.ctx.storage.put(this.#pendingKey(request.publicId), request);
-  }
-
-  async #takePending(publicId: string): Promise<PendingRequest | null> {
-    const key = this.#pendingKey(publicId);
-    return this.ctx.storage.transaction(async (transaction) => {
-      const request = await transaction.get<PendingRequest>(key);
-      if (!request) return null;
-      await transaction.delete(key);
-      return request;
-    });
-  }
-
-  async #clearPending(predicate: (request: PendingRequest) => boolean): Promise<void> {
-    const cleared = await this.ctx.storage.transaction(async (transaction) => {
-      const entries = await transaction.list<PendingRequest>({ prefix: PENDING_REQUEST_PREFIX });
-      const requests = [...entries].filter(([, request]) => predicate(request));
-      if (requests.length > 0) await transaction.delete(requests.map(([key]) => key));
-      return requests.map(([, request]) => request);
-    });
-    for (const request of cleared) this.#broadcastResolved(request);
-  }
-
-  async #replayPending(socket: WebSocket, threadId?: string): Promise<void> {
-    const entries = await this.ctx.storage.list<PendingRequest>({ prefix: PENDING_REQUEST_PREFIX });
-    for (const request of entries.values()) {
-      if (threadId && request.threadId !== threadId) continue;
-      this.#send(socket, request.frame);
-    }
-  }
-
-  #broadcastResolved(request: PendingRequest): void {
-    this.#broadcastClients(JSON.stringify({
-      method: "serverRequest/resolved",
-      params: {
-        requestId: request.publicId,
-        ...(request.threadId ? { threadId: request.threadId } : {}),
-      },
-    }));
-  }
-
   #text(data: unknown): string | null {
     if (typeof data === "string") return data;
     if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
@@ -474,49 +332,19 @@ export class OrbitRelay extends DurableObject<Env> {
     return null;
   }
 
-  #pushWorthy(method: string): boolean {
-    return method.endsWith("/requestApproval") ||
-      method === "item/tool/requestUserInput" ||
-      method === "mcpServer/elicitation/request" ||
-      method === "item/tool/call" ||
-      method === "applyPatchApproval" ||
-      method === "execCommandApproval" ||
-      method === "account/chatgptAuthTokens/refresh" ||
-      method === "attestation/generate";
+  /** Tells the user's devices a task is waiting on them. */
+  #pushWaiting(params: Record<string, unknown>): Promise<void> {
+    const taskId = typeof params.taskId === "string" ? params.taskId : "";
+    return this.#push({
+      type: "waiting",
+      title: typeof params.title === "string" && params.title ? params.title : "Waiting on you",
+      body: typeof params.text === "string" && params.text ? params.text : "A task needs your answer",
+      threadId: taskId,
+      actionUrl: taskId ? `/thread/${taskId}` : "/app",
+    });
   }
 
-  #buildPushPayload(message: Record<string, unknown>, method: string, threadId: string | null): PushPayload {
-    const params = asRecord(message.params);
-    const reason = typeof params?.reason === "string" ? params.reason : "";
-    let type = "approval";
-    let title = "Approval Required";
-    let body = reason || "An action requires your approval";
-
-    if (method.includes("fileChange") || method === "applyPatchApproval") {
-      title = "File Change Approval";
-      body = reason || "A file change needs your approval";
-    } else if (method.includes("commandExecution") || method === "execCommandApproval") {
-      title = "Command Approval";
-      body = reason || "A command needs your approval";
-    } else if (method === "item/tool/requestUserInput") {
-      type = "user-input";
-      title = "Input Required";
-      const questions = Array.isArray(params?.questions) ? params.questions : [];
-      const question = asRecord(questions[0]);
-      body = typeof question?.question === "string" ? question.question : "Input required";
-    } else if (method === "mcpServer/elicitation/request") {
-      type = "user-input";
-      title = "MCP Input Required";
-      body = reason || "An MCP server needs input";
-    } else if (method === "account/chatgptAuthTokens/refresh" || method === "attestation/generate") {
-      type = "account";
-      title = "Account Attention Required";
-      body = "Codex needs account attention";
-    }
-    return { type, title, body, threadId: threadId ?? "", actionUrl: threadId ? `/thread/${threadId}` : "/app" };
-  }
-
-  async #sendPushNotifications(message: Record<string, unknown>, method: string, threadId: string | null): Promise<void> {
+  async #push(payload: PushPayload): Promise<void> {
     if (!this.env.DB || !this.#userId) return;
     const publicKey = this.env.VAPID_PUBLIC_KEY?.trim();
     const privateKey = this.env.VAPID_PRIVATE_KEY?.trim();
@@ -526,7 +354,6 @@ export class OrbitRelay extends DurableObject<Env> {
     const { results } = await this.env.DB.prepare(
       "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
     ).bind(this.#userId).all<{ endpoint: string; p256dh: string; auth: string }>();
-    const payload = this.#buildPushPayload(message, method, threadId);
     for (const subscription of results) {
       try {
         const result = await sendPush(subscription, payload, vapid);
@@ -552,10 +379,6 @@ export class OrbitRelay extends DurableObject<Env> {
     if (!this.env.DB || !this.#userId || typeof message.endpoint !== "string") return;
     await this.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?")
       .bind(message.endpoint, this.#userId).run();
-  }
-
-  async #sendTestPush(): Promise<void> {
-    await this.#sendPushNotifications({}, "test", null);
   }
 }
 

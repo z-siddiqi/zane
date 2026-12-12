@@ -3,10 +3,8 @@ import { hostname } from "node:os";
 import type { WsClient } from "./types";
 import { PORT, startedAt, ORBIT_URL, orbitSocket, clients, appServer, appServerInitialized } from "./config";
 import { parseJsonRpcMessage } from "./utils";
-import { maybeHandleAnchorLocalRpc } from "./rpc/router";
-import { allowedFromClient, refusal } from "./rpc/allowed";
-import { ensureAppServer, sendToAppServer } from "./app-server";
-import { relaySnapshot } from "./relay-state";
+import { answerClient } from "./rpc/router";
+import { ensureAppServer } from "./app-server";
 
 export const server = Bun.serve({
   port: PORT,
@@ -58,40 +56,21 @@ export const server = Bun.serve({
           return;
         }
         if (typeof obj.type === "string" && (obj.type as string).startsWith("orbit.")) {
-          if (obj.type === "orbit.subscribe" && typeof obj.threadId === "string") {
-            const snapshot = relaySnapshot(obj.threadId);
-            if (snapshot) (ws as WsClient).send(JSON.stringify(snapshot));
-          }
           if (orbitSocket && orbitSocket.readyState === WebSocket.OPEN) {
             orbitSocket.send(text);
           }
           return;
         }
       } catch {
-        // Fall through to app-server path
+        // Not JSON-RPC either; answerClient ignores it.
       }
 
-      // Handle anchor-local RPC methods
       const parsed = parseJsonRpcMessage(text);
-      if (parsed) {
-        void maybeHandleAnchorLocalRpc(parsed).then((resp) => {
-          if (!resp) return;
-          try { (ws as WsClient).send(JSON.stringify(resp)); } catch { /* ignore */ }
-        });
-        if (typeof parsed.method === "string" && /^(anchor|zane)\./.test(parsed.method)) return;
-      }
-
-      if (parsed && !allowedFromClient(parsed)) {
-        const reply = refusal(parsed);
-        if (reply) (ws as WsClient).send(JSON.stringify(reply));
-        return;
-      }
-
-      ensureAppServer();
-      if (!appServer) return;
-      if (parsed && ("method" in parsed || "id" in parsed)) {
-        sendToAppServer(text.trim() + "\n");
-      }
+      if (!parsed) return;
+      void answerClient(parsed).then((reply) => {
+        if (!reply) return;
+        try { (ws as WsClient).send(JSON.stringify(reply)); } catch { /* the phone left */ }
+      });
     },
     close(ws) {
       clients.delete(ws as WsClient);

@@ -10,7 +10,7 @@ class ProjectsStore {
 
   async fetch() {
     try {
-      const result = await socket.request<{ projects: Project[] }>("anchor.projects.list");
+      const result = await socket.request<{ projects: Project[] }>("zane.projects.list");
       this.list = result.projects;
     } catch (error) {
       console.warn("Failed to list projects:", error);
@@ -19,7 +19,7 @@ class ProjectsStore {
 
   /** Writes the agent's AGENTS.md on the Mac and returns it. */
   async createAgent(project: Project, name: string, job: string, tools: string[]): Promise<Agent> {
-    const { agent } = await socket.request<{ agent: Agent }>("anchor.agents.create", { project: project.path, name, job, tools });
+    const { agent } = await socket.request<{ agent: Agent }>("zane.agents.create", { project: project.path, name, job, tools });
     this.list = this.list.map((p) => (p.path === project.path ? { ...p, agents: [...p.agents, agent] } : p));
     return agent;
   }

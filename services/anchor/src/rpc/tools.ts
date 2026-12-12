@@ -168,10 +168,6 @@ const readPlugin = (name: string) =>
   requestAppServer<{ plugin: PluginDetail }>("plugin/read", { pluginName: name, remoteMarketplaceName: MARKETPLACE })
     .then(({ plugin }) => plugin);
 
-function fail(id: number | string, err: unknown, fallback: string): JsonObject {
-  return { id, error: { code: -1, message: err instanceof Error ? err.message : fallback } };
-}
-
 /** ChatGPT tools the user added (signed in or not), suggestions not yet added, the Mac's MCP servers, and every installed app id. */
 export async function listTools(): Promise<{ tools: Tool[]; appIds: string[] }> {
   const [{ marketplaces }, { apps }, servers] = await Promise.all([
@@ -195,50 +191,38 @@ export async function listTools(): Promise<{ tools: Tool[]; appIds: string[] }> 
   return { tools: [...tools, ...servers.map(macTool)], appIds };
 }
 
-export async function handleToolsList(id: number | string): Promise<JsonObject> {
+export function toolsList() {
   // Warm the catalogue now, so the first search doesn't wait for it.
   void loadCatalogue().catch(() => {});
-  try {
-    return { id, result: (await listTools()) as unknown as JsonObject };
-  } catch (err) {
-    return fail(id, err, "Couldn't list tools");
-  }
+  return listTools();
 }
 
-export async function handleToolsSearch(id: number | string, params: JsonObject | null): Promise<JsonObject> {
-  try {
-    const query = getParamString(params, "query").toLowerCase();
-    const matches = (await loadCatalogue())
-      .filter((p) => !p.installed && (p.interface?.displayName ?? p.name).toLowerCase().includes(query))
-      .sort((a, b) =>
-        Number(!(a.interface?.displayName ?? "").toLowerCase().startsWith(query))
-        - Number(!(b.interface?.displayName ?? "").toLowerCase().startsWith(query)))
-      .slice(0, SEARCH_LIMIT)
-      .map((p) => toTool(p));
-    return { id, result: { tools: matches } as unknown as JsonObject };
-  } catch (err) {
-    return fail(id, err, "Couldn't search tools");
-  }
+export async function searchTools(params: JsonObject) {
+  const query = getParamString(params, "query").toLowerCase();
+  const matches = (await loadCatalogue())
+    .filter((p) => !p.installed && (p.interface?.displayName ?? p.name).toLowerCase().includes(query))
+    .sort((a, b) =>
+      Number(!(a.interface?.displayName ?? "").toLowerCase().startsWith(query))
+      - Number(!(b.interface?.displayName ?? "").toLowerCase().startsWith(query)))
+    .slice(0, SEARCH_LIMIT)
+    .map((p) => toTool(p));
+  return { tools: matches };
 }
 
 /** Installs a plugin and returns where to sign in, if anywhere. */
-export async function handleToolsInstall(id: number | string, params: JsonObject | null): Promise<JsonObject> {
-  try {
-    const name = getParamString(params, "name");
-    // ChatGPT installs remote plugins by their remote id; the short name 404s.
-    const { summary } = await readPlugin(name);
-    const result = await requestAppServer<{ appsNeedingAuth: { installUrl: string | null }[] }>("plugin/install", {
-      pluginName: summary.remotePluginId ?? name,
-      remoteMarketplaceName: MARKETPLACE,
-      installAttemptId: crypto.randomUUID(),
-    });
-    // Search hides installed plugins, so mark it in the cached catalogue too.
-    void catalogue?.then((plugins) => {
-      const plugin = plugins.find((p) => p.name === name);
-      if (plugin) plugin.installed = true;
-    });
-    return { id, result: { signInUrl: result.appsNeedingAuth.find((app) => app.installUrl)?.installUrl ?? null } };
-  } catch (err) {
-    return fail(id, err, "Couldn't add the tool");
-  }
+export async function installTool(params: JsonObject) {
+  const name = getParamString(params, "name");
+  // ChatGPT installs remote plugins by their remote id; the short name 404s.
+  const { summary } = await readPlugin(name);
+  const result = await requestAppServer<{ appsNeedingAuth: { installUrl: string | null }[] }>("plugin/install", {
+    pluginName: summary.remotePluginId ?? name,
+    remoteMarketplaceName: MARKETPLACE,
+    installAttemptId: crypto.randomUUID(),
+  });
+  // Search hides installed plugins, so mark it in the cached catalogue too.
+  void catalogue?.then((plugins) => {
+    const plugin = plugins.find((p) => p.name === name);
+    if (plugin) plugin.installed = true;
+  });
+  return { signInUrl: result.appsNeedingAuth.find((app) => app.installUrl)?.installUrl ?? null };
 }

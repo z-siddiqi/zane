@@ -1,5 +1,5 @@
 import type { ReasoningEffort } from "../../shared/api";
-export type { Answer, Message, MessageKind, Personality, ReasoningEffort, Request, TaskOptions, TaskSummary } from "../../shared/api";
+export type { Answer, Message, MessageKind, ModelOption, Personality, ReasoningEffort, Request, Skill, TaskOptions, TaskSummary } from "../../shared/api";
 
 export type ConnectionStatus =
   | "disconnected"
@@ -44,28 +44,6 @@ export interface Project {
   brief: string;
   repos: string[];
   agents: Agent[];
-}
-
-export interface ModelOption {
-  value: string;
-  label: string;
-  model?: string;
-  upgrade?: string | null;
-  description?: string;
-  hidden?: boolean;
-  supportedReasoningEfforts?: ReasoningEffort[];
-  defaultReasoningEffort?: ReasoningEffort;
-  serviceTiers?: ModelServiceTier[];
-  defaultServiceTier?: string;
-  inputModalities?: string[];
-  supportsPersonality?: boolean;
-  isDefault?: boolean;
-}
-
-export interface ModelServiceTier {
-  id: string;
-  name: string;
-  description?: string;
 }
 
 // JSON-RPC style message envelope
@@ -182,21 +160,3 @@ export interface ListDirsResult {
   current: string;
 }
 
-export interface Skill {
-  name: string;
-  description?: string;
-}
-
-export interface SkillsListResponse {
-  data: Array<{ cwd: string; skills: Array<Skill & { enabled?: boolean }> }>;
-}
-
-export interface FuzzyFileResult {
-  root: string;
-  path: string;
-  score?: number;
-}
-
-export interface FuzzyFileSearchResponse {
-  files: FuzzyFileResult[];
-}

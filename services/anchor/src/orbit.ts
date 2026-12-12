@@ -17,10 +17,7 @@ import {
   setOrbitHeartbeatTimeout,
 } from "./config";
 import { parseJsonRpcMessage, extractThreadId } from "./utils";
-import { maybeHandleAnchorLocalRpc } from "./rpc/router";
-import { allowedFromClient, refusal } from "./rpc/allowed";
-import { ensureAppServer, sendToAppServer } from "./app-server";
-import { relaySnapshot } from "./relay-state";
+import { answerClient } from "./rpc/router";
 
 const ORBIT_RECONNECT_BASE_DELAY_MS = 2_000;
 const ORBIT_RECONNECT_MAX_DELAY_MS = 30_000;
@@ -223,46 +220,20 @@ export async function connectOrbit(): Promise<void> {
     // Orbit control messages never belong on app-server's JSON-RPC stream.
     try {
       const parsed = JSON.parse(text) as Record<string, unknown>;
-      if (typeof parsed.type === "string" && (parsed.type as string).startsWith("orbit.")) {
-        if (parsed.type === "orbit.client-subscribed" && typeof parsed.threadId === "string") {
-          const snapshot = relaySnapshot(parsed.threadId);
-          if (snapshot && orbitSocket?.readyState === WebSocket.OPEN) {
-            orbitSocket.send(JSON.stringify(snapshot));
-          }
-        }
-        return;
-      }
+      if (typeof parsed.type === "string" && (parsed.type as string).startsWith("orbit.")) return;
     } catch {
       // Not JSON, continue
     }
 
-    // Handle anchor-local RPC methods from orbit-relayed messages
+    // A phone's request, relayed by Orbit.
     const message = parseJsonRpcMessage(text);
-    if (message) {
-      void maybeHandleAnchorLocalRpc(message).then((resp) => {
-        if (!resp) return;
-        if (orbitSocket && orbitSocket.readyState === WebSocket.OPEN) {
-          try { orbitSocket.send(JSON.stringify(resp)); } catch { /* ignore */ }
-        }
-      });
-      if (typeof message.method === "string" && /^(anchor|zane)\./.test(message.method)) return;
-    }
-
-    if (message && !allowedFromClient(message)) {
-      const reply = refusal(message);
-      if (reply && orbitSocket?.readyState === WebSocket.OPEN) orbitSocket.send(JSON.stringify(reply));
-      return;
-    }
-
-    ensureAppServer();
-    if (message && ("method" in message || "id" in message)) {
-      const threadId = extractThreadId(message);
-      if (threadId) {
-        subscribeToThread(threadId);
-      }
-
-      sendToAppServer(text.trim() + "\n");
-    }
+    if (!message) return;
+    const taskId = extractThreadId(message);
+    if (taskId) subscribeToThread(taskId);
+    void answerClient(message).then((reply) => {
+      if (!reply || orbitSocket?.readyState !== WebSocket.OPEN) return;
+      try { orbitSocket.send(JSON.stringify(reply)); } catch { /* Orbit dropped; the phone retries */ }
+    });
   });
 
   ws.addEventListener("close", (event) => {

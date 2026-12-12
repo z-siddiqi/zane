@@ -7,37 +7,11 @@ import type {
   RateLimitResetCreditConsumeResponse,
   RateLimitResetCreditsSummary,
   RateLimitsResponse,
-  RpcMessage,
 } from "./types";
-import { randomId, socket } from "./socket.svelte";
+import { EVENTS } from "../../shared/api";
+import { socket } from "./socket.svelte";
 
 const STORE_KEY = "__zane_account_store__";
-
-function mergeAccountInfo(base: AccountInfo | null, update: Partial<AccountInfo>): AccountInfo {
-  return { ...base, ...update };
-}
-
-function mergeWindow(
-  current: RateLimitSnapshot["primary"],
-  incoming: RateLimitSnapshot["primary"],
-): RateLimitSnapshot["primary"] {
-  if (!incoming) return current ?? null;
-  return { ...current, ...incoming };
-}
-
-function mergeSparseRateLimit(
-  current: RateLimitSnapshot | null | undefined,
-  incoming: RateLimitSnapshot,
-): RateLimitSnapshot {
-  return {
-    ...current,
-    ...Object.fromEntries(
-      Object.entries(incoming).filter(([, value]) => value !== null && value !== undefined),
-    ),
-    primary: mergeWindow(current?.primary, incoming.primary),
-    secondary: mergeWindow(current?.secondary, incoming.secondary),
-  };
-}
 
 function accountLabel(type: string | undefined): string {
   if (type === "chatgpt") return "ChatGPT";
@@ -58,7 +32,7 @@ class AccountStore {
   #refreshing = false;
 
   constructor() {
-    socket.onMessage((msg) => this.handleMessage(msg));
+    socket.onMessage((msg) => msg.method === EVENTS.accountChanged && void this.refresh());
     socket.onConnect(() => {
       void this.refresh();
     });
@@ -76,24 +50,17 @@ class AccountStore {
     this.error = null;
 
     try {
-      const [accountResult, limitsResult, usageResult] = await Promise.allSettled([
-        socket.request<AccountReadResponse>("account/read"),
-        socket.request<RateLimitsResponse>("account/rateLimits/read"),
-        socket.request<AccountTokenUsageResponse>("account/usage/read"),
-      ]);
-
-      if (accountResult.status === "fulfilled") {
-        this.info = this.#normalizeAccount(accountResult.value);
-      }
-      if (limitsResult.status === "fulfilled") {
-        this.#applyRateLimits(limitsResult.value);
-      }
-      if (usageResult.status === "fulfilled") {
-        this.usage = usageResult.value;
-      }
-      if (accountResult.status === "rejected" && limitsResult.status === "rejected") {
-        this.error = "Failed to load account info";
-      }
+      const view = await socket.request<{
+        account: AccountReadResponse | null;
+        limits: RateLimitsResponse | null;
+        usage: AccountTokenUsageResponse | null;
+      }>("zane.account");
+      if (view.account) this.info = this.#normalizeAccount(view.account);
+      if (view.limits) this.#applyRateLimits(view.limits);
+      this.usage = view.usage;
+      if (!view.account && !view.limits) this.error = "Failed to load account info";
+    } catch {
+      this.error = "Failed to load account info";
     } finally {
       this.loading = false;
       this.#refreshing = false;
@@ -111,39 +78,9 @@ class AccountStore {
   }
 
   async consumeResetCredit(creditId?: string | null): Promise<RateLimitResetCreditConsumeResponse> {
-    const result = await socket.request<RateLimitResetCreditConsumeResponse>(
-      "account/rateLimitResetCredit/consume",
-      { idempotencyKey: randomId(), ...(creditId ? { creditId } : {}) },
-    );
+    const result = await socket.request<RateLimitResetCreditConsumeResponse>("zane.account.resetLimits", creditId ? { creditId } : {});
     await this.refresh();
     return result;
-  }
-
-  handleMessage(msg: RpcMessage) {
-    if (msg.method === "account/updated") {
-      const params = msg.params ?? {};
-      this.info = mergeAccountInfo(this.info, {
-        authMode: (params.authMode as string | null | undefined) ?? this.info?.authMode ?? null,
-        planType: (params.planType as string | null | undefined) ?? this.info?.planType ?? null,
-        plan: (params.planType as string | null | undefined) ?? this.info?.plan,
-      });
-      void this.refresh();
-      return;
-    }
-
-    if (msg.method === "account/rateLimits/updated") {
-      const params = msg.params as { rateLimits?: RateLimitSnapshot } | undefined;
-      if (!params?.rateLimits) return;
-      const incoming = params.rateLimits;
-      this.rateLimits = mergeSparseRateLimit(this.rateLimits, incoming);
-      const limitId = incoming.limitId ?? this.rateLimits.limitId;
-      if (limitId) {
-        this.rateLimitsByLimitId = {
-          ...this.rateLimitsByLimitId,
-          [limitId]: mergeSparseRateLimit(this.rateLimitsByLimitId?.[limitId], incoming),
-        };
-      }
-    }
   }
 
   #applyRateLimits(response: RateLimitsResponse) {

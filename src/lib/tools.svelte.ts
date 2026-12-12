@@ -22,7 +22,7 @@ class ToolsStore {
   }
 
   fetch(): Promise<void> {
-    this.#loading = socket.request<{ tools: Tool[]; appIds: string[] }>("anchor.tools.list")
+    this.#loading = socket.request<{ tools: Tool[]; appIds: string[] }>("zane.tools.list")
       .then((result) => {
         this.list = result.tools;
         this.appIds = result.appIds;
@@ -40,13 +40,13 @@ class ToolsStore {
   }
 
   async search(query: string): Promise<Tool[]> {
-    const { tools } = await socket.request<{ tools: Tool[] }>("anchor.tools.search", { query });
+    const { tools } = await socket.request<{ tools: Tool[] }>("zane.tools.search", { query });
     return tools;
   }
 
   /** Installs the plugin and returns ChatGPT's sign-in page, if it needs one. */
   async install(name: string): Promise<string | null> {
-    const { signInUrl } = await socket.request<{ signInUrl: string | null }>("anchor.tools.install", { name });
+    const { signInUrl } = await socket.request<{ signInUrl: string | null }>("zane.tools.install", { name });
     await this.fetch();
     return signInUrl;
   }

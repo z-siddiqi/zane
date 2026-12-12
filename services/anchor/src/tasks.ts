@@ -52,6 +52,10 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
   const open = new Map<string, Open>();
 
   engine.onEvent((event) => {
+    if (event.type === "account") {
+      broadcast({ method: EVENTS.accountChanged });
+      return;
+    }
     if (event.type === "summary") {
       const task = open.get(event.task.id);
       if (task) task.task = event.task;
@@ -86,6 +90,11 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
       await engine.answer(required(p, "taskId"), required(p, "requestId"), p.answer as Answer);
       return {};
     },
+    "zane.task.skills": async (p) => ({ skills: await engine.skills((await load(required(p, "taskId"))).task.cwd) }),
+    "zane.task.files": async (p) => ({ files: await engine.searchFiles((await load(required(p, "taskId"))).task.cwd, string(p.query)) }),
+    "zane.models": async () => ({ models: await engine.models() }),
+    "zane.account": () => engine.account(),
+    "zane.account.resetLimits": async (p) => ({ outcome: await engine.resetLimits(string(p.creditId) || undefined) }),
   };
 
   async function start(params: StartTask): Promise<{ taskId: string }> {

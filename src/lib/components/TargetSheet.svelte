@@ -19,7 +19,7 @@
 
   async function browse(path = "") {
     try {
-      folder = await socket.request<ListDirsResult>("anchor.listDirs", { path });
+      folder = await socket.request<ListDirsResult>("zane.folders.list", { path });
       folderError = null;
     } catch (err) {
       folderError = err instanceof Error ? err.message : "Couldn't list folders.";

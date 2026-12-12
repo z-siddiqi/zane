@@ -125,6 +125,35 @@ export interface StartTask {
   options: Partial<TaskOptions>;
 }
 
+export interface ServiceTier {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+/** A model a task can use, and the options it supports. */
+export interface ModelOption {
+  value: string;
+  label: string;
+  supportedReasoningEfforts: ReasoningEffort[];
+  defaultReasoningEffort?: ReasoningEffort;
+  serviceTiers: ServiceTier[];
+  supportsPersonality: boolean;
+  isDefault: boolean;
+}
+
+export interface Skill {
+  name: string;
+  description?: string;
+}
+
+/** The engine's account, limits and usage, in its own shapes: each is null when it couldn't be read. */
+export interface AccountView {
+  account: unknown;
+  limits: unknown;
+  usage: unknown;
+}
+
 export const EVENTS = {
   /** TaskUpdate, sent to phones that have the task open. */
   taskUpdated: "zane.task.updated",
@@ -132,4 +161,6 @@ export const EVENTS = {
   tasksChanged: "zane.tasks.changed",
   /** { taskId, title, text }, once per new request; Orbit sends a push for it. */
   taskWaiting: "zane.task.waiting",
+  /** The account or its limits changed; phones read it again. */
+  accountChanged: "zane.account.changed",
 } as const;

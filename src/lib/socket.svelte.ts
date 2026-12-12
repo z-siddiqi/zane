@@ -11,7 +11,7 @@ function getClientId(): string | null {
 }
 
 /** UUID where available; `crypto.randomUUID` is missing outside secure contexts (plain-HTTP LAN). */
-export function randomId(): string {
+function randomId(): string {
   const fallback = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : fallback;
 }
@@ -212,21 +212,12 @@ class SocketStore {
     });
   }
 
-  /** Answer a request the server sent us (approvals, user input, host callbacks). */
-  respond(id: string | number, result: unknown): boolean {
-    return this.#write({ id, result });
-  }
-
-  respondError(id: string | number, error: { code: number; message: string }): boolean {
-    return this.#write({ id, error });
-  }
-
   /** Send an Orbit control message (`orbit.*`). */
   control(message: { type: string } & Record<string, unknown>): boolean {
     return this.#write(message);
   }
 
-  /** Receives notifications and server requests; responses go to `request()` callers only. */
+  /** Receives Anchor's events; responses go to `request()` callers only. */
   onMessage(handler: (msg: RpcMessage) => void) {
     this.#messageHandlers.add(handler);
     return () => this.#messageHandlers.delete(handler);

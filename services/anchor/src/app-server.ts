@@ -9,12 +9,9 @@ import {
   setAppServerInitialized,
   setAppServerInitializeId,
   setWarnedNoAppServer,
-  clients,
-  orbitSocket,
 } from "./config";
 import { parseJsonRpcMessage, extractThreadId } from "./utils";
 import { subscribeToThread } from "./orbit";
-import { clearRelaySnapshots, recordRelayMessage } from "./relay-state";
 
 const MAX_QUEUED_PAYLOADS = 500;
 const queuedPayloads: string[] = [];
@@ -52,10 +49,10 @@ function handleOwnResponse(message: Record<string, unknown>): boolean {
   return true;
 }
 
-type Listener = (message: Record<string, unknown>) => boolean | void;
+type Listener = (message: Record<string, unknown>) => void;
 const listeners: Listener[] = [];
 
-/** Lets an engine see every Codex message. A listener that returns true has handled it, so it isn't relayed. */
+/** Lets an engine see every Codex message. Only engines do: phones never see Codex's own protocol. */
 export function onAppServerMessage(listener: Listener): void {
   listeners.push(listener);
 }
@@ -65,7 +62,7 @@ export function respondToAppServer(id: string | number, reply: { result: unknown
   sendToAppServer(JSON.stringify({ id, ...reply }) + "\n");
 }
 
-export function sendToAppServer(payload: string): void {
+function sendToAppServer(payload: string): void {
   if (!appServer || appServer.stdin === undefined || typeof appServer.stdin === "number") {
     if (!warnedNoAppServer) {
       console.warn("[anchor] app-server not running; cannot forward payload");
@@ -133,13 +130,6 @@ export function ensureAppServer(): void {
 
     proc.exited.then((code) => {
       console.warn(`[anchor] app-server exited with code ${code}`);
-      if (orbitSocket?.readyState === WebSocket.OPEN) {
-        try {
-          orbitSocket.send(JSON.stringify({ type: "anchor.app-server-reset" }));
-        } catch {
-          // A replacement Anchor process will also invalidate these requests.
-        }
-      }
       setAppServer(null);
       setAppServerInitialized(false);
       setAppServerInitializeId(null);
@@ -147,7 +137,6 @@ export function ensureAppServer(): void {
       for (const pending of ownRequests.values()) pending.reject(new Error("Codex stopped"));
       ownRequests.clear();
       for (const listener of listeners) listener({ method: "zane/codex/exited" });
-      clearRelaySnapshots();
     });
 
     streamLines(proc.stdout, (line) => {
@@ -156,31 +145,9 @@ export function ensureAppServer(): void {
         if (handleInitializeResponse(parsed) || handleOwnResponse(parsed)) {
           return;
         }
-        let handled = false;
-        for (const listener of listeners) handled = listener(parsed) === true || handled;
-        if (handled) return;
-
         const threadId = extractThreadId(parsed);
-        if (threadId) {
-          subscribeToThread(threadId);
-        }
-        recordRelayMessage(parsed);
-      }
-
-      for (const client of clients) {
-        try {
-          client.send(line);
-        } catch (err) {
-          console.warn("[anchor] failed to send to client", err);
-        }
-      }
-
-      if (orbitSocket && orbitSocket.readyState === WebSocket.OPEN) {
-        try {
-          orbitSocket.send(line);
-        } catch (err) {
-          console.warn("[anchor] failed to send to orbit", err);
-        }
+        if (threadId) subscribeToThread(threadId);
+        for (const listener of listeners) listener(parsed);
       }
     });
 

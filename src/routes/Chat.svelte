@@ -7,7 +7,7 @@
   import { normalizeSettings } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
-  import type { Answer, FuzzyFileSearchResponse, Skill, SkillsListResponse, TaskOptions } from "../lib/types";
+  import type { Answer, Skill, TaskOptions } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ApprovalCard from "../lib/components/ApprovalCard.svelte";
@@ -52,11 +52,10 @@
   });
 
   $effect(() => {
-    // Skills belong to the task's folder; refetch when it or the connection changes.
-    const cwd = task?.cwd;
-    if (socket.status !== "connected" || !cwd) return;
-    socket.request<SkillsListResponse>("skills/list", { cwds: [cwd] })
-      .then(({ data }) => (skills = data.flatMap((entry) => entry.skills.filter((s) => s.enabled !== false))))
+    // Skills belong to the task's folder; refetch when the task or the connection changes.
+    if (socket.status !== "connected" || !taskId) return;
+    socket.request<{ skills: Skill[] }>("zane.task.skills", { taskId })
+      .then((result) => (skills = result.skills))
       .catch(() => {});
   });
 
@@ -68,13 +67,8 @@
   }
 
   async function searchFiles(query: string) {
-    if (!task?.cwd) return [];
-    const { files } = await socket.request<FuzzyFileSearchResponse>("fuzzyFileSearch", {
-      query,
-      roots: [task.cwd],
-      cancellationToken: null,
-    });
-    return files.map((file) => file.path);
+    const { files } = await socket.request<{ files: string[] }>("zane.task.files", { taskId, query });
+    return files;
   }
 
   /** Runs a task action, showing what went wrong if it fails. */
