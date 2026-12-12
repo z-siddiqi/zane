@@ -240,7 +240,7 @@
     position: sticky;
     bottom: 0;
     margin: auto calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
-    padding: var(--space-sm) 12px calc(var(--space-sm) + env(safe-area-inset-bottom));
+    padding: var(--space-sm) 12px max(var(--space-sm), env(safe-area-inset-bottom));
     background: var(--bg);
   }
 </style>

@@ -52,10 +52,10 @@
       <section aria-label="Folders">
         <h2 class="path"><bdi>{folder.current}</bdi></h2>
         {#if folder.parent && folder.parent !== folder.current}
-          <AgentRow title=".." folder compact onclick={() => browse(folder?.parent)} />
+          <AgentRow title=".." folder onclick={() => browse(folder?.parent)} />
         {/if}
         {#each folder.dirs as dir (dir)}
-          <AgentRow title={dir} folder compact onclick={() => browse(`${folder?.current.replace(/\/$/, "")}/${dir}`)} />
+          <AgentRow title={dir} folder onclick={() => browse(`${folder?.current.replace(/\/$/, "")}/${dir}`)} />
         {/each}
       </section>
       {#if folderError}<p class="error">{folderError}</p>{/if}
@@ -65,13 +65,13 @@
         <section aria-label={project.name}>
           <h2>{project.name}</h2>
           {#each project.agents as agent (agent.path)}
-            <AgentRow title={agent.name} compact onclick={() => onPick({ name: agent.name, path: agent.path, project, agent })}>
+            <AgentRow title={agent.name} onclick={() => onPick({ name: agent.name, path: agent.path, project, agent })}>
               {agent.job}
             </AgentRow>
           {/each}
           {#each project.repos as repo (repo)}
             {@const name = agentName({ cwd: repo })}
-            <AgentRow title={name} folder compact onclick={() => onPick({ name, path: repo, project, agent: null })} />
+            <AgentRow title={name} folder onclick={() => onPick({ name, path: repo, project, agent: null })} />
           {/each}
         </section>
       {/each}

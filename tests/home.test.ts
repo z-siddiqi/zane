@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { agentName, heatLevels, projectSections, requestSummary, taskOwner, weeklyLimit } from "../src/lib/home";
-import type { Project, Request, TaskSummary } from "../src/lib/types";
+import { agentLines, agentName, heatLevels, inScope, taskOwner, weeklyLimit } from "../src/lib/home";
+import type { Project, TaskSummary } from "../src/lib/types";
 
 const NOW = new Date(2026, 11, 5, 15, 0).getTime();
 
@@ -15,7 +15,7 @@ describe("agentName", () => {
   });
 });
 
-describe("projectSections", () => {
+describe("home", () => {
   const augur: Project = {
     name: "Augur",
     path: "/p/augur",
@@ -35,28 +35,20 @@ describe("projectSections", () => {
     task("x", "/elsewhere", "idle", 1),
   ];
 
-  test("groups agents and repos under their project", () => {
-    const { projects, other } = projectSections([augur], tasks);
-    const [section] = projects;
-    expect(section.agents.map((l) => [l.name, l.task?.id, l.state])).toEqual([["Analyst", "a1", "running"], ["Writer", "w", "waiting"]]);
-    expect(section.repos.map((l) => [l.name, l.task?.id])).toEqual([["platform", "p"]]);
-    expect(section.status).toBe("Analyst running · Writer waiting");
-    expect(other.map((t) => t.id)).toEqual(["x"]);
+  test("puts waiting agents first in the strip", () => {
+    expect(agentLines([augur], tasks).map((l) => [l.agent.name, l.state, l.waitingTask?.id ?? null])).toEqual([["Writer", "waiting", "w"], ["Analyst", "working", null]]);
+  });
+
+  test("scopes tasks to a project or the folders outside them", () => {
+    const ids = (scope: Parameters<typeof inScope>[1]) => tasks.filter((t) => inScope(t, scope, [augur])).map((t) => t.id);
+    expect(ids("all")).toHaveLength(5);
+    expect(ids(augur)).toEqual(["a1", "a0", "w", "p"]);
+    expect(ids("other")).toEqual(["x"]);
   });
 
   test("names a task by its agent and project", () => {
     expect(taskOwner(tasks[2], [augur])).toMatchObject({ name: "Writer", project: { name: "Augur" } });
     expect(taskOwner(tasks[4], [augur])).toMatchObject({ name: "elsewhere", project: null, agent: null });
-  });
-});
-
-describe("requestSummary", () => {
-  test("says what the agent is asking for", () => {
-    const approval = (type: string): Request => ({ id: "r", approval: { type, description: "" } });
-    expect(requestSummary(approval("file"))).toBe("Wants to edit files");
-    expect(requestSummary({ id: "r", questions: [] })).toBe("Has a question");
-    expect(requestSummary(approval("other"))).toBe("Needs your OK");
-    expect(requestSummary(undefined)).toBe("Needs your OK");
   });
 });
 

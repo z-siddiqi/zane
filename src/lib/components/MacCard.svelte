@@ -1,17 +1,13 @@
 <script lang="ts">
   interface Props {
     name: string | null;
-    running: number;
     /** Usage levels 0–3, column by column. */
     levels: number[];
     weeks: number;
     weeklyPercent: number | null;
   }
 
-  const { name, running, levels, weeks, weeklyPercent }: Props = $props();
-  const status = $derived(
-    !name ? "Offline" : running ? `Online · ${running} ${running === 1 ? "agent" : "agents"} running` : "Online",
-  );
+  const { name, levels, weeks, weeklyPercent }: Props = $props();
 </script>
 
 <section class="card" aria-label="Your Mac">
@@ -21,7 +17,7 @@
     </span>
     <span class="text">
       <span class="name">{name ?? "Your Mac"}</span>
-      <span class="status"><span class={["dot", { online: !!name }]}></span>{status}</span>
+      <span class="status"><span class={["dot", { online: !!name }]}></span>{name ? "Online" : "Offline"}</span>
     </span>
   </div>
   <div class="heat" style:--weeks={weeks} aria-hidden="true">

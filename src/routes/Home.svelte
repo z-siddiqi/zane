@@ -1,9 +1,16 @@
+<script module lang="ts">
+  import type { Scope } from "../lib/home";
+
+  /** Lasts while the app is open, so a picked project survives opening a task; a fresh load shows everything. */
+  let scope = $state<Scope>("all");
+</script>
+
 <script lang="ts">
   import { account } from "../lib/account.svelte";
   import { anchors } from "../lib/anchors.svelte";
   import { auth } from "../lib/auth.svelte";
   import { connectionManager } from "../lib/connection-manager.svelte";
-  import { heatLevels, projectSections, requestSummary, taskDate, taskOwner, taskTitle, tasksHref, weeklyLimit, type Target } from "../lib/home";
+  import { agentLines, heatLevels, inScope, taskOwner, weeklyLimit, type Target } from "../lib/home";
   import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
   import { newTaskOptions } from "../lib/runtime-controls";
@@ -12,14 +19,14 @@
   import type { TaskOptions } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
-  import AgentRow from "../lib/components/AgentRow.svelte";
+  import AgentStrip from "../lib/components/AgentStrip.svelte";
   import Composer from "../lib/components/Composer.svelte";
   import ComposerOptions from "../lib/components/ComposerOptions.svelte";
   import MacCard from "../lib/components/MacCard.svelte";
   import NewAgentSheet from "../lib/components/NewAgentSheet.svelte";
-  import ProjectSection from "../lib/components/ProjectSection.svelte";
-  import ShimmerDot from "../lib/components/ShimmerDot.svelte";
+  import ScopeSheet from "../lib/components/ScopeSheet.svelte";
   import TargetSheet from "../lib/components/TargetSheet.svelte";
+  import TaskRow from "../lib/components/TaskRow.svelte";
 
   const WEEKS = 26;
 
@@ -28,11 +35,14 @@
   let optionsOpen = $state(false);
   let targetsOpen = $state(false);
   let newAgentOpen = $state(false);
+  let scopeOpen = $state(false);
   let error = $state<string | null>(null);
 
-  const waiting = $derived(tasks.list.filter((t) => t.state === "waiting"));
-  const running = $derived(tasks.list.filter((t) => t.state === "working").length);
-  const grouped = $derived(projectSections(projects.list, tasks.list));
+  const shown = $derived(tasks.list.filter((t) => inScope(t, scope, projects.list)).sort((a, b) => b.updatedAt - a.updatedAt));
+  const agents = $derived(agentLines(projects.list, tasks.list).filter((l) => inScope({ cwd: l.agent.path }, scope, projects.list)));
+  /** While one project shows, whether something outside it is waiting on you. */
+  const waitingElsewhere = $derived(scope !== "all" && tasks.list.some((t) => t.state === "waiting" && !inScope(t, scope, projects.list)));
+  const scopeName = $derived(scope === "all" ? "Everything" : scope === "other" ? "Other folders" : scope.name);
   /** Where a task goes unless picked: the agent you used last, else the first agent. */
   const target = $derived.by((): Target | null => {
     if (picked) return picked;
@@ -77,7 +87,12 @@
 
 <div class="home">
   <header>
-    <span class="wordmark">zane</span>
+    <!-- The title is the switcher: Everything, or one project. -->
+    <button class="scope" type="button" aria-label="Showing {scopeName}. Change" onclick={() => (scopeOpen = true)}>
+      {scopeName}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+      {#if waitingElsewhere}<span class="elsewhere" role="img" aria-label="Something elsewhere is waiting on you"></span>{/if}
+    </button>
     <a class="round" href="/settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
     </a>
@@ -93,59 +108,24 @@
     <p class="error" role="alert">{error}</p>
   {/if}
 
+  {#if projects.list.length && scope !== "other"}
+    <AgentStrip {agents} onNew={() => (newAgentOpen = true)} />
+  {/if}
+
   <MacCard
     name={macName}
-    {running}
     levels={heatLevels(account.usage?.dailyUsageBuckets ?? [], WEEKS)}
     weeks={WEEKS}
     weeklyPercent={weeklyLimit(account.rateLimits)}
   />
 
-  {#if waiting.length}
-    <section class="section">
-      <h2 class="waiting"><span class="dot"></span>Waiting on you</h2>
-      {#each waiting as task (task.id)}
-        {@const owner = taskOwner(task, projects.list)}
-        <AgentRow href="/thread/{task.id}" title={owner.name} project={owner.project?.name} folder={!owner.agent} waiting>
-          {#if task.request?.approval?.command}
-            Wants to run <code>{task.request.approval.command}</code>
-          {:else}
-            {requestSummary(task.request)}
-          {/if}
-          {#snippet trailing()}
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
-          {/snippet}
-        </AgentRow>
-      {/each}
-    </section>
-  {/if}
-
-  <div class="projects">
-    {#each grouped.projects as section (section.project.path)}
-      <ProjectSection {section} />
+  <section class="tasks" aria-label="Tasks">
+    {#each shown as task (task.id)}
+      <TaskRow {task} owner={taskOwner(task, projects.list)} showProject={scope === "all"} />
+    {:else}
+      <p class="empty">No tasks yet.</p>
     {/each}
-
-    {#if grouped.other.length}
-      <section class="other">
-        <h2>{projects.list.length ? "Other folders" : "Recent work"}</h2>
-        {#each grouped.other as task (task.id)}
-          {@const owner = taskOwner(task, projects.list)}
-          <AgentRow href={task.cwd ? tasksHref(task.cwd) : `/thread/${task.id}`} title={taskTitle(task)} folder compact>
-            {owner.name}
-            {#snippet trailing()}
-              {#if task.state === "working"}<ShimmerDot />{:else}<span class="date">{taskDate(task)}</span>{/if}
-            {/snippet}
-          </AgentRow>
-        {/each}
-      </section>
-    {/if}
-
-    {#if projects.list.length}
-      <button class="new" type="button" onclick={() => (newAgentOpen = true)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>New agent
-      </button>
-    {/if}
-  </div>
+  </section>
 
   <div class="composer">
     <Composer
@@ -179,6 +159,16 @@
   models={models.options}
   onChange={(update) => (picks = { ...picks, ...update })}
   onClose={() => (optionsOpen = false)}
+/>
+
+<ScopeSheet
+  open={scopeOpen}
+  {scope}
+  onClose={() => (scopeOpen = false)}
+  onPick={(next) => {
+    scope = next;
+    scopeOpen = false;
+  }}
 />
 
 <TargetSheet
@@ -215,11 +205,39 @@
     padding: 0 var(--space-xs);
   }
 
-  .wordmark {
-    color: var(--green);
-    font-family: var(--font-mono);
-    font-size: var(--text-xl);
-    font-weight: 500;
+  .scope {
+    position: relative;
+    min-width: 0;
+    min-height: var(--touch);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+  }
+
+  .scope svg {
+    width: 18px;
+    height: 18px;
+    margin-top: 3px;
+    flex-shrink: 0;
+    stroke: var(--muted);
+    stroke-width: 2.4;
+  }
+
+  .elsewhere {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    border-radius: var(--radius-full);
+    background: var(--amber);
   }
 
   .round {
@@ -262,93 +280,16 @@
     cursor: pointer;
   }
 
-  .section {
+  .tasks {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
   }
 
-  h2 {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
+  .empty {
     margin: 0;
-    padding: 0 var(--space-xs) var(--space-xs);
+    padding: var(--space-sm) var(--space-xs);
     color: var(--muted);
     font-size: var(--text-md);
-    font-weight: 500;
-  }
-
-  h2.waiting {
-    color: var(--amber);
-  }
-
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-full);
-    background: var(--amber);
-  }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-  }
-
-  .chevron {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    stroke: var(--amber-text);
-    stroke-width: 2;
-  }
-
-  .projects {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .other {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .other h2 {
-    padding: 12px var(--space-xs) 6px;
-    color: var(--text);
-    font-size: var(--text-lg);
-    font-weight: 600;
-  }
-
-  .new {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-height: var(--touch);
-    padding: 0 var(--space-xs);
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--text-md);
-    cursor: pointer;
-  }
-
-  .new svg {
-    width: 16px;
-    height: 16px;
-    stroke-width: 2.2;
-  }
-
-  .date {
-    display: inline-block;
-    flex-shrink: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    white-space: nowrap;
-  }
-
-  .date::first-letter {
-    text-transform: uppercase;
   }
 
   /* Full-width bar under the list, so it never covers the last rows. */
@@ -356,7 +297,7 @@
     position: sticky;
     bottom: 0;
     margin: auto calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
-    padding: var(--space-sm) 12px calc(var(--space-sm) + env(safe-area-inset-bottom));
+    padding: var(--space-sm) 12px max(var(--space-sm), env(safe-area-inset-bottom));
     background: var(--bg);
   }
 

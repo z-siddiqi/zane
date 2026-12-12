@@ -1,4 +1,4 @@
-import type { AccountTokenUsageDailyBucket, Agent, Project, RateLimitSnapshot, Request, TaskSummary } from "./types";
+import type { AccountTokenUsageDailyBucket, Agent, Project, RateLimitSnapshot, TaskSummary } from "./types";
 
 const DAY_MS = 86_400_000;
 const WEEK_MINS = 7 * 24 * 60;
@@ -25,19 +25,6 @@ export function taskDate(task: TaskSummary, now = Date.now()): string {
   return days > -7 ? relativeDays.format(days, "day") : shortDate.format(seconds * 1000);
 }
 
-const REQUEST_SUMMARIES: Record<string, string> = {
-  file: "Wants to edit files",
-  permissions: "Wants more access",
-  mcp: "Wants to use a tool",
-  elicitation: "Has a question",
-};
-
-/** What a waiting row says when there's no command to show. */
-export function requestSummary(request: Request | undefined): string {
-  if (request?.questions) return "Has a question";
-  return (request?.approval && REQUEST_SUMMARIES[request.approval.type]) || "Needs your OK";
-}
-
 const inside = (cwd: string, path: string) => cwd === path || cwd.startsWith(`${path}/`);
 
 export interface Owner {
@@ -62,59 +49,39 @@ export function taskOwner(task: Place, projects: Project[]): Owner {
 /** The page listing every task for an agent, or in a folder. */
 export const tasksHref = (path: string) => `/tasks/${encodeURIComponent(path)}`;
 
-type LineState = "waiting" | "running" | null;
+/** What Home shows: everything, one project, or the folders outside every project. */
+export type Scope = "all" | "other" | Project;
 
-/** An agent or repo row: the task to show (waiting, else running, else newest) and its state. */
-export interface Line {
-  name: string;
-  path: string;
-  task: TaskSummary | null;
-  state: LineState;
-  agent: Agent | null;
+export function inScope(task: Place, scope: Scope, projects: Project[]): boolean {
+  if (scope === "all") return true;
+  const project = taskOwner(task, projects).project;
+  return scope === "other" ? !project : project?.path === scope.path;
 }
 
-export interface ProjectSection {
+/** The loudest state among some tasks: waiting beats working beats idle. */
+export function loudest(tasks: TaskSummary[]): TaskSummary["state"] {
+  if (tasks.some((t) => t.state === "waiting")) return "waiting";
+  return tasks.some((t) => t.state === "working") ? "working" : "idle";
+}
+
+/** An agent in Home's strip, with the task a tap should open when it's waiting. */
+export interface AgentLine {
+  agent: Agent;
   project: Project;
-  agents: Line[];
-  /** Up to three repos that have tasks, newest first. */
-  repos: Line[];
-  /** "Analyst running · Writer waiting", or empty when nothing is going on. */
-  status: string;
+  state: TaskSummary["state"];
+  waitingTask: TaskSummary | null;
 }
 
-const MAX_REPOS = 3;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const STATES = { waiting: "waiting", working: "running", idle: null } as const;
+const RANK = { waiting: 0, working: 1, idle: 2 } as const;
 
-/** Home's project sections, and the five newest tasks that belong to none of their rows. */
-export function projectSections(projects: Project[], tasks: TaskSummary[]): { projects: ProjectSection[]; other: TaskSummary[] } {
-  const sorted = [...tasks].sort((a, b) => b.updatedAt - a.updatedAt);
-  const claimed = new Set<string>();
-
-  const line = (name: string, path: string, agent: Agent | null, matches: (t: TaskSummary) => boolean): Line => {
-    const mine = sorted.filter((t) => !claimed.has(t.id) && matches(t));
-    for (const t of mine) claimed.add(t.id);
-    const task = mine.find((t) => t.state === "waiting") ?? mine.find((t) => t.state === "working") ?? mine[0] ?? null;
-    return { name, path, task, state: task ? STATES[task.state] : null, agent };
-  };
-
-  const result = projects.map((project) => {
-    const agents = project.agents.map((agent) => line(agent.name, agent.path, agent, (t) => t.cwd === agent.path));
-    // Only repos with tasks, newest first; the rest are a tap away in the To picker.
-    const repos = project.repos
-      .map((repo) => line(agentName({ cwd: repo }), repo, null, (t) => inside(t.cwd, repo)))
-      .filter((l): l is Line & { task: TaskSummary } => l.task !== null)
-      .sort((a, b) => b.task.updatedAt - a.task.updatedAt)
-      .slice(0, MAX_REPOS);
-    const busy = agents.filter((l) => l.state).map((l) => `${l.name} ${l.state}`);
-    const repoRunning = repos.filter((l) => l.state === "running").length;
-    const repoWaiting = repos.filter((l) => l.state === "waiting").length;
-    if (repoWaiting) busy.push(`${plural(repoWaiting, "task")} waiting`);
-    if (repoRunning) busy.push(`${plural(repoRunning, "task")} running`);
-    return { project, agents, repos, status: busy.join(" · ") };
-  });
-
-  return { projects: result, other: sorted.filter((t) => !claimed.has(t.id)).slice(0, 5) };
+/** Every agent, waiting first, then working, then idle. */
+export function agentLines(projects: Project[], tasks: TaskSummary[]): AgentLine[] {
+  return projects
+    .flatMap((project) => project.agents.map((agent) => {
+      const mine = tasks.filter((t) => t.cwd === agent.path);
+      return { agent, project, state: loudest(mine), waitingTask: mine.find((t) => t.state === "waiting") ?? null };
+    }))
+    .sort((a, b) => RANK[a.state] - RANK[b.state]);
 }
 
 /** Usage levels 0–3 for the last `weeks` weeks, column by column (Sunday first). */

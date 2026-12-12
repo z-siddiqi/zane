@@ -22,7 +22,7 @@ describe("glyph", () => {
     for (const name of ["a", "zane", "forecast-api", ""]) {
       const { colour } = glyph(name);
       expect(colour).toBeGreaterThanOrEqual(0);
-      expect(colour).toBeLessThan(6);
+      expect(colour).toBeLessThan(5);
     }
   });
 });

@@ -213,8 +213,9 @@
     padding: 18px var(--space-md) 12px;
   }
 
+  /* Sits just above the home indicator, like Home's. */
   .composer {
-    padding: var(--space-sm) var(--space-md) var(--space-md);
+    padding: var(--space-sm) var(--space-md) max(var(--space-md), env(safe-area-inset-bottom));
   }
 
   .empty,

@@ -57,12 +57,11 @@
   --heat-1: #b9dec6;
   --heat-2: #6cbf8e;
   --heat-3: #1e8a50;
-  --glyph-0: #b26a00;
-  --glyph-1: #c2553a;
-  --glyph-2: #2f6fae;
-  --glyph-3: #1e8a50;
-  --glyph-4: #8a5cc2;
-  --glyph-5: #8f7a1c;
+  --glyph-0: #c2553a;
+  --glyph-1: #2f6fae;
+  --glyph-2: #8a5cc2;
+  --glyph-3: #b8487f;
+  --glyph-4: #5b6b80;
 }
 
 :root[data-theme="dark"] {
@@ -86,11 +85,10 @@
   --heat-1: #2a5a3d;
   --heat-2: #3f9161;
   --heat-3: #5cd08b;
-  --glyph-0: #f2b45c;
-  --glyph-1: #e58a6b;
-  --glyph-2: #7fb4e8;
-  --glyph-3: #5cd08b;
-  --glyph-4: #c79be8;
-  --glyph-5: #e8d07f;
+  --glyph-0: #e58a6b;
+  --glyph-1: #7fb4e8;
+  --glyph-2: #c79be8;
+  --glyph-3: #e88ab8;
+  --glyph-4: #a7b3c4;
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
