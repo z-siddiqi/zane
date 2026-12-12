@@ -25,28 +25,6 @@ export function orbitAuthHeaders(): Record<string, string> {
 export const clients = new Set<WsClient>();
 export const subscribedThreads = new Set<string>();
 
-export let appServer: Bun.Subprocess | null = null;
-export let appServerStarting = false;
-export let appServerInitialized = false;
-export let appServerInitializeId: number | null = null;
-export let warnedNoAppServer = false;
-
-export function setAppServer(proc: Bun.Subprocess | null): void {
-  appServer = proc;
-}
-export function setAppServerStarting(v: boolean): void {
-  appServerStarting = v;
-}
-export function setAppServerInitialized(v: boolean): void {
-  appServerInitialized = v;
-}
-export function setAppServerInitializeId(v: number | null): void {
-  appServerInitializeId = v;
-}
-export function setWarnedNoAppServer(v: boolean): void {
-  warnedNoAppServer = v;
-}
-
 export let orbitSocket: WebSocket | null = null;
 
 /** Sends a message to every phone: local ones directly, the rest through Orbit. */

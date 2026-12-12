@@ -2,13 +2,13 @@ import { ORBIT_URL, FORCE_LOGIN, sessionToken, setSessionToken } from "./config"
 import { loadCredentials } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
 import { preflightOrbitConnection, connectOrbit } from "./orbit";
-import { ensureAppServer } from "./app-server";
+import { connectCodex } from "./app-server";
 import { CodexEngine } from "./engines/codex";
 import { serveTasks } from "./tasks";
 import { server } from "./http";
 
 serveTasks(new CodexEngine());
-ensureAppServer();
+connectCodex();
 
 async function startup() {
   const saved = await loadCredentials();

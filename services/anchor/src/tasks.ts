@@ -56,6 +56,10 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
       broadcast({ method: EVENTS.accountChanged });
       return;
     }
+    if (event.type === "reset") {
+      for (const task of open.values()) void reload(task).catch((err) => console.warn(`[anchor] couldn't reload task ${task.task.id}`, err));
+      return;
+    }
     if (event.type === "summary") {
       const task = open.get(event.task.id);
       if (task) task.task = event.task;
@@ -155,6 +159,25 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     await task.loaded;
     task.touched = Date.now();
     return task;
+  }
+
+  /** Reads a task again from the engine, then tells phones what changed. */
+  async function reload(task: Open): Promise<void> {
+    const before = messages(task).map((message) => message.id);
+    task.backlog = [];
+    task.requests = [];
+    const page = await engine.openTask(task.task.id).catch((err) => {
+      task.backlog = null;
+      throw err;
+    });
+    Object.assign(task, { task: page.task, options: page.options, turns: page.turns, olderCursor: page.olderCursor });
+    const backlog = task.backlog ?? [];
+    task.backlog = null;
+    for (const event of backlog) apply(task, event);
+    const after = messages(task).map((message) => message.id);
+    for (const id of before) if (!after.includes(id)) task.removed.add(id);
+    for (const id of after) task.changed.add(id);
+    schedule(task);
   }
 
   function track(taskId: string, page: Pick<Open, "task" | "options" | "turns" | "olderCursor"> | null): Open {

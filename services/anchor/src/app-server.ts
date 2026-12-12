@@ -1,53 +1,26 @@
-import {
-  appServer,
-  appServerStarting,
-  appServerInitialized,
-  appServerInitializeId,
-  warnedNoAppServer,
-  setAppServer,
-  setAppServerStarting,
-  setAppServerInitialized,
-  setAppServerInitializeId,
-  setWarnedNoAppServer,
-} from "./config";
-import { parseJsonRpcMessage, extractThreadId } from "./utils";
+import { extractThreadId, parseJsonRpcMessage } from "./utils";
 import { subscribeToThread } from "./orbit";
 
-const MAX_QUEUED_PAYLOADS = 500;
-const queuedPayloads: string[] = [];
+/**
+ * Anchor's connection to Codex: the app-server daemon Codex keeps running on the Mac, shared with
+ * the Codex app and terminal. Anchor is one client among several there, so tasks started anywhere
+ * show up live, and Codex keeps running when Anchor restarts.
+ */
 
-/** Anchor's own requests to Codex, answered here instead of broadcast to clients. */
-const ownRequests = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
-let ownRequestSeq = 0;
-const OWN_REQUEST_TIMEOUT_MS = 60_000;
+const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+const REQUEST_TIMEOUT_MS = 60_000;
+const MAX_QUEUED = 500;
 
-export function requestAppServer<T>(method: string, params: unknown = {}): Promise<T> {
-  ensureAppServer();
-  const id = `anchor:${++ownRequestSeq}`;
-  return new Promise<T>((resolve, reject) => {
-    // A request sent before Codex is up is dropped, so don't wait forever.
-    const timer = setTimeout(() => {
-      ownRequests.delete(id);
-      reject(new Error(`${method} timed out`));
-    }, OWN_REQUEST_TIMEOUT_MS);
-    const settle = <A>(fn: (arg: A) => void) => (arg: A) => {
-      clearTimeout(timer);
-      fn(arg);
-    };
-    ownRequests.set(id, { resolve: settle(resolve as (result: unknown) => void), reject: settle(reject) });
-    sendToAppServer(JSON.stringify({ id, method, params }) + "\n");
-  });
-}
+let socket: WebSocket | null = null;
+let connecting = false;
+let ready = false;
+let attempts = 0;
+let everConnected = false;
+const queue: string[] = [];
 
-function handleOwnResponse(message: Record<string, unknown>): boolean {
-  const pending = typeof message.id === "string" ? ownRequests.get(message.id) : undefined;
-  if (!pending) return false;
-  ownRequests.delete(message.id as string);
-  const error = message.error as { message?: string } | undefined;
-  if (error) pending.reject(new Error(error.message ?? "Codex request failed"));
-  else pending.resolve(message.result);
-  return true;
-}
+/** Anchor's own requests to Codex, by id. */
+const own = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
+let seq = 0;
 
 type Listener = (message: Record<string, unknown>) => void;
 const listeners: Listener[] = [];
@@ -57,183 +30,129 @@ export function onAppServerMessage(listener: Listener): void {
   listeners.push(listener);
 }
 
+export function codexStatus(): { connected: boolean } {
+  return { connected: ready };
+}
+
+export function requestAppServer<T>(method: string, params: unknown = {}): Promise<T> {
+  connectCodex();
+  const id = `anchor:${++seq}`;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      own.delete(id);
+      reject(new Error(`${method} timed out`));
+    }, REQUEST_TIMEOUT_MS);
+    own.set(id, {
+      resolve: (result) => (clearTimeout(timer), resolve(result as T)),
+      reject: (error) => (clearTimeout(timer), reject(error)),
+    });
+    send({ id, method, params });
+  });
+}
+
 /** Answers one of Codex's own requests (an approval, a question). */
 export function respondToAppServer(id: string | number, reply: { result: unknown } | { error: { code: number; message: string } }): void {
-  sendToAppServer(JSON.stringify({ id, ...reply }) + "\n");
+  send({ id, ...reply });
 }
 
-function sendToAppServer(payload: string): void {
-  if (!appServer || appServer.stdin === undefined || typeof appServer.stdin === "number") {
-    if (!warnedNoAppServer) {
-      console.warn("[anchor] app-server not running; cannot forward payload");
-      setWarnedNoAppServer(true);
+function send(message: unknown): void {
+  const payload = JSON.stringify(message);
+  if (ready && socket?.readyState === WebSocket.OPEN) {
+    socket.send(payload);
+    return;
+  }
+  if (queue.length >= MAX_QUEUED) queue.shift();
+  queue.push(payload);
+}
+
+/** Connects to the Codex daemon, starting it if needed. Safe to call any time. */
+export function connectCodex(): void {
+  if (socket || connecting) return;
+  connecting = true;
+  open()
+    .catch((err) => {
+      console.warn(`[anchor] couldn't reach Codex: ${err instanceof Error ? err.message : err}`);
+      closed();
+    })
+    .finally(() => (connecting = false));
+}
+
+async function open(): Promise<void> {
+  const ws = new WebSocket(`ws+unix://${await daemonSocket()}`);
+  socket = ws;
+  ws.onopen = () => {
+    ws.send(JSON.stringify({
+      id: "anchor:init",
+      method: "initialize",
+      params: { clientInfo: { name: "zane-anchor", title: "Zane Anchor", version: "dev" }, capabilities: { experimentalApi: true } },
+    }));
+  };
+  ws.onmessage = (event) => receive(String(event.data));
+  ws.onclose = () => {
+    if (socket === ws) closed();
+  };
+}
+
+/** Starts the daemon if it isn't running, and returns its socket. */
+async function daemonSocket(): Promise<string> {
+  await run(["codex", "app-server", "daemon", "start"]);
+  const { socketPath } = JSON.parse(await run(["codex", "app-server", "daemon", "version"])) as { socketPath?: string };
+  if (!socketPath) throw new Error("the Codex daemon didn't report its socket");
+  return socketPath;
+}
+
+async function run(cmd: string[]): Promise<string> {
+  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  if (code !== 0) throw new Error(`${cmd.slice(1).join(" ")} failed: ${err.trim() || `exit ${code}`}`);
+  return out;
+}
+
+function receive(line: string): void {
+  const message = parseJsonRpcMessage(line);
+  if (!message) return;
+  if (message.id === "anchor:init") {
+    if (message.error) {
+      console.error(`[anchor] Codex refused to initialize: ${JSON.stringify(message.error)}`);
+      socket?.close();
+      return;
     }
+    socket?.send(JSON.stringify({ method: "initialized" }));
+    ready = true;
+    attempts = 0;
+    console.log("[anchor] connected to Codex");
+    for (const payload of queue.splice(0)) socket?.send(payload);
+    if (everConnected) notify({ method: "zane/codex/reconnected" });
+    everConnected = true;
     return;
   }
-
-  if (!appServerInitialized) {
-    queuePayload(payload);
+  const mine = typeof message.id === "string" && !message.method ? own.get(message.id) : undefined;
+  if (mine) {
+    own.delete(message.id as string);
+    const error = message.error as { message?: string } | undefined;
+    if (error) mine.reject(new Error(error.message ?? "Codex request failed"));
+    else mine.resolve(message.result);
     return;
   }
-
-  writeToAppServer(payload);
+  const threadId = extractThreadId(message);
+  if (threadId) subscribeToThread(threadId);
+  notify(message);
 }
 
-function queuePayload(payload: string): void {
-  if (queuedPayloads.length >= MAX_QUEUED_PAYLOADS) {
-    queuedPayloads.shift();
-    console.warn("[anchor] app-server payload queue full; dropped oldest payload");
+function closed(): void {
+  const wasReady = ready;
+  socket = null;
+  ready = false;
+  for (const pending of own.values()) pending.reject(new Error("Lost the connection to Codex"));
+  own.clear();
+  if (wasReady) {
+    console.warn("[anchor] lost the connection to Codex; reconnecting");
+    notify({ method: "zane/codex/disconnected" });
   }
-  queuedPayloads.push(payload);
+  const delay = RETRY_MS[Math.min(attempts++, RETRY_MS.length - 1)];
+  setTimeout(connectCodex, delay);
 }
 
-function writeToAppServer(payload: string): void {
-  if (!appServer || appServer.stdin === undefined || typeof appServer.stdin === "number") {
-    return;
-  }
-
-  const stdin = appServer.stdin;
-  if (isWritableStream(stdin)) {
-    const writer = stdin.getWriter();
-    writer.write(new TextEncoder().encode(payload));
-    writer.releaseLock();
-    return;
-  }
-  if (isFileSink(stdin)) {
-    stdin.write(payload);
-  }
-}
-
-function flushQueuedPayloads(): void {
-  while (appServerInitialized && queuedPayloads.length > 0) {
-    const payload = queuedPayloads.shift();
-    if (payload) writeToAppServer(payload);
-  }
-}
-
-export function ensureAppServer(): void {
-  if (appServer || appServerStarting) return;
-  setAppServerStarting(true);
-
-  try {
-    const proc = Bun.spawn({
-      cmd: ["codex", "app-server"],
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    setAppServer(proc);
-    setWarnedNoAppServer(false);
-    setAppServerInitialized(false);
-    setAppServerInitializeId(null);
-    initializeAppServer();
-
-    proc.exited.then((code) => {
-      console.warn(`[anchor] app-server exited with code ${code}`);
-      setAppServer(null);
-      setAppServerInitialized(false);
-      setAppServerInitializeId(null);
-      queuedPayloads.length = 0;
-      for (const pending of ownRequests.values()) pending.reject(new Error("Codex stopped"));
-      ownRequests.clear();
-      for (const listener of listeners) listener({ method: "zane/codex/exited" });
-    });
-
-    streamLines(proc.stdout, (line) => {
-      const parsed = parseJsonRpcMessage(line);
-      if (parsed) {
-        if (handleInitializeResponse(parsed) || handleOwnResponse(parsed)) {
-          return;
-        }
-        const threadId = extractThreadId(parsed);
-        if (threadId) subscribeToThread(threadId);
-        for (const listener of listeners) listener(parsed);
-      }
-    });
-
-    streamLines(proc.stderr, (line) => {
-      console.error(`[app-server] ${line}`);
-    });
-  } catch (err) {
-    console.error("[anchor] failed to start codex app-server", err);
-    setAppServer(null);
-  } finally {
-    setAppServerStarting(false);
-  }
-}
-
-function initializeAppServer(): void {
-  if (appServerInitialized || appServerInitializeId !== null) return;
-  const id = Date.now();
-  setAppServerInitializeId(id);
-  const initPayload = JSON.stringify({
-    method: "initialize",
-    id,
-    params: {
-      clientInfo: {
-        name: "zane-anchor",
-        title: "Zane Anchor",
-        version: "dev",
-      },
-      capabilities: {
-        experimentalApi: true,
-      },
-    },
-  });
-  console.log("[anchor] app-server initialize");
-  writeToAppServer(initPayload + "\n");
-}
-
-function handleInitializeResponse(message: Record<string, unknown>): boolean {
-  if (appServerInitializeId === null || message.id !== appServerInitializeId) {
-    return false;
-  }
-
-  if (message.error) {
-    const error = message.error as { message?: unknown };
-    const errorMessage = typeof error.message === "string" ? error.message : "unknown error";
-    console.error(`[anchor] app-server initialize failed: ${errorMessage}`);
-    setAppServerInitializeId(null);
-    return true;
-  }
-
-  writeToAppServer(JSON.stringify({ method: "initialized" }) + "\n");
-  setAppServerInitialized(true);
-  setAppServerInitializeId(null);
-  console.log("[anchor] app-server initialized");
-  flushQueuedPayloads();
-  return true;
-}
-
-function isWritableStream(input: unknown): input is WritableStream<Uint8Array> {
-  return typeof (input as WritableStream<Uint8Array>)?.getWriter === "function";
-}
-
-function isFileSink(input: unknown): input is { write: (data: string | Uint8Array) => void } {
-  return typeof (input as { write?: unknown })?.write === "function";
-}
-
-async function streamLines(
-  stream: ReadableStream<Uint8Array> | number | null | undefined,
-  onLine: (line: string) => void,
-): Promise<void> {
-  if (!stream || typeof stream === "number") return;
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split(/\r?\n/);
-    buffer = parts.pop() ?? "";
-    for (const part of parts) {
-      if (part.length === 0) continue;
-      onLine(part);
-    }
-  }
-
-  const tail = buffer.trim();
-  if (tail.length > 0) onLine(tail);
+function notify(message: Record<string, unknown>): void {
+  for (const listener of listeners) listener(message);
 }

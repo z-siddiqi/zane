@@ -48,7 +48,14 @@ export class CodexEngine implements Engine {
     }
     const page = await this.#turns(taskId, null);
     const running = page.turns.findLast((turn) => turn.status === "running");
-    if (running) this.#running.set(taskId, running.id);
+    if (running) {
+      this.#running.set(taskId, running.id);
+      // Stored history lacks what's still in progress; only the live thread has it.
+      const live = await resume(taskId, true);
+      const turns = isJson(live.thread) && Array.isArray(live.thread.turns) ? live.thread.turns.filter(isJson) : [];
+      const current = turnFromSnapshot(turns.find((turn) => turn.id === running.id) ?? {});
+      if (current) page.turns[page.turns.indexOf(running)] = current;
+    }
     return { task: this.#remember(resumed.thread), options: optionsFrom(resumed), ...page };
   }
 
@@ -92,7 +99,9 @@ export class CodexEngine implements Engine {
   }
 
   async stop(taskId: string): Promise<void> {
-    const turnId = this.#running.get(taskId);
+    // A turn started before Anchor did isn't known here; its stored history says if one runs.
+    const turnId = this.#running.get(taskId)
+      ?? (await this.#turns(taskId, null).catch(() => null))?.turns.findLast((turn) => turn.status === "running")?.id;
     if (turnId) await requestAppServer("turn/interrupt", { threadId: taskId, turnId });
   }
 
@@ -149,11 +158,15 @@ export class CodexEngine implements Engine {
   handle(message: Json): void {
     const method = str(message.method);
     const params = isJson(message.params) ? message.params : {};
-    if (method === "zane/codex/exited") {
-      for (const [taskId, turnId] of this.#running) this.#emit({ type: "turn", taskId, turnId, status: "interrupted" });
+    if (method === "zane/codex/disconnected") {
+      // Turns go on in the daemon, but these requests' ids belonged to the old connection.
       for (const [requestId, { taskId }] of this.#pending) this.#emit({ type: "resolved", taskId, requestId });
-      this.#running.clear();
       this.#pending.clear();
+      return;
+    }
+    if (method === "zane/codex/reconnected") {
+      this.#running.clear();
+      this.#emit({ type: "reset" });
       return;
     }
     const taskId = str(params.threadId);
@@ -265,25 +278,18 @@ export class CodexEngine implements Engine {
     }
   }
 
-  /** Codex asking something: answered here, or held for the user. */
+  /**
+   * Codex asking its clients something. The daemon asks every client attached to the task and takes
+   * the first answer, so Zane answers only what the user can: approvals and questions. The rest
+   * (dynamic tools, sign-in, attestation) belongs to the client that set them up.
+   */
   #request(method: string, rpcId: string | number, params: Json, taskId: string): void {
-    switch (method) {
-      case "currentTime/read":
-        respondToAppServer(rpcId, { result: { currentTimeAt: Math.floor(Date.now() / 1000) } });
-        return;
-      case "item/tool/call": {
-        const text = `${str(params.namespace) ? `${str(params.namespace)}.` : ""}${str(params.tool) || "dynamic tool"} isn't available in Zane.`;
-        respondToAppServer(rpcId, { result: { success: false, contentItems: [{ type: "inputText", text }] } });
-        if (taskId) this.#emit({ type: "message", taskId, turnId: str(params.turnId) || this.#running.get(taskId) || "", message: { id: `dynamic-tool-${str(params.callId) || String(rpcId)}`, role: "tool", kind: "mcp", text } });
-        return;
-      }
-    }
-    const request = requestFrom(method, rpcId, params);
-    if (!request || !taskId) {
-      // Nobody else will answer, so refuse rather than leave Codex waiting.
-      respondToAppServer(rpcId, { error: { code: -32000, message: `Zane can't handle ${method}.` } });
+    if (method === "currentTime/read") {
+      respondToAppServer(rpcId, { result: { currentTimeAt: Math.floor(Date.now() / 1000) } });
       return;
     }
+    const request = requestFrom(method, rpcId, params);
+    if (!request || !taskId) return;
     this.#pending.set(request.id, { taskId, rpcId, method, params });
     this.#emit({ type: "request", taskId, turnId: str(params.turnId) || null, request });
   }
@@ -340,10 +346,11 @@ export class CodexEngine implements Engine {
 }
 
 /** Resumes a task, retrying briefly while Codex is still writing a brand new one to disk. */
-async function resume(taskId: string): Promise<Json> {
+/** Attaches to a task so its events flow here; with `turns`, it also returns every turn, live ones included. */
+async function resume(taskId: string, turns = false): Promise<Json> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await requestAppServer<Json>("thread/resume", { threadId: taskId, excludeTurns: true });
+      return await requestAppServer<Json>("thread/resume", { threadId: taskId, excludeTurns: !turns });
     } catch (err) {
       const transient = err instanceof Error && /rollout/i.test(err.message) && /empty|failed to read|session metadata/i.test(err.message);
       if (!transient || attempt >= 4) throw err;

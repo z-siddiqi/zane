@@ -43,7 +43,9 @@ export type TaskEvent =
   | { type: "request"; taskId: string; turnId: string | null; request: Request }
   | { type: "resolved"; taskId: string; requestId: string }
   | { type: "summary"; task: TaskSummary }
-  | { type: "account" };
+  | { type: "account" }
+  /** The engine lost track (it reconnected): reload every open task. */
+  | { type: "reset" };
 
 export interface Engine {
   listTasks(filter: { path?: string; cursor?: string | null; limit?: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;

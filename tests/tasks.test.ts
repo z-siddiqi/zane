@@ -112,6 +112,23 @@ describe("tasks", () => {
     expect(view.messages.map((m) => m.id)).toEqual(["u", "a"]);
   });
 
+  test("after the engine reconnects, open tasks reload and phones get the difference", async () => {
+    const { engine, emit } = fakeEngine();
+    const { sent, broadcast } = phones();
+    let turns = [{ id: "t", status: "running" as const, startedAt: null, messages: [{ id: "u", role: "user" as const, text: "go" }, { id: "a", role: "assistant" as const, text: "Work", streaming: true }] }];
+    engine.openTask = async (taskId) => ({ task: { id: taskId, title: "", cwd: "", updatedAt: 0, state: "idle" }, options: {} as TaskOptions, turns, olderCursor: null });
+    const { handlers } = createTasks(engine, broadcast);
+    await handlers["zane.task.open"]({ taskId: "x" });
+    emit({ type: "request", taskId: "x", turnId: "t", request: { id: "r", approval: { type: "command", description: "May I?" } } });
+    await settle();
+    turns = [{ id: "t", status: "completed" as const, startedAt: null, messages: [{ id: "u", role: "user" as const, text: "go" }, { id: "b", role: "assistant" as const, text: "Done" }] }];
+    emit({ type: "reset" });
+    await settle();
+    const last = sent.at(-1)?.params as unknown as TaskUpdate;
+    expect(last).toMatchObject({ state: "idle", requests: [], removed: ["a"] });
+    expect(last.messages.map((m) => m.id)).toEqual(["u", "b"]);
+  });
+
   test("a recorded Codex session plays through the Codex engine", async () => {
     const codex = new CodexEngine();
     codex.openTask = async (taskId) => ({ task: { id: taskId, title: "", cwd: "", updatedAt: 0, state: "idle" }, options: {} as TaskOptions, turns: [], olderCursor: null });

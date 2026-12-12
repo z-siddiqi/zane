@@ -195,10 +195,10 @@ cmd_doctor() {
     health=$(curl -sf "http://localhost:$port/health" 2>/dev/null || echo "{}")
     pass "Anchor is running on port $port"
     local app_server
-    app_server=$(echo "$health" | grep -o '"appServer":[^,}]*' | cut -d: -f2 || echo "unknown")
+    app_server=$(echo "$health" | grep -o '"codex":[^,}]*' | cut -d: -f2 || echo "unknown")
     local orbit_status
     orbit_status=$(echo "$health" | grep -o '"orbit":"[^"]*"' | cut -d'"' -f4 || echo "unknown")
-    info "  app-server: $app_server"
+    info "  codex: $app_server"
     info "  orbit: $orbit_status"
   else
     info "Anchor is not running on port $port"

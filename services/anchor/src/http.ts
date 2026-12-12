@@ -1,10 +1,10 @@
 import { hostname } from "node:os";
 
 import type { WsClient } from "./types";
-import { PORT, startedAt, ORBIT_URL, orbitSocket, clients, appServer, appServerInitialized } from "./config";
+import { PORT, startedAt, ORBIT_URL, orbitSocket, clients } from "./config";
 import { parseJsonRpcMessage } from "./utils";
 import { answerClient } from "./rpc/router";
-import { ensureAppServer } from "./app-server";
+import { codexStatus, connectCodex } from "./app-server";
 
 export const server = Bun.serve({
   port: PORT,
@@ -19,8 +19,7 @@ export const server = Bun.serve({
           : "disconnected";
       return Response.json({
         status: "ok",
-        appServer: appServer !== null,
-        appServerInitialized,
+        codex: codexStatus().connected,
         orbit: orbitStatus,
         uptime: Math.floor((Date.now() - startedAt) / 1000),
         port: PORT,
@@ -37,7 +36,7 @@ export const server = Bun.serve({
   websocket: {
     open(ws) {
       clients.add(ws as WsClient);
-      ensureAppServer();
+      connectCodex();
       ws.send(JSON.stringify({
         type: "anchor.hello",
         ts: new Date().toISOString(),
