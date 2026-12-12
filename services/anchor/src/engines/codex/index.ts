@@ -1,6 +1,6 @@
 import type { AccountView, Answer, ModelOption, Skill, TaskOptions, TaskSummary } from "../../../../../shared/api";
 import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
-import type { Engine, TaskEvent, TaskPage, TaskSpec } from "../../engine";
+import type { Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
 import { listTools } from "../../rpc/tools";
 import { answerResult, errorNotice, isJson, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
 
@@ -81,7 +81,7 @@ export class CodexEngine implements Engine {
     return { task, options: { ...options, ...optionsFrom(started, options) } };
   }
 
-  async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TaskOptions): Promise<string> {
+  async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string> {
     const content = [
       ...(input.text ? [{ type: "text", text: input.text, text_elements: [] }] : []),
       ...input.images.map((path) => ({ type: "localImage", path })),
@@ -322,13 +322,13 @@ export class CodexEngine implements Engine {
     }
   }
 
-  async #turnOptions(options: TaskOptions): Promise<Json> {
+  async #turnOptions(options: TurnOptions): Promise<Json> {
     return {
       ...(options.model ? { model: options.model } : {}),
       effort: options.reasoningEffort,
       serviceTier: options.serviceTier === "default" ? null : options.serviceTier,
       ...(options.personality !== "default" ? { personality: options.personality } : {}),
-      sandboxPolicy: { type: SANDBOX[options.sandbox] },
+      sandboxPolicy: { type: SANDBOX[options.sandbox], networkAccess: options.network },
       ...(options.model ? { collaborationMode: await this.#collaborationMode(options) } : {}),
     };
   }

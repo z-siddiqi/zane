@@ -120,7 +120,9 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     task.sending.push(message);
     changed(task, message.id);
     try {
-      await engine.send(taskId, { text, images: photos, clientId: message.id }, task.options);
+      // Read from disk each turn, so a phone can never turn the network on.
+      const { network = false } = await taskContext(task.task.cwd);
+      await engine.send(taskId, { text, images: photos, clientId: message.id }, { ...task.options, network });
     } catch (err) {
       task.sending = task.sending.filter((m) => m.id !== message.id);
       task.removed.add(message.id);

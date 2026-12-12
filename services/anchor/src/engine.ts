@@ -35,6 +35,9 @@ export interface TaskSpec {
   options: TaskOptions;
 }
 
+/** A turn's options, plus what only the task's folder decides. */
+export type TurnOptions = TaskOptions & { network: boolean };
+
 export type TaskEvent =
   | { type: "turn"; taskId: string; turnId: string; status: TurnStatus; startedAt?: number | null }
   /** Adds or replaces a whole message. */
@@ -57,7 +60,7 @@ export interface Engine {
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
   /** Starts a turn, or adds to the running one; returns the turn it went into. */
   /** `clientId` comes back on the recorded user message, so it replaces the "sending" copy. */
-  send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TaskOptions): Promise<string>;
+  send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string>;
   stop(taskId: string): Promise<void>;
   answer(taskId: string, requestId: string, answer: Answer): Promise<void>;
   onEvent(listener: (event: TaskEvent) => void): void;

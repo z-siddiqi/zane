@@ -16,7 +16,7 @@ interface Agent {
   path: string;
   /** First line of the agent's AGENTS.md after its heading. */
   job: string;
-  /** Plugin names from tools.json; the agent's threads get only these tools. */
+  /** Plugin names from tools.json; the agent's threads get only these tools. `internet` lets them reach the network. */
   tools: string[];
 }
 
@@ -28,6 +28,9 @@ interface Project {
   repos: string[];
   agents: Agent[];
 }
+
+/** The tool that lets an agent's tasks reach the network; every other task is offline. */
+export const INTERNET = "internet";
 
 const exists = (path: string) => stat(path).then(() => true, () => false);
 const readText = (path: string) => readFile(path, "utf8").catch(() => "");
@@ -77,7 +80,7 @@ async function readProject(path: string): Promise<Project> {
  * What a task started in `cwd` gets: its project's brief, and if `cwd` is an agent's folder, only
  * that agent's tools. Read from disk, so the phone can't hand a task other instructions or tools.
  */
-export async function taskContext(cwd: string): Promise<{ instructions?: string; tools?: string[] }> {
+export async function taskContext(cwd: string): Promise<{ instructions?: string; tools?: string[]; network?: boolean }> {
   const path = resolve(cwd);
   const root = PROJECT_PATHS.find((project) => path === project || path.startsWith(`${project}/`));
   if (!root) return {};
@@ -87,7 +90,7 @@ export async function taskContext(cwd: string): Promise<{ instructions?: string;
     .filter(Boolean)
     .join("\n\n");
   const agent = project.agents.find((candidate) => candidate.path === path);
-  return { instructions, ...(agent ? { tools: agent.tools } : {}) };
+  return { instructions, ...(agent ? { tools: agent.tools, network: agent.tools.includes(INTERNET) } : {}) };
 }
 
 export async function listProjects() {
