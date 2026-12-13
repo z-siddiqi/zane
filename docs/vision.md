@@ -1,50 +1,53 @@
 # Vision
 
 ## Goal
-Enable a single developer to start and supervise Codex CLI sessions running on their Mac from a remote handheld device via a web client. Cloudflare provides the control plane and relay; execution stays local via the Anchor service (local bridge).
+Run your projects from your phone with a small crew of agents that work on your Mac. Each project
+has agents with a role, such as a writer, an analyst or an ops agent, plus the repos they work in.
+You give them tasks, watch them work and answer when they need you. The work itself runs locally
+through Codex.
 
-## Primary User
-- A solo developer who runs Codex CLI locally and wants to monitor or approve actions while away from their desk.
+## Primary user
+One person running a few projects, who already uses Codex on their Mac and wants to keep work moving
+while away from the desk.
 
-## Core Use Cases
-1. Start a Codex task remotely (manual or webhook-triggered).
-2. Watch real-time output (logs, diffs, errors) from a phone.
-3. Approve or deny actions when Codex requests permission.
-4. Take over the session for direct input (send keystrokes).
+## Core use cases
+1. Ask an agent, or start a task in a repo, from the phone, with photos if useful.
+2. See what every agent is doing, and what's waiting on you, at a glance.
+3. Approve, deny or answer when an agent asks.
+4. Pick up tasks started anywhere (the Codex app, the terminal, an editor) and continue them.
 
-## Non-Goals
-- Cloud-hosted execution of the agent (no remote container execution).
-- End-to-end encryption (considered later).
-- Full mobile native app (web only for now).
-- Windows/Linux support (macOS only).
+## Non-goals
+- Running agents in the cloud. Execution stays on the Mac.
+- A native mobile app. The web app installs as a PWA.
+- Windows or Linux, for now.
 
 ## Principles
-- Local-first: Anchor (local bridge) is the only component that executes commands.
-- Outbound-only: no inbound ports to the Mac.
-- Minimal authentication: WebAuthn passkeys with JWTs for MVP.
-- Low coupling: Anchor, Orbit, and the client can evolve independently.
-- Structured protocol: use `codex app-server` JSON-RPC instead of PTY parsing.
+- **Local-first.** Anchor, on the Mac, is the only part that does work.
+- **Outbound only.** The Mac opens no ports; Anchor connects out to Orbit.
+- **One API for the phone.** The phone speaks the Zane API, never an agent's own protocol, so the
+  engine behind it can change without the phone changing.
+- **Codex as the gold standard.** Codex's app-server model shapes the API. Other agents (through
+  ACP, for example) can be added as engines later.
+- **The Mac decides.** Task settings, agent instructions and tools come from Anchor and the
+  project's files, never from the phone.
+- **Small and plain.** Prefer less code, plain-language labels, and features that are actually
+  used.
 
-## Product Shape
-- **Anchor** (local bridge): spawns `codex app-server` and relays JSON-RPC; surfaces approval prompts; accepts input.
-- **Orbit** (control plane): Cloudflare Worker + Durable Object; relays WebSocket traffic; stores minimal session metadata.
-- **Client**: static web UI (Cloudflare Pages); shows live output; approve/deny; send input.
+## Product shape
+- **Anchor** (Mac): the Zane API over an engine, today Codex's shared app-server daemon. Reads
+  projects and agents from disk.
+- **Orbit** (Cloudflare): sign-in, relay and push. Serves the web app.
+- **Web app**: Home (what's waiting, projects and their agents), an agent's or folder's tasks, and
+  the conversation for one task.
 
-## Design Decisions
-- macOS only.
-- Web client is static (no server-side runtime).
-- Multiple users supported (each with multiple devices).
-- WebAuthn passkey auth with JWT tokens.
-- Anchor uses Bun for local tooling and runtime.
-- Pass-through JSON-RPC from `codex app-server` to the client.
-- Single `codex app-server` process with multiple threads.
+## Success criteria
+- A message from the phone shows up on the Mac, and the agent's output on the phone, within a
+  second or two.
+- Approvals can be answered from anywhere without restarting the task.
+- Tasks keep running when the phone, Orbit or Anchor drops out.
+- The Mac never needs inbound network access.
 
-## Success Criteria
-- Remote user can see live Codex output within 1-2 seconds.
-- Approvals can be granted/denied remotely without re-running tasks.
-- Codex sessions can be started via webhook or manually from the web UI.
-- Local execution never requires inbound network access.
-
-## Open-Core Model
-
-Zane is open source under the [MIT license](../LICENSE). A hosted Orbit relay is planned so you can get started without deploying any infrastructure. Join the [waitlist](https://getzane.pages.dev) to get early access. If you want full control today, you can [self-host](../README.md#self-hosting) everything on your own Cloudflare account.
+## Open source
+Zane is open source under the [MIT license](../LICENSE). A hosted Orbit relay is planned so you
+can start without deploying anything; join the [waitlist](https://getzane.pages.dev) for early
+access. Today you can [self-host](self-hosting.md) everything on your own Cloudflare account.
