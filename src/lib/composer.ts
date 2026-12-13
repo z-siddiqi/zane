@@ -1,5 +1,5 @@
 /** What the text before the cursor is asking to autocomplete: a `/skill` or an `@file`. */
-export type Trigger = { kind: "skill" | "file"; query: string } | null;
+type Trigger = { kind: "skill" | "file"; query: string } | null;
 
 export function findTrigger(text: string, cursor: number): Trigger {
   const before = text.slice(0, cursor);

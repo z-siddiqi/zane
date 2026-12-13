@@ -1,18 +1,4 @@
-export function parseJsonMessage(payload: string): Record<string, unknown> | null {
-  const trimmed = payload.trim();
-  if (!trimmed.startsWith("{")) return null;
-  try {
-    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return value as Record<string, unknown>;
-}
+import { asRecord } from "../../../../shared/json";
 
 /** The task a Zane message is about. */
 export function extractTaskId(message: Record<string, unknown>): string | null {

@@ -1,7 +1,7 @@
 /** Number of colours in the glyph palette (`--glyph-0` … in tokens.css). None is amber or green, which mean waiting and running. */
 const PALETTE_SIZE = 5;
 
-export interface Glyph {
+interface Glyph {
   /** 25 cells, row by row; true is filled. */
   cells: boolean[];
   /** Index into the glyph palette. */

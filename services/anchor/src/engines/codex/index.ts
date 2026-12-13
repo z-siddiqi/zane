@@ -1,10 +1,20 @@
-import type { AccountView, Answer, ModelOption, Skill, TaskOptions, TaskSummary } from "../../../../../shared/api";
+import {
+  DEFAULT_OPTIONS,
+  type AccountView,
+  type Answer,
+  type Message,
+  type MessageKind,
+  type ModelOption,
+  type Role,
+  type Skill,
+  type TaskOptions,
+  type TaskSummary,
+} from "../../../../../shared/api";
+import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
 import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
 import type { Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
 import { listTools } from "../../rpc/tools";
-import { answerResult, errorNotice, isJson, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
-
-type Json = Record<string, unknown>;
+import { answerResult, errorNotice, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
 
 const PAGE_SIZE = 20;
 const SANDBOX = { "read-only": "readOnly", "workspace-write": "workspaceWrite" } as const;
@@ -52,7 +62,7 @@ export class CodexEngine implements Engine {
       this.#running.set(taskId, running.id);
       // Stored history lacks what's still in progress; only the live thread has it.
       const live = await resume(taskId, true);
-      const turns = isJson(live.thread) && Array.isArray(live.thread.turns) ? live.thread.turns.filter(isJson) : [];
+      const turns = isRecord(live.thread) && Array.isArray(live.thread.turns) ? live.thread.turns.filter(isRecord) : [];
       const current = turnFromSnapshot(turns.find((turn) => turn.id === running.id) ?? {});
       if (current) page.turns[page.turns.indexOf(running)] = current;
     }
@@ -75,10 +85,10 @@ export class CodexEngine implements Engine {
       ...(options.personality !== "default" ? { personality: options.personality } : {}),
       ...(spec.tools ? { config: toolsOff(spec.tools, await listTools()) } : {}),
     });
-    const thread = isJson(started.thread) ? started.thread : {};
+    const thread = isRecord(started.thread) ? started.thread : {};
     if (spec.title) await requestAppServer("thread/name/set", { threadId: thread.id, name: spec.title });
     const task = this.#remember(spec.title ? { ...thread, name: spec.title } : thread);
-    return { task, options: { ...options, ...optionsFrom(started, options) } };
+    return { task, options: optionsFrom(started, options) };
   }
 
   async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string> {
@@ -165,7 +175,7 @@ export class CodexEngine implements Engine {
   /** Every message from Codex comes through here. */
   handle(message: Json): void {
     const method = str(message.method);
-    const params = isJson(message.params) ? message.params : {};
+    const params = isRecord(message.params) ? message.params : {};
     if (method === "zane/codex/disconnected") {
       // Turns go on in the daemon, but these requests' ids belonged to the old connection.
       for (const [requestId, { taskId }] of this.#pending) this.#emit({ type: "resolved", taskId, requestId });
@@ -180,13 +190,14 @@ export class CodexEngine implements Engine {
     const taskId = str(params.threadId);
     if (message.id != null && method) return this.#request(method, message.id as string | number, params, taskId);
     if (!method) return;
-    const turnId = str(params.turnId) || (isJson(params.turn) ? str(params.turn.id) : "") || this.#running.get(taskId) || "";
-    const emit = (event: Record<string, unknown>) => this.#emit({ taskId, turnId, ...event } as TaskEvent);
-    const delta = (role: "user" | "assistant" | "tool", kind?: string, text = str(params.delta)) => {
+    const turn = isRecord(params.turn) ? params.turn : {};
+    const turnId = str(params.turnId) || str(turn.id) || this.#running.get(taskId) || "";
+    const show = (message: Message) => this.#emit({ type: "message", taskId, turnId, message });
+    const delta = (role: Role, kind?: MessageKind, text = str(params.delta)) => {
       const messageId = str(params.itemId);
-      if (messageId && text) emit({ type: "delta", messageId, role, kind, text });
+      if (messageId && text) this.#emit({ type: "delta", taskId, turnId, messageId, role, kind, text });
     };
-    const item = isJson(params.item) ? params.item : null;
+    const item = isRecord(params.item) ? params.item : null;
 
     switch (method) {
       case "account/updated":
@@ -194,7 +205,7 @@ export class CodexEngine implements Engine {
         this.#emit({ type: "account" });
         break;
       case "thread/started":
-        if (isJson(params.thread)) this.#emit({ type: "summary", task: this.#remember(params.thread) });
+        if (isRecord(params.thread)) this.#emit({ type: "summary", task: this.#remember(params.thread) });
         break;
       case "thread/deleted":
         this.#forget(taskId);
@@ -210,17 +221,18 @@ export class CodexEngine implements Engine {
         this.#emit({ type: "summary", task });
         break;
       }
-      case "turn/started":
+      case "turn/started": {
         this.#running.set(taskId, turnId);
-        emit({ type: "turn", status: "running", startedAt: isJson(params.turn) && typeof params.turn.startedAt === "number" ? params.turn.startedAt * 1000 : Date.now() });
+        const startedAt = typeof turn.startedAt === "number" ? turn.startedAt * 1000 : Date.now();
+        this.#emit({ type: "turn", taskId, turnId, status: "running", startedAt });
         break;
+      }
       case "turn/completed": {
         if (this.#running.get(taskId) === turnId) this.#running.delete(taskId);
-        const turn = isJson(params.turn) ? params.turn : {};
         const status = turnStatus(turn.status) ?? "completed";
-        emit({ type: "turn", status });
+        this.#emit({ type: "turn", taskId, turnId, status });
         const outcome = turnOutcome(turnId, status, turn.error);
-        if (outcome) emit({ type: "message", message: outcome });
+        if (outcome) show(outcome);
         break;
       }
       case "item/started":
@@ -230,12 +242,12 @@ export class CodexEngine implements Engine {
         if (item.type === "commandExecution" && method === "item/started") this.#commands.set(id, { command: str(item.command), typed: "" });
         if (method === "item/completed") {
           this.#commands.delete(id);
-          emit({ type: "remove", messageId: `terminal-wait-${id}` });
+          this.#emit({ type: "remove", taskId, messageId: `terminal-wait-${id}` });
         }
         const parsed = messageFromItem(item);
-        if (parsed) emit({ type: "message", message: method === "item/started" ? { ...parsed, streaming: true } : parsed });
+        if (parsed) show(method === "item/started" ? { ...parsed, streaming: true } : parsed);
         // Nothing to show (empty reasoning): drop whatever its deltas made.
-        else if (method === "item/completed" && id) emit({ type: "remove", messageId: id });
+        else if (method === "item/completed" && id) this.#emit({ type: "remove", taskId, messageId: id });
         break;
       }
       case "item/agentMessage/delta": delta("assistant"); break;
@@ -253,21 +265,21 @@ export class CodexEngine implements Engine {
         const stdin = str(params.stdin).replace(/\r?\n$/, "");
         if (!stdin) {
           const text = command.command ? `(waiting for ${command.command})` : "(waiting for command output)";
-          emit({ type: "message", message: { id: `terminal-wait-${itemId}`, role: "tool", kind: "wait", text } });
+          show({ id: `terminal-wait-${itemId}`, role: "tool", kind: "wait", text });
           break;
         }
         command.typed += `${stdin}\n`;
         this.#commands.set(itemId, command);
-        emit({ type: "remove", messageId: `terminal-wait-${itemId}` });
-        emit({ type: "message", message: { id: `terminal-${itemId}`, role: "tool", kind: "terminal", text: command.typed } });
+        this.#emit({ type: "remove", taskId, messageId: `terminal-wait-${itemId}` });
+        show({ id: `terminal-${itemId}`, role: "tool", kind: "terminal", text: command.typed });
         break;
       }
       case "turn/diff/updated":
-        if (typeof params.diff === "string") emit({ type: "message", message: { id: `diff-${turnId}`, role: "tool", kind: "diff", text: params.diff } });
+        if (typeof params.diff === "string") show({ id: `diff-${turnId}`, role: "tool", kind: "diff", text: params.diff });
         break;
       case "error": {
-        const error = isJson(params.error) ? str(params.error.message) : str(params.error);
-        emit({ type: "message", message: errorNotice(turnId, str(params.message) || error || "Unknown error") });
+        const error = isRecord(params.error) ? str(params.error.message) : str(params.error);
+        show(errorNotice(turnId, str(params.message) || error || "Unknown error"));
         break;
       }
       case "deprecationNotice":
@@ -276,7 +288,7 @@ export class CodexEngine implements Engine {
         const text = method === "model/rerouted"
           ? `Model changed from ${str(params.fromModel)} to ${str(params.toModel)}${str(params.reason) ? `: ${str(params.reason)}` : ""}`
           : [str(params.message) || str(params.summary), str(params.details)].filter(Boolean).join("\n");
-        emit({ type: "message", message: { id: `${method}-${turnId}-${text}`, role: "tool", kind: "warning", text: text || "Unknown warning" } });
+        show({ id: `${method}-${turnId}-${text}`, role: "tool", kind: "warning", text: text || "Unknown warning" });
         break;
       }
       case "serverRequest/resolved":
@@ -320,7 +332,7 @@ export class CodexEngine implements Engine {
   }
 
   #remember(thread: unknown): TaskSummary {
-    const task = summaryOf(isJson(thread) ? thread : {});
+    const task = summaryOf(isRecord(thread) ? thread : {});
     this.#summaries.set(task.id, task);
     return task;
   }
@@ -364,8 +376,7 @@ export class CodexEngine implements Engine {
   }
 }
 
-/** Resumes a task, retrying briefly while Codex is still writing a brand new one to disk. */
-/** Attaches to a task so its events flow here; with `turns`, it also returns every turn, live ones included. */
+/** Attaches to live events, retrying while Codex writes the rollout. Request turns for a live snapshot. */
 async function resume(taskId: string, turns = false): Promise<Json> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -390,7 +401,7 @@ export function toolsOff(allowed: string[], { tools, appIds }: Awaited<ReturnTyp
 }
 
 function summaryOf(thread: Json): TaskSummary {
-  const git = isJson(thread.gitInfo) ? thread.gitInfo : {};
+  const git = isRecord(thread.gitInfo) ? thread.gitInfo : {};
   const branch = str(git.branch);
   const repo = str(git.originUrl).replace(/\.git$/, "").split(/[/:]/).filter(Boolean).pop();
   return {
@@ -405,24 +416,24 @@ function summaryOf(thread: Json): TaskSummary {
 }
 
 function taskState(status: unknown): TaskSummary["state"] {
-  if (!isJson(status) || status.type !== "active") return "idle";
+  if (!isRecord(status) || status.type !== "active") return "idle";
   return Array.isArray(status.activeFlags) && status.activeFlags.length ? "waiting" : "working";
 }
 
 /** The options Codex reports for a task, over `fallback` for what it doesn't report. */
-function optionsFrom(response: Json, fallback?: TaskOptions): TaskOptions {
-  const sandbox = isJson(response.sandbox) ? str(response.sandbox.type) : str(response.sandbox);
-  const mode = isJson(response.collaborationMode) ? str(response.collaborationMode.mode) : "";
+function optionsFrom(response: Json, fallback: TaskOptions = DEFAULT_OPTIONS): TaskOptions {
+  const sandbox = isRecord(response.sandbox) ? str(response.sandbox.type) : str(response.sandbox);
+  const mode = isRecord(response.collaborationMode) ? str(response.collaborationMode.mode) : "";
   return {
-    model: str(response.model) || fallback?.model || "",
-    reasoningEffort: str(response.reasoningEffort) || fallback?.reasoningEffort || "medium",
-    serviceTier: str(response.serviceTier) || fallback?.serviceTier || "default",
-    personality: fallback?.personality ?? "default",
-    sandbox: /read/i.test(sandbox) ? "read-only" : "workspace-write",
-    mode: mode === "plan" ? "plan" : fallback?.mode ?? "code",
+    model: str(response.model) || fallback.model,
+    reasoningEffort: str(response.reasoningEffort) || fallback.reasoningEffort,
+    serviceTier: str(response.serviceTier) || fallback.serviceTier,
+    personality: fallback.personality,
+    sandbox: sandbox ? (/read/i.test(sandbox) ? "read-only" : "workspace-write") : fallback.sandbox,
+    mode: mode === "plan" ? "plan" : fallback.mode,
   };
 }
 
 function list(value: unknown): Json[] {
-  return Array.isArray(value) ? value.filter(isJson) : [];
+  return Array.isArray(value) ? value.filter(isRecord) : [];
 }

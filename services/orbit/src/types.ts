@@ -1,5 +1,4 @@
 export type Role = "client" | "anchor";
-export type Direction = "client" | "server";
 
 export interface Env {
   BETTER_AUTH_SECRET: string;

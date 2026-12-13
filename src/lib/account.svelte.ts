@@ -1,119 +1,56 @@
-import type {
-  AccountInfo,
-  AccountPayload,
-  AccountReadResponse,
-  AccountTokenUsageResponse,
-  RateLimitSnapshot,
-  RateLimitResetCreditConsumeResponse,
-  RateLimitResetCreditsSummary,
-  RateLimitsResponse,
-} from "./types";
 import { EVENTS } from "../../shared/api";
 import { socket } from "./socket.svelte";
+import type { AccountInfo, AccountTokenUsageDailyBucket, RateLimitsResponse } from "./types";
 
-const STORE_KEY = "__zane_account_store__";
-
-function accountLabel(type: string | undefined): string {
-  if (type === "chatgpt") return "ChatGPT";
-  if (type === "apiKey") return "API key";
-  if (type === "amazonBedrock") return "Amazon Bedrock";
-  return type || "account";
+interface AccountResponse {
+  account: { account?: AccountInfo | null; requiresOpenaiAuth?: boolean } | null;
+  limits: RateLimitsResponse | null;
+  usage: { dailyUsageBuckets?: AccountTokenUsageDailyBucket[] | null } | null;
 }
 
 class AccountStore {
   info = $state<AccountInfo | null>(null);
-  rateLimits = $state<RateLimitSnapshot | null>(null);
-  rateLimitsByLimitId = $state<Record<string, RateLimitSnapshot> | null>(null);
-  rateLimitResetCredits = $state<RateLimitResetCreditsSummary | null>(null);
-  usage = $state<AccountTokenUsageResponse | null>(null);
-  loading = $state(false);
+  limits = $state<RateLimitsResponse | null>(null);
+  dailyUsage = $state<AccountTokenUsageDailyBucket[]>([]);
   error = $state<string | null>(null);
 
-  #refreshing = false;
+  #pending: Promise<AccountResponse> | null = null;
 
   constructor() {
-    socket.onMessage((msg) => msg.method === EVENTS.accountChanged && void this.refresh());
-    socket.onConnect(() => {
-      void this.refresh();
+    const offMessage = socket.onMessage((msg) => msg.method === EVENTS.accountChanged && void this.refresh());
+    const offConnect = socket.onConnect(() => void this.refresh());
+    import.meta.hot?.dispose(() => {
+      offMessage();
+      offConnect();
     });
   }
 
   async refresh() {
-    if (this.#refreshing) return;
-    if (socket.status !== "connected") {
-      this.clear();
-      return;
-    }
-
-    this.#refreshing = true;
-    this.loading = true;
+    if (this.#pending || !socket.isHealthy) return;
+    const pending = socket.request<AccountResponse>("zane.account");
+    this.#pending = pending;
     this.error = null;
-
     try {
-      const view = await socket.request<{
-        account: AccountReadResponse | null;
-        limits: RateLimitsResponse | null;
-        usage: AccountTokenUsageResponse | null;
-      }>("zane.account");
-      if (view.account) this.info = this.#normalizeAccount(view.account);
-      if (view.limits) this.#applyRateLimits(view.limits);
-      this.usage = view.usage;
-      if (!view.account && !view.limits) this.error = "Failed to load account info";
+      const { account, limits, usage } = await pending;
+      if (pending !== this.#pending) return;
+      if (account) this.info = account.account ?? (account.requiresOpenaiAuth ? { plan: "account details unavailable" } : null);
+      if (limits) this.limits = limits;
+      this.dailyUsage = usage?.dailyUsageBuckets ?? [];
+      if (!account && !limits) this.error = "Failed to load account info";
     } catch {
-      this.error = "Failed to load account info";
+      if (pending === this.#pending && socket.isHealthy) this.error = "Failed to load account info";
     } finally {
-      this.loading = false;
-      this.#refreshing = false;
+      if (pending === this.#pending) this.#pending = null;
     }
   }
 
   clear() {
+    this.#pending = null;
     this.info = null;
-    this.rateLimits = null;
-    this.rateLimitsByLimitId = null;
-    this.rateLimitResetCredits = null;
-    this.usage = null;
-    this.loading = false;
+    this.limits = null;
+    this.dailyUsage = [];
     this.error = null;
   }
-
-  async consumeResetCredit(creditId?: string | null): Promise<RateLimitResetCreditConsumeResponse> {
-    const result = await socket.request<RateLimitResetCreditConsumeResponse>("zane.account.resetLimits", creditId ? { creditId } : {});
-    await this.refresh();
-    return result;
-  }
-
-  #applyRateLimits(response: RateLimitsResponse) {
-    this.rateLimits = response.rateLimits;
-    this.rateLimitsByLimitId = response.rateLimitsByLimitId ?? null;
-    this.rateLimitResetCredits = response.rateLimitResetCredits ?? null;
-  }
-
-  #normalizeAccount(response: AccountReadResponse): AccountInfo | null {
-    const raw = response.account;
-    if (!raw) {
-      return response.requiresOpenaiAuth ? { requiresOpenaiAuth: true, plan: "account details unavailable" } : null;
-    }
-
-    const account = raw as AccountPayload & AccountInfo;
-    const type = account.type;
-    return {
-      type,
-      email: account.email ?? undefined,
-      name: account.name ?? undefined,
-      plan: account.plan ?? account.planType ?? accountLabel(type),
-      planType: account.planType ?? null,
-      requiresOpenaiAuth: response.requiresOpenaiAuth ?? account.requiresOpenaiAuth,
-    };
-  }
 }
 
-function getStore(): AccountStore {
-  const global = globalThis as Record<string, unknown>;
-  if (!global[STORE_KEY]) {
-    global[STORE_KEY] = new AccountStore();
-  }
-  return global[STORE_KEY] as AccountStore;
-}
-
-export const account = getStore();
+export const account = new AccountStore();

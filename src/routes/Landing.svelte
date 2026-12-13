@@ -1,10 +1,8 @@
 <script lang="ts">
   import { auth } from "../lib/auth.svelte";
   import { config } from "../lib/config.svelte";
-  import { theme } from "../lib/theme.svelte";
+  import ThemeButton from "../lib/components/ThemeButton.svelte";
   import { pwa } from "../lib/pwa.svelte";
-
-  const themeIcons = { system: "◐", light: "○", dark: "●" } as const;
 
   const isSignedIn = $derived(auth.status === "signed_in");
   const isLocalMode = $derived(auth.isLocalMode);
@@ -29,9 +27,7 @@
       {:else}
         <a class="primary-btn" href="/login">Sign in</a>
       {/if}
-      <button type="button" class="icon-btn" onclick={() => theme.cycle()} title="Theme: {theme.current}">
-        <span class="icon-glyph">{themeIcons[theme.current]}</span>
-      </button>
+      <ThemeButton />
     </div>
   </header>
 
@@ -41,15 +37,14 @@
       <p>
         Zane lets you start and supervise Codex CLI sessions running on your Mac from a handheld web client.
       </p>
-      {#if isLocalMode && !hasConfiguredUrl}
+      {#if isLocalMode}
         <div class="hero-actions row">
-          <a class="primary-btn" href="/settings">Configure Anchor URL</a>
-        </div>
-        <p class="local-mode-hint">Local mode active — no sign-in required</p>
-      {:else if isLocalMode && hasConfiguredUrl}
-        <div class="hero-actions row">
-          <a class="primary-btn" href="/app">Go to app</a>
-          <a class="ghost-btn" href="/settings">Settings</a>
+          {#if hasConfiguredUrl}
+            <a class="primary-btn" href="/app">Go to app</a>
+            <a class="ghost-btn" href="/settings">Settings</a>
+          {:else}
+            <a class="primary-btn" href="/settings">Configure Anchor URL</a>
+          {/if}
         </div>
         <p class="local-mode-hint">Local mode active — no sign-in required</p>
       {:else if !isSignedIn}
@@ -107,25 +102,6 @@
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--green);
-  }
-
-  .icon-btn {
-    background: transparent;
-    border: 1px solid var(--line);
-    color: var(--text);
-    border-radius: var(--radius-sm);
-    padding: var(--space-xs) var(--space-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-
-  .icon-glyph {
-    display: block;
-    font-size: var(--text-md);
-    line-height: 1;
-    font-family: var(--font-mono);
   }
 
   .hero {

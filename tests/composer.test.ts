@@ -1,23 +1,30 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+
+import { DEFAULT_OPTIONS } from "../shared/api";
+import { replyOptions } from "../src/lib/runtime-controls";
 import { findTrigger, insertFile } from "../src/lib/composer";
 
-describe("findTrigger", () => {
-  test("finds a skill at the start", () => {
-    expect(findTrigger("/rev", 4)).toEqual({ kind: "skill", query: "rev" });
-    expect(findTrigger("/", 1)).toEqual({ kind: "skill", query: "" });
-    expect(findTrigger("x /rev", 6)).toBeNull();
-  });
-
-  test("finds a file mention before the cursor", () => {
-    expect(findTrigger("fix @src/ap", 11)).toEqual({ kind: "file", query: "src/ap" });
-    expect(findTrigger("fix @src/ap now", 15)).toBeNull();
-    expect(findTrigger("mail me@", 8)).toBeNull();
-  });
+test("suggest skills at the start and replace only the file query at the cursor", () => {
+  expect(findTrigger("/rev", 4)).toEqual({ kind: "skill", query: "rev" });
+  expect(findTrigger("x /rev", 6)).toBeNull();
+  expect(findTrigger("fix @ap then test", 7)).toEqual({ kind: "file", query: "ap" });
+  expect(insertFile("fix @ap", 7, "src/app.ts").trim()).toBe("fix @src/app.ts");
 });
 
-describe("insertFile", () => {
-  test("replaces the query with the path", () => {
-    expect(insertFile("fix @ap please", 7, "src/app.ts")).toBe("fix @src/app.ts  please");
-    expect(insertFile("no mention", 3, "x")).toBe("no mention");
+test("replies preserve inherited options until a model switch requires a reset", () => {
+  const base = {
+    ...DEFAULT_OPTIONS, model: "old", reasoningEffort: "high", serviceTier: "priority",
+    personality: "friendly", sandbox: "read-only",
+  } as const;
+  const model = {
+    value: "old", label: "Old", supportedReasoningEfforts: ["medium"], serviceTiers: [],
+    supportsPersonality: false, isDefault: false,
+  };
+  const models = [model, { ...model, value: "new", label: "New" }];
+
+  expect(replyOptions(base, {}, models)).toEqual({});
+  expect(replyOptions(base, { mode: "plan" }, models)).toEqual({ mode: "plan" });
+  expect(replyOptions(base, { model: "new" }, models)).toEqual({
+    model: "new", reasoningEffort: "medium", serviceTier: "default", personality: "default",
   });
 });

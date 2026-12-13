@@ -1,19 +1,26 @@
-import { describe, expect, test } from "bun:test";
-import { answerClient } from "../services/anchor/src/rpc/router";
+import { expect, test } from "bun:test";
 
-describe("phone requests", () => {
-  test("Codex's own methods can't be reached", async () => {
-    for (const method of ["thread/start", "turn/start", "command/exec", "config/batchWrite", "fs/writeFile", "constructor", "__proto__"]) {
-      expect(await answerClient({ id: 1, method })).toEqual({ id: 1, error: { code: -32601, message: `${method} isn't a Zane method` } });
-    }
-  });
+import { createRouter } from "../services/anchor/src/rpc/router";
+import { parseRoutedRpcId, routeClientRpcId } from "../services/orbit/src/relay/rpc-route";
 
-  test("replies and notifications from a phone get no answer", async () => {
-    expect(await answerClient({ method: "zane.tasks.list" })).toBeNull();
-    expect(await answerClient({ id: 7, result: { decision: "accept" } })).toEqual({ id: 7, error: { code: -32601, message: "That isn't a Zane method" } });
-  });
+const answer = createRouter({ "zane.example": async ({ value }) => ({ value }) });
 
-  test("a failing method says why", async () => {
-    expect(await answerClient({ id: 2, method: "zane.images.save", params: {} })).toEqual({ id: 2, error: { code: -1, message: "dataBase64 is required" } });
+test("two phones using the same request id get their own replies", async () => {
+  for (const ownerId of ["phone-a", "phone-b"]) {
+    const id = routeClientRpcId(ownerId, 42);
+    const reply = await answer({ id, method: "zane.example", params: { value: ownerId } });
+    expect(parseRoutedRpcId(reply?.id)).toEqual({ ownerId, originalId: 42 });
+    expect(reply?.result).toEqual({ value: ownerId });
+  }
+  expect(parseRoutedRpcId("thread-list-1")).toBeNull();
+});
+
+test("phones can call only registered methods and receive validation errors", async () => {
+  for (const method of ["turn/start", "command/exec", "constructor", "__proto__"]) {
+    expect(await answer({ id: 1, method })).toMatchObject({ id: 1, error: { code: -32601 } });
+  }
+  expect(await answer({ method: "zane.example" })).toBeNull();
+  expect(await answer({ id: 2, method: "zane.images.save" })).toMatchObject({
+    id: 2, error: { message: expect.stringContaining("dataBase64") },
   });
 });

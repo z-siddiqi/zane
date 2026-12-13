@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sheet } from "../sheet";
   import { agentName, taskOwner, type Target } from "../home";
   import { projects } from "../projects.svelte";
   import { socket } from "../socket.svelte";
@@ -35,18 +36,9 @@
     folderError = null;
     onClose();
   }
-
-  function sheet(dialog: HTMLDialogElement) {
-    if (open && !dialog.open) {
-      dialog.showModal();
-      // Focus the sheet, not its first button, so Safari draws no focus ring on open.
-      dialog.focus();
-    }
-    if (!open && dialog.open) dialog.close();
-  }
 </script>
 
-<dialog tabindex="-1" {@attach sheet} onclose={close} onclick={(e) => e.target === e.currentTarget && close()} aria-label="Who should do it?">
+<dialog tabindex="-1" {@attach sheet(open)} onclose={close} onclick={(e) => e.target === e.currentTarget && close()} aria-label="Who should do it?">
   <div class="body">
     {#if folder}
       <section aria-label="Folders">

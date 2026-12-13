@@ -1,90 +1,65 @@
+import { base64urlToBytes, bytesToBase64url } from "../../shared/base64url";
+import { auth } from "./auth.svelte";
 import { socket } from "./socket.svelte";
 
-const STORE_KEY = "__zane_notifications_store__";
 const STORAGE_KEY = "zane_notifications_prefs";
 const VAPID_PUBLIC_KEY = (import.meta.env.VAPID_PUBLIC_KEY as string) || "";
 
-interface Prefs {
-  pushEnabled: boolean;
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(base64);
-  const arr = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-  return arr;
-}
-
 class NotificationsStore {
-  #pushSubscribed = $state(false);
+  pushSubscribed = $state(false);
   #pushSubscription: PushSubscription | null = null;
 
   constructor() {
+    const unsubscribe = socket.onConnect(() => this.#sendSubscription());
+    import.meta.hot?.dispose(unsubscribe);
     this.#loadPrefs();
 
-    if (this.#pushSubscribed) {
+    if (this.pushSubscribed) {
       this.#checkExistingPushSubscription();
     }
   }
 
-  get pushSubscribed(): boolean {
-    return this.#pushSubscribed;
-  }
-
   get pushAvailable(): boolean {
-    return !!(VAPID_PUBLIC_KEY && "serviceWorker" in navigator && "PushManager" in window);
+    return !!(!auth.isLocalMode && VAPID_PUBLIC_KEY && "serviceWorker" in navigator && "PushManager" in window);
   }
 
-  async subscribePush(): Promise<boolean> {
-    if (!this.pushAvailable) return false;
+  async subscribePush() {
+    if (!this.pushAvailable) return;
+    const owner = auth.user?.id;
 
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY).buffer as ArrayBuffer,
+        applicationServerKey: base64urlToBytes(VAPID_PUBLIC_KEY).buffer,
       });
 
+      if (!owner || owner !== auth.user?.id) {
+        await sub.unsubscribe();
+        return;
+      }
       this.#pushSubscription = sub;
-      this.#pushSubscribed = true;
+      this.pushSubscribed = true;
       this.#savePrefs();
-      this.#sendPushSubscriptionToOrbit(sub);
-      return true;
+      this.#sendSubscription();
     } catch (err) {
       console.warn("Push subscription failed:", err);
-      return false;
     }
   }
 
   async unsubscribePush(): Promise<void> {
-    if (this.#pushSubscription) {
-      const endpoint = this.#pushSubscription.endpoint;
-      try {
-        await this.#pushSubscription.unsubscribe();
-      } catch {
-        // ignore
-      }
-      if (socket.isHealthy) {
-        socket.control({ type: "orbit.push-unsubscribe", endpoint });
-      }
-    }
-
+    const sub = this.#pushSubscription;
     this.#pushSubscription = null;
-    this.#pushSubscribed = false;
+    this.pushSubscribed = false;
     this.#savePrefs();
+    if (!sub) return;
+    socket.send({ type: "orbit.push-unsubscribe", endpoint: sub.endpoint });
+    await sub.unsubscribe().catch((err) => console.warn("Push unsubscribe failed", err));
   }
 
-  resendPushSubscription() {
-    if (this.#pushSubscribed && this.#pushSubscription) {
-      this.#sendPushSubscriptionToOrbit(this.#pushSubscription);
-    }
-  }
-
-  async sendTestPush(): Promise<void> {
+  sendTestPush() {
     if (socket.isHealthy) {
-      socket.control({ type: "orbit.push-test" });
+      socket.send({ type: "orbit.push-test" });
     }
   }
 
@@ -94,47 +69,39 @@ class NotificationsStore {
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
+      if (!this.pushSubscribed) return;
       if (sub) {
         this.#pushSubscription = sub;
-        this.#pushSubscribed = true;
+        this.#sendSubscription();
       } else {
-        this.#pushSubscribed = false;
+        this.pushSubscribed = false;
         this.#savePrefs();
       }
     } catch {
-      this.#pushSubscribed = false;
+      this.pushSubscribed = false;
     }
   }
 
-  #sendPushSubscriptionToOrbit(sub: PushSubscription) {
+  #sendSubscription() {
+    const sub = this.#pushSubscription;
+    if (auth.isLocalMode || !this.pushSubscribed || !sub) return;
+
     const key = sub.getKey("p256dh");
-    const auth = sub.getKey("auth");
-    if (!key || !auth) return;
+    const secret = sub.getKey("auth");
+    if (!key || !secret) return;
 
-    const p256dh = btoa(String.fromCharCode(...new Uint8Array(key)))
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/, "");
-    const authB64 = btoa(String.fromCharCode(...new Uint8Array(auth)))
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/, "");
-
-    socket.control({
+    socket.send({
       type: "orbit.push-subscribe",
       endpoint: sub.endpoint,
-      p256dh,
-      auth: authB64,
+      p256dh: bytesToBase64url(new Uint8Array(key)),
+      auth: bytesToBase64url(new Uint8Array(secret)),
     });
   }
 
   #loadPrefs() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const data = JSON.parse(saved) as Prefs;
-        this.#pushSubscribed = data.pushEnabled ?? false;
-      }
+      if (saved) this.pushSubscribed = JSON.parse(saved)?.pushEnabled === true;
     } catch {
       // ignore
     }
@@ -142,25 +109,11 @@ class NotificationsStore {
 
   #savePrefs() {
     try {
-      const data: Prefs = {
-        pushEnabled: this.#pushSubscribed,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ pushEnabled: this.pushSubscribed }));
     } catch {
       // ignore
     }
   }
 }
 
-function getStore(): NotificationsStore {
-  const global = globalThis as Record<string, unknown>;
-  if (!global[STORE_KEY]) {
-    const store = new NotificationsStore();
-    global[STORE_KEY] = store;
-    // Re-send push subscription on every reconnect
-    socket.onConnect(() => store.resendPushSubscription());
-  }
-  return global[STORE_KEY] as NotificationsStore;
-}
-
-export const notifications = getStore();
+export const notifications = new NotificationsStore();

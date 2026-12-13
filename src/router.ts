@@ -1,7 +1,7 @@
 import { createRouter } from "sv-router";
+
 import Landing from "./routes/Landing.svelte";
-import Login from "./routes/Login.svelte";
-import Register from "./routes/Register.svelte";
+import Auth from "./routes/Auth.svelte";
 import Home from "./routes/Home.svelte";
 import Chat from "./routes/Chat.svelte";
 import Settings from "./routes/Settings.svelte";
@@ -11,8 +11,8 @@ import Device from "./routes/Device.svelte";
 
 export const { navigate, route } = createRouter({
   "/": Landing,
-  "/login": Login,
-  "/register": Register,
+  "/login": Auth,
+  "/register": Auth,
   "/app": Home,
   "/thread/:id": Chat,
   "/settings": Settings,

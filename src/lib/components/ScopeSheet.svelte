@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sheet } from "../sheet";
   import { inScope, loudest, type Scope } from "../home";
   import { projects } from "../projects.svelte";
   import { tasks } from "../tasks.svelte";
@@ -21,18 +22,9 @@
   /** Dots only for projects: Everything would just repeat them. */
   const state = (option: Scope) => (option === "all" ? "idle" : loudest(tasks.list.filter((t) => inScope(t, option, projects.list))));
   const STATE_LABELS = { waiting: "waiting on you", working: "working", idle: "" } as const;
-
-  function sheet(dialog: HTMLDialogElement) {
-    if (open && !dialog.open) {
-      dialog.showModal();
-      // Focus the sheet, not its first button, so Safari draws no focus ring on open.
-      dialog.focus();
-    }
-    if (!open && dialog.open) dialog.close();
-  }
 </script>
 
-<dialog tabindex="-1" {@attach sheet} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Show">
+<dialog tabindex="-1" {@attach sheet(open)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Show">
   <div class="body">
     {#each options as option (option.name)}
       {@const s = state(option.scope)}

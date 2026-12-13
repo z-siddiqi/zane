@@ -1,25 +1,54 @@
 <script lang="ts">
-    import type { Snippet } from "svelte";
-    import { theme } from "../theme.svelte";
+  import { auth } from "../lib/auth.svelte";
+  import ThemeButton from "../lib/components/ThemeButton.svelte";
+  import { navigate, route } from "../router";
 
-    const themeIcons = { system: "◐", light: "○", dark: "●" } as const;
+  const registering = $derived(route.pathname === "/register");
+  const title = $derived(registering ? "Create account" : "Sign in");
+  const action = $derived(registering ? "Create passkey" : "Sign in with passkey");
+  let username = $state("");
 
-    const { children }: { children: Snippet } = $props();
+  $effect(() => {
+    if (auth.status === "signed_in") navigate("/app");
+  });
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!registering) void auth.signIn();
+    else if (username.trim()) void auth.register(username.trim());
+  }
 </script>
+
+<svelte:head>
+  <title>{title} — Zane</title>
+</svelte:head>
 
 <div class="login-page">
   <div class="login-left">
     <div class="login-form-wrapper">
       <header class="login-header">
         <a class="brand" href="/">zane</a>
-        <button type="button" class="icon-btn" onclick={() => theme.cycle()} title="Theme: {theme.current}">
-          <span class="icon-glyph">{themeIcons[theme.current]}</span>
-        </button>
+        <ThemeButton />
       </header>
 
-      <div class="login-content stack">
-        {@render children()}
-      </div>
+      <form class="stack" onsubmit={submit}>
+        <h1>{title}</h1>
+        <p class="subtitle">{registering ? "Register a new account with a passkey." : "Use your passkey to access Zane."}</p>
+        {#if auth.error}
+          <div class="auth-error" role="alert">{auth.error}</div>
+        {/if}
+        {#if registering}
+          <input class="auth-input" placeholder="Username" aria-label="Username" autocomplete="username" bind:value={username} />
+        {/if}
+        <button class="primary-btn" type="submit" disabled={auth.busy || (registering && !username.trim())}>
+          {auth.busy ? "Working..." : action}
+        </button>
+        {#if registering}
+          <a class="link-btn" href="/login">Back to sign in</a>
+        {:else}
+          <a class="link-btn" href="/register">Create new account</a>
+        {/if}
+      </form>
 
       <footer class="login-footer">
         <a class="footer-link" href="https://github.com/z-siddiqi/zane" target="_blank" rel="noopener">GitHub</a>
@@ -80,27 +109,72 @@
     text-decoration: none;
   }
 
-  .icon-btn {
-    background: transparent;
-    border: 1px solid var(--line);
-    color: var(--text);
-    border-radius: var(--radius-sm);
-    padding: var(--space-xs) var(--space-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
+  h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 3vw, 2rem);
   }
 
-  .icon-glyph {
-    display: block;
+  .subtitle {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-md);
+    line-height: 1.5;
+  }
+
+  .auth-input {
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    outline: none;
+  }
+
+  .auth-input:focus {
+    border-color: var(--muted);
+  }
+
+  .auth-error {
+    padding: var(--space-sm);
+    border-radius: var(--radius-sm);
+    background: var(--red-surface);
+    color: var(--red);
+    font-size: var(--text-md);
+  }
+
+  .primary-btn {
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
     font-size: var(--text-md);
     line-height: 1;
-    font-family: var(--font-mono);
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: var(--text);
+    color: var(--bg);
   }
 
-  .login-content {
-    --stack-gap: var(--space-md);
+  .primary-btn:hover {
+    opacity: 0.9;
+  }
+
+  .primary-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .link-btn {
+    align-self: flex-start;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    text-decoration: underline;
+  }
+
+  .link-btn:hover {
+    color: var(--text);
   }
 
   .login-footer {
@@ -114,10 +188,6 @@
     color: var(--muted);
     text-decoration: none;
     letter-spacing: 0.04em;
-  }
-
-  .footer-link:hover {
-    color: var(--muted);
   }
 
   /* Right panel */

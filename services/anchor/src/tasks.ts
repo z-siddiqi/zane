@@ -1,19 +1,11 @@
-import {
-  EVENTS,
-  type Answer,
-  type Message,
-  type Request,
-  type StartTask,
-  type TaskOptions,
-  type TaskState,
-  type TaskSummary,
-  type TaskUpdate,
-  type TaskView,
-} from "../../../shared/api";
-import { broadcast } from "./config";
-import type { Engine, TaskEvent, TurnSnapshot } from "./engine";
+import { DEFAULT_OPTIONS, EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary } from "../../../shared/api";
+import { asRecord, isRecord } from "../../../shared/json";
+import type { Engine } from "./engine";
 import { UPLOADS } from "./rpc/images";
 import { taskContext } from "./rpc/projects";
+import type { Handlers } from "./rpc/router";
+import { applyEvent, messages, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
+import { getParamString } from "./utils";
 
 // Zane's side of every task, whatever engine runs it: the rules a task starts under, each open
 // task's state, and the updates phones get. Engines only translate their protocol into events.
@@ -21,35 +13,17 @@ import { taskContext } from "./rpc/projects";
 const MAX_OPEN = 50;
 const FLUSH_MS = 100;
 
-const DEFAULT_OPTIONS: TaskOptions = {
-  model: "",
-  reasoningEffort: "medium",
-  serviceTier: "default",
-  personality: "default",
-  sandbox: "workspace-write",
-  mode: "code",
-};
-
-interface Open {
-  task: TaskSummary;
-  options: TaskOptions;
-  turns: TurnSnapshot[];
-  requests: (Request & { turnId: string | null })[];
-  /** Sent from a phone, not yet recorded by the engine. */
-  sending: Message[];
-  olderCursor: string | null;
+interface TrackedTask extends OpenTask {
   /** Events that arrive while the task loads, applied once it has. */
-  backlog: TaskEvent[] | null;
+  backlog: OpenEvent[] | null;
   loaded: Promise<void>;
-  changed: Set<string>;
-  removed: Set<string>;
   flush: ReturnType<typeof setTimeout> | null;
   touched: number;
 }
 
 /** Zane's task API over `engine`, telling phones about changes through `broadcast`. */
 export function createTasks(engine: Engine, broadcast: (message: unknown) => void) {
-  const open = new Map<string, Open>();
+  const open = new Map<string, TrackedTask>();
 
   engine.onEvent((event) => {
     if (event.type === "account") {
@@ -57,7 +31,11 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
       return;
     }
     if (event.type === "reset") {
-      for (const task of open.values()) void reload(task).catch((err) => console.warn(`[anchor] couldn't reload task ${task.task.id}`, err));
+      for (const task of open.values()) {
+        // The handshake already sent any queued open. Keep its snapshot and live events together.
+        if (task.backlog) continue;
+        task.loaded = reload(task).catch((err) => console.warn(`[anchor] couldn't reload task ${task.task.id}`, err));
+      }
       return;
     }
     if (event.type === "deleted") {
@@ -81,35 +59,41 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
 
   // Requests from phones
 
-  const handlers: Record<string, (params: Record<string, unknown>) => Promise<unknown>> = {
+  const handlers: Handlers = {
     "zane.tasks.list": async (p) => {
       const page = await engine.listTasks({ path: string(p.path) || undefined, cursor: string(p.cursor) || null, limit: Number(p.limit) || 50 });
       return { ...page, tasks: page.tasks.map(withRequest) };
     },
-    "zane.task.open": async (p) => view(await load(required(p, "taskId"))),
-    "zane.task.older": (p) => older(required(p, "taskId"), required(p, "cursor")),
-    "zane.task.start": (p) => start(p as unknown as StartTask),
-    "zane.task.send": async (p) => {
-      await send(required(p, "taskId"), string(p.text), images(p.images), p.options as Partial<TaskOptions> | undefined);
-      return {};
-    },
-    "zane.task.stop": async (p) => {
-      await engine.stop(required(p, "taskId"));
-      return {};
-    },
+    "zane.task.open": async (p) => view(await load(getParamString(p, "taskId"))),
+    "zane.task.older": (p) => older(getParamString(p, "taskId"), getParamString(p, "cursor")),
+    "zane.task.start": (p) => start({
+      cwd: getParamString(p, "cwd"),
+      text: string(p.text),
+      images: images(p.images),
+      options: safeOptions(p.options, DEFAULT_OPTIONS),
+    }),
+    "zane.task.send": (p) => send(getParamString(p, "taskId"), string(p.text), images(p.images), p.options),
+    "zane.task.stop": (p) => engine.stop(getParamString(p, "taskId")),
     /** Stops the task if it's running, then deletes it for good. */
     "zane.task.delete": async (p) => {
-      const taskId = required(p, "taskId");
+      const taskId = getParamString(p, "taskId");
       await engine.stop(taskId);
       await engine.delete(taskId);
       return {};
     },
-    "zane.task.answer": async (p) => {
-      await engine.answer(required(p, "taskId"), required(p, "requestId"), p.answer as Answer);
-      return {};
+    "zane.task.answer": (p) => engine.answer(
+      getParamString(p, "taskId"),
+      getParamString(p, "requestId"),
+      parseAnswer(p.answer),
+    ),
+    "zane.task.skills": async (p) => {
+      const { task } = await load(getParamString(p, "taskId"));
+      return { skills: await engine.skills(task.cwd) };
     },
-    "zane.task.skills": async (p) => ({ skills: await engine.skills((await load(required(p, "taskId"))).task.cwd) }),
-    "zane.task.files": async (p) => ({ files: await engine.searchFiles((await load(required(p, "taskId"))).task.cwd, string(p.query)) }),
+    "zane.task.files": async (p) => {
+      const { task } = await load(getParamString(p, "taskId"));
+      return { files: await engine.searchFiles(task.cwd, string(p.query)) };
+    },
     "zane.models": async () => ({ models: await engine.models() }),
     "zane.account": () => engine.account(),
     "zane.account.resetLimits": async (p) => ({ outcome: await engine.resetLimits(string(p.creditId) || undefined) }),
@@ -117,22 +101,24 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
 
   /** `title` names the task; only Anchor's own tasks (scheduled runs) pass one. */
   async function start(params: StartTask, title?: string): Promise<{ taskId: string }> {
-    const cwd = string(params.cwd);
-    if (!cwd) throw new Error("Pick a folder or agent first.");
-    const options = safeOptions(params.options ?? {}, DEFAULT_OPTIONS);
+    const { cwd, text, images: photos } = params;
+    if (!cwd.trim()) throw new Error("Pick a folder or agent first.");
+    if (!text.trim() && !photos.length) throw new Error("Nothing to send.");
+    const options = { ...DEFAULT_OPTIONS, ...params.options };
     const { task, options: started } = await engine.startTask({ cwd, options, title, ...(await taskContext(cwd)) });
     track(task.id, { task, options: started, turns: [], olderCursor: null });
-    await send(task.id, string(params.text), images(params.images), started);
+    await send(task.id, text, photos);
     return { taskId: task.id };
   }
 
-  async function send(taskId: string, text: string, photos: string[], options?: Partial<TaskOptions>): Promise<void> {
+  async function send(taskId: string, text: string, photos: string[], options?: unknown): Promise<void> {
     if (!text.trim() && !photos.length) throw new Error("Nothing to send.");
     const task = await load(taskId);
     if (options) task.options = safeOptions(options, task.options);
     const message: Message = { id: `sent-${crypto.randomUUID()}`, role: "user", text, ...(photos.length ? { images: photos } : {}), sending: true };
     task.sending.push(message);
-    changed(task, message.id);
+    task.changed.add(message.id);
+    schedule(task);
     try {
       // Read from disk each turn, so a phone can never turn the network on.
       const { network = false } = await taskContext(task.task.cwd);
@@ -146,29 +132,20 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
   }
 
   async function older(taskId: string, cursor: string): Promise<{ messages: Message[]; olderCursor: string | null }> {
-    const task = await load(taskId);
+    // Each phone pages independently. Only the live window belongs in the shared cache.
     const page = await engine.olderTurns(taskId, cursor);
-    const known = new Set(task.turns.map((turn) => turn.id));
-    const turns = page.turns.filter((turn) => !known.has(turn.id));
-    task.turns = [...turns, ...task.turns];
-    task.olderCursor = page.olderCursor;
-    return { messages: turns.flatMap((turn) => turn.messages), olderCursor: page.olderCursor };
+    return { messages: page.turns.flatMap((turn) => turn.messages), olderCursor: page.olderCursor };
   }
 
   // State
 
   /** An open task, loading it from the engine the first time. */
-  async function load(taskId: string): Promise<Open> {
+  async function load(taskId: string): Promise<TrackedTask> {
     let task = open.get(taskId);
     if (!task) {
       const created = track(taskId, null);
-      created.loaded = engine.openTask(taskId).then((page) => {
-        Object.assign(created, { task: page.task, options: page.options, turns: page.turns, olderCursor: page.olderCursor });
-        const backlog = created.backlog ?? [];
-        created.backlog = null;
-        for (const event of backlog) apply(created, event);
-      }, (err) => {
-        open.delete(taskId);
+      created.loaded = readSnapshot(created).catch((err) => {
+        if (open.get(taskId) === created) open.delete(taskId);
         throw err;
       });
       task = created;
@@ -178,27 +155,30 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     return task;
   }
 
-  /** Reads a task again from the engine, then tells phones what changed. */
-  async function reload(task: Open): Promise<void> {
-    const before = messages(task).map((message) => message.id);
-    task.backlog = [];
-    task.requests = [];
-    const page = await engine.openTask(task.task.id).catch((err) => {
+  async function readSnapshot(task: TrackedTask): Promise<void> {
+    const backlog: OpenEvent[] = [];
+    task.backlog = backlog;
+    try {
+      const { task: summary, options, turns, olderCursor } = await engine.openTask(task.task.id);
+      Object.assign(task, { task: summary, options, turns, olderCursor });
+    } finally {
       task.backlog = null;
-      throw err;
-    });
-    Object.assign(task, { task: page.task, options: page.options, turns: page.turns, olderCursor: page.olderCursor });
-    const backlog = task.backlog ?? [];
-    task.backlog = null;
-    for (const event of backlog) apply(task, event);
-    const after = messages(task).map((message) => message.id);
-    for (const id of before) if (!after.includes(id)) task.removed.add(id);
+      for (const event of backlog) apply(task, event);
+    }
+  }
+
+  async function reload(task: TrackedTask): Promise<void> {
+    const before = messages(task);
+    task.requests = [];
+    await readSnapshot(task);
+    const after = new Set(messages(task).map((message) => message.id));
+    for (const { id } of before) if (!after.has(id)) task.removed.add(id);
     for (const id of after) task.changed.add(id);
     schedule(task);
   }
 
-  function track(taskId: string, page: Pick<Open, "task" | "options" | "turns" | "olderCursor"> | null): Open {
-    const task: Open = {
+  function track(taskId: string, page: Pick<OpenTask, "task" | "options" | "turns" | "olderCursor"> | null): TrackedTask {
+    const task: TrackedTask = {
       task: { id: taskId, title: "", cwd: "", updatedAt: 0, state: "idle" },
       options: DEFAULT_OPTIONS,
       turns: [],
@@ -226,65 +206,12 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     while (open.size > MAX_OPEN && idle.length) open.delete(idle.shift()![0]);
   }
 
-  function apply(task: Open, event: TaskEvent): void {
-    switch (event.type) {
-      case "turn": {
-        const turn = turnOf(task, event.turnId);
-        turn.status = event.status;
-        if (event.startedAt !== undefined) turn.startedAt = event.startedAt;
-        if (event.status !== "running") {
-          // Whatever was still going ended with the turn, and the engine won't take answers for it.
-          for (const message of turn.messages) {
-            if (!message.streaming && message.status !== "running") continue;
-            message.streaming = false;
-            if (message.status === "running") message.status = "failed";
-            task.changed.add(message.id);
-          }
-          task.requests = task.requests.filter((request) => request.turnId !== event.turnId);
-        }
-        break;
-      }
-      case "message": {
-        const found = find(task, event.message.id);
-        if (found) found.turn.messages[found.index] = prefer(found.turn.messages[found.index], event.message);
-        else turnOf(task, event.turnId).messages.push(event.message);
-        task.sending = task.sending.filter((message) => message.id !== event.message.id);
-        task.changed.add(event.message.id);
-        break;
-      }
-      case "delta": {
-        const found = find(task, event.messageId);
-        if (!found) {
-          turnOf(task, event.turnId).messages.push({ id: event.messageId, role: event.role, kind: event.kind, text: event.text, streaming: true });
-        } else {
-          const message = found.turn.messages[found.index];
-          // Deltas after completion repeat text we already have.
-          if (!message.streaming) return;
-          message.text += event.text;
-        }
-        task.changed.add(event.messageId);
-        break;
-      }
-      case "remove": {
-        const found = find(task, event.messageId);
-        if (!found) return;
-        found.turn.messages.splice(found.index, 1);
-        task.changed.delete(event.messageId);
-        task.removed.add(event.messageId);
-        break;
-      }
-      case "request":
-        task.requests = [...task.requests.filter((r) => r.id !== event.request.id), { ...event.request, turnId: event.turnId }];
-        announce(task.task);
-        broadcast({
-          method: EVENTS.taskWaiting,
-          params: { taskId: task.task.id, title: task.task.title, text: event.request.approval?.description ?? event.request.questions?.[0]?.question ?? "" },
-        });
-        break;
-      case "resolved":
-        task.requests = task.requests.filter((request) => request.id !== event.requestId);
-        announce(task.task);
-        break;
+  function apply(task: TrackedTask, event: OpenEvent): void {
+    if (!applyEvent(task, event)) return;
+    if (event.type === "request" || event.type === "resolved") announce(task.task);
+    if (event.type === "request") {
+      const text = event.request.approval?.description ?? event.request.questions?.[0]?.question ?? "";
+      broadcast({ method: EVENTS.taskWaiting, params: { taskId: task.task.id, title: task.task.title, text } });
     }
     schedule(task);
   }
@@ -304,46 +231,11 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     broadcast({ method: EVENTS.tasksChanged, params: { task: withRequest(summary) } });
   }
 
-  function changed(task: Open, messageId: string): void {
-    task.changed.add(messageId);
-    schedule(task);
-  }
-
-  function state(task: Open): { state: TaskState; startedAt: number | null } {
-    const running = task.turns.findLast((turn) => turn.status === "running");
-    return { state: task.requests.length ? "waiting" : running ? "working" : "idle", startedAt: running?.startedAt ?? null };
-  }
-
-  function messages(task: Open): Message[] {
-    return [...task.turns.flatMap((turn) => turn.messages), ...task.sending];
-  }
-
-  function view(task: Open): TaskView {
-    const { state: taskState, startedAt } = state(task);
-    return {
-      task: { ...task.task, state: taskState },
-      options: task.options,
-      startedAt,
-      messages: messages(task),
-      requests: task.requests.map(({ turnId: _turnId, ...request }) => request),
-      olderCursor: task.olderCursor,
-    };
-  }
-
   /** Sends what changed at most every FLUSH_MS, so streaming text doesn't flood the phones. */
-  function schedule(task: Open): void {
+  function schedule(task: TrackedTask): void {
     task.flush ??= setTimeout(() => {
       task.flush = null;
-      const update: TaskUpdate = {
-        taskId: task.task.id,
-        ...state(task),
-        messages: messages(task).filter((message) => task.changed.has(message.id)),
-        removed: [...task.removed],
-        requests: view(task).requests,
-      };
-      task.changed.clear();
-      task.removed.clear();
-      broadcast({ method: EVENTS.taskUpdated, params: update });
+      broadcast({ method: EVENTS.taskUpdated, params: takeUpdate(task) });
     }, FLUSH_MS);
   }
 
@@ -352,61 +244,43 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
 
 export type Tasks = ReturnType<typeof createTasks>;
 
-/** The Zane methods Anchor serves, filled once index.ts picks the engine. */
-export const handlers: Tasks["handlers"] = {};
-
-export function serveTasks(engine: Engine): Tasks {
-  const tasks = createTasks(engine, broadcast);
-  Object.assign(handlers, tasks.handlers);
-  return tasks;
-}
-
-/** A finished copy beats a streaming one; between two streaming copies the longer wins. */
-function prefer(current: Message, incoming: Message): Message {
-  if (!incoming.streaming || !current.streaming) return incoming.streaming ? current : incoming;
-  return incoming.text.length > current.text.length ? incoming : current;
-}
-
-function turnOf(task: Open, turnId: string): TurnSnapshot {
-  let turn = task.turns.find((candidate) => candidate.id === turnId);
-  if (!turn) {
-    turn = { id: turnId, status: "running", startedAt: null, messages: [] };
-    task.turns.push(turn);
-  }
-  return turn;
-}
-
-function find(task: Open, messageId: string): { turn: TurnSnapshot; index: number } | null {
-  for (const turn of task.turns) {
-    const index = turn.messages.findIndex((message) => message.id === messageId);
-    if (index >= 0) return { turn, index };
-  }
-  return null;
-}
-
 // Rules
 
 /** Only known values, and never full disk access, whatever a phone sends. */
-function safeOptions(picked: Partial<TaskOptions>, base: TaskOptions): TaskOptions {
-  const personalities = ["default", "friendly", "pragmatic", "none"];
+function safeOptions(value: unknown, base: TaskOptions): TaskOptions {
+  const picked = asRecord(value);
+  if (!picked) return base;
+  const { personality, sandbox } = picked;
   return {
     model: typeof picked.model === "string" ? picked.model : base.model,
     reasoningEffort: typeof picked.reasoningEffort === "string" && picked.reasoningEffort ? picked.reasoningEffort : base.reasoningEffort,
     serviceTier: typeof picked.serviceTier === "string" && picked.serviceTier ? picked.serviceTier : base.serviceTier,
-    personality: personalities.includes(picked.personality as string) ? picked.personality! : base.personality,
-    sandbox: picked.sandbox === "read-only" ? "read-only" : picked.sandbox === "workspace-write" ? "workspace-write" : base.sandbox,
+    personality: personality === "default" || personality === "friendly" || personality === "pragmatic" || personality === "none"
+      ? personality : base.personality,
+    sandbox: sandbox === "read-only" || sandbox === "workspace-write" ? sandbox : base.sandbox,
     mode: picked.mode === "plan" || picked.mode === "code" ? picked.mode : base.mode,
   };
 }
 
-function string(value: unknown): string {
-  return typeof value === "string" ? value : "";
+function parseAnswer(value: unknown): Answer {
+  const { decision, answers } = asRecord(value) ?? {};
+  if (decision === "allow" || decision === "allowAlways" || decision === "deny" || decision === "stop") {
+    return { decision };
+  }
+  if (isRecord(answers)) {
+    const entries = Object.entries(answers).map(([id, choices]) => {
+      if (!Array.isArray(choices) || !choices.every((choice) => typeof choice === "string")) {
+        throw new Error("Invalid answer.");
+      }
+      return [id, choices] as const;
+    });
+    return { answers: Object.fromEntries(entries) };
+  }
+  throw new Error("Invalid answer.");
 }
 
-function required(params: Record<string, unknown>, key: string): string {
-  const value = string(params[key]).trim();
-  if (!value) throw new Error(`${key} is required`);
-  return value;
+function string(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 /** Photos the phone saved through Anchor; a path anywhere else would show Codex any image on the Mac. */

@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { readdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { JsonObject } from "../types";
+import type { JsonObject } from "../../../../shared/json";
 
 /** The folders inside `path` (home by default), for picking where a task runs. */
 export async function listFolders(params: JsonObject) {

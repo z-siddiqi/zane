@@ -2,7 +2,7 @@
   import { auth } from "../lib/auth.svelte";
   import { theme, type Theme } from "../lib/theme.svelte";
   import { config } from "../lib/config.svelte";
-  import { connectionManager } from "../lib/connection-manager.svelte";
+  import { pwa } from "../lib/pwa.svelte";
   import { socket } from "../lib/socket.svelte";
   import { account } from "../lib/account.svelte";
   import { anchors } from "../lib/anchors.svelte";
@@ -17,6 +17,7 @@
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
   ];
+  const accountLabels: Record<string, string> = { chatgpt: "ChatGPT", apiKey: "API key", amazonBedrock: "Amazon Bedrock" };
   const platformLabels: Record<string, string> = { darwin: "macOS", linux: "Linux", win32: "Windows" };
   const resetOutcomes: Record<string, string> = {
     reset: "Limits reset.",
@@ -26,21 +27,19 @@
   };
 
   const isIos = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isStandalone =
-    typeof window !== "undefined" &&
-    (window.matchMedia("(display-mode: standalone)").matches ||
-      ("standalone" in navigator && (navigator as { standalone?: boolean }).standalone === true));
-
   const info = $derived(account.info);
   const plan = $derived.by(() => {
     if (!info) return "";
     if (info.type === "chatgpt" && info.planType) return `ChatGPT ${info.planType[0].toUpperCase()}${info.planType.slice(1)}`;
-    return info.plan ?? "";
+    const type = info.type || "account";
+    return info.plan ?? info.planType ?? accountLabels[type] ?? type;
   });
-  const limits = $derived(Object.values(account.rateLimitsByLimitId ?? {}).length
-    ? Object.values(account.rateLimitsByLimitId ?? {})
-    : account.rateLimits ? [account.rateLimits] : []);
-  const credits = $derived(account.rateLimitResetCredits?.credits?.filter((c) => c.status === "available") ?? []);
+  const limits = $derived.by(() => {
+    const { rateLimits, rateLimitsByLimitId } = account.limits ?? {};
+    const all = Object.values(rateLimitsByLimitId ?? {});
+    return all.length || !rateLimits ? all : [rateLimits];
+  });
+  const credits = $derived(account.limits?.rateLimitResetCredits?.credits?.filter((c) => c.status === "available") ?? []);
   const firstExpiry = $derived(Math.min(...credits.map((c) => c.expiresAt ?? Infinity)));
   const connected = $derived(socket.status === "connected");
   const connecting = $derived(socket.status === "connecting" || socket.status === "reconnecting");
@@ -81,8 +80,9 @@
   async function useReset() {
     resetting = true;
     try {
-      const result = await account.consumeResetCredit();
-      resetMessage = resetOutcomes[result.outcome] ?? result.outcome;
+      const { outcome } = await socket.request<{ outcome: string }>("zane.account.resetLimits");
+      await account.refresh();
+      resetMessage = resetOutcomes[outcome] ?? outcome;
     } catch (err) {
       resetMessage = err instanceof Error ? err.message : "Reset failed.";
     } finally {
@@ -93,14 +93,13 @@
 
   function setMode(local: boolean) {
     if (local === auth.isLocalMode) return;
-    connectionManager.requestDisconnect();
     if (local) auth.enableLocalMode();
     else auth.disableLocalMode();
   }
 
   function toggleConnection() {
-    if (connected || connecting) connectionManager.requestDisconnect();
-    else connectionManager.requestConnect();
+    if (connected || connecting) socket.disconnect();
+    else socket.connect(config.url);
   }
 
   function toggleNotifications() {
@@ -213,7 +212,9 @@
   <section>
     <h2>This phone</h2>
     <div class="card">
-      {#if notifications.pushAvailable}
+      {#if auth.isLocalMode}
+        <p class="note">Notifications require an Orbit connection.</p>
+      {:else if notifications.pushAvailable}
         <div class="row">
           <span class="text">
             <span class="label" id="push-label">Notifications</span>
@@ -233,7 +234,7 @@
         </div>
       {:else}
         <p class="note">
-          {isIos && !isStandalone
+          {isIos && !pwa.isStandalone
             ? "For notifications, add Zane to your Home Screen: tap Share, then Add to Home Screen."
             : "Notifications aren't available in this browser."}
         </p>
@@ -287,7 +288,7 @@
   </section>
 
   {#if !auth.isLocalMode}
-    <button class="sign-out" type="button" onclick={() => auth.signOut()}>Sign out</button>
+    <button class="sign-out" type="button" disabled={auth.busy} onclick={() => auth.signOut()}>Sign out</button>
   {/if}
 </div>
 

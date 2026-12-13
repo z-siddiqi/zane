@@ -10,13 +10,6 @@
   gap: var(--row-gap, var(--space-sm));
 }
 
-.split {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: var(--split-gap, var(--space-sm));
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;

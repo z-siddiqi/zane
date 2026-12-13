@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
+
 import { requestAppServer } from "../app-server";
-import type { JsonObject } from "../types";
+import type { JsonObject } from "../../../../shared/json";
 import { getParamString } from "../utils";
 
 /** Photos sent from the phone; tasks get their path, so history never carries the bytes. */

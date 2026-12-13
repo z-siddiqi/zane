@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
+
   import { findTrigger, insertFile } from "../composer";
+  import { DeliveryUnknownError } from "../socket.svelte";
   import { savePhoto } from "../images";
   import type { Skill } from "../types";
 
@@ -14,7 +16,7 @@
     skills?: Skill[];
     searchFiles?: (query: string) => Promise<string[]>;
     /** `images` are the photos' paths on the Mac. */
-    onSend: (text: string, images: string[]) => void;
+    onSend: (text: string, images: string[]) => Promise<void>;
     onStop?: () => void;
     onOptions: () => void;
     /** Home's "To" picker: gets a row of its own above the text box, beside the options button. */
@@ -30,6 +32,8 @@
   let input: HTMLTextAreaElement | undefined = $state();
   /** Picked photos: a preview straight away, the Mac path once saved there. */
   let photos = $state<{ preview: string; path: string | null }[]>([]);
+  let sending = $state(false);
+  let sendError = $state<string | null>(null);
   let photoError = $state<string | null>(null);
 
   const trigger = $derived(findTrigger(text, cursor));
@@ -39,7 +43,7 @@
     }
     return trigger?.kind === "file" ? files : [];
   });
-  const canSend = $derived(ready && (text.trim().length > 0 || photos.length > 0) && photos.every((p) => p.path));
+  const canSend = $derived(!sending && ready && (text.trim().length > 0 || photos.length > 0) && photos.every((p) => p.path));
 
   async function lookUpFiles(query: string) {
     const found = (await searchFiles?.(query).catch(() => [])) ?? [];
@@ -82,13 +86,31 @@
     photos = photos.filter((p) => p.preview !== preview);
   }
 
-  function send() {
+  onDestroy(() => {
+    for (const photo of photos) URL.revokeObjectURL(photo.preview);
+  });
+
+  async function send() {
     if (!canSend) return;
-    onSend(text.trim(), photos.map((p) => p.path as string));
-    photos.forEach((p) => URL.revokeObjectURL(p.preview));
-    photos = [];
-    text = "";
-    cursor = 0;
+    const draft = text;
+    const attached = photos.slice();
+    sending = true;
+    sendError = null;
+    try {
+      await onSend(draft.trim(), attached.flatMap((photo) => photo.path ?? []));
+      // Preserve edits and photos added while the request was in flight.
+      if (text === draft) {
+        text = "";
+        cursor = 0;
+      }
+      for (const photo of attached) remove(photo.preview);
+    } catch (err) {
+      sendError = err instanceof DeliveryUnknownError
+        ? "Delivery uncertain. Check the task before sending again."
+        : err instanceof Error ? err.message : "Couldn't send that.";
+    } finally {
+      sending = false;
+    }
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -113,6 +135,7 @@
 </script>
 
 <form class="composer" onsubmit={(e) => { e.preventDefault(); send(); }}>
+  {#if sendError}<p class="photo-error" role="alert">{sendError}</p>{/if}
   {#if suggestions.length}
     <ul class="suggestions" role="listbox" aria-label="Suggestions">
       {#each suggestions as value, i (value)}

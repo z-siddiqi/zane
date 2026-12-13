@@ -4,19 +4,19 @@ import { socket } from "./socket.svelte";
 class ModelsStore {
   options = $state<ModelOption[]>([]);
   defaultModel = $derived(this.options.find((option) => option.isDefault) ?? this.options[0] ?? null);
-  #loaded = false;
 
   constructor() {
-    socket.onConnect(() => this.fetch());
+    const unsubscribe = socket.onConnect(() => void this.#fetch());
+    import.meta.hot?.dispose(unsubscribe);
   }
 
-  /** Loads the models once a connection is up. */
-  fetch() {
-    if (this.#loaded || socket.status !== "connected") return;
-    this.#loaded = true;
-    socket.request<{ models: ModelOption[] }>("zane.models")
-      .then(({ models }) => (this.options = models))
-      .catch(() => (this.#loaded = false));
+  async #fetch() {
+    try {
+      const { models } = await socket.request<{ models: ModelOption[] }>("zane.models");
+      this.options = models;
+    } catch (err) {
+      if (socket.isHealthy) console.warn("Couldn't load models", err);
+    }
   }
 }
 

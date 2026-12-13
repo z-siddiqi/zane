@@ -60,8 +60,7 @@ export interface Engine {
   openTask(taskId: string): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
   olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
-  /** Starts a turn, or adds to the running one; returns the turn it went into. */
-  /** `clientId` comes back on the recorded user message, so it replaces the "sending" copy. */
+  /** Starts or steers a turn. The recorded message echoes `clientId` to replace the sending copy. */
   send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string>;
   stop(taskId: string): Promise<void>;
   /** Deletes the task and its history for good. */

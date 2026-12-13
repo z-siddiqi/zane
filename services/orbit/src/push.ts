@@ -1,3 +1,4 @@
+import { base64urlToBytes, bytesToBase64url } from "../../../shared/base64url";
 import { buildPushHTTPRequest } from "@pushforge/builder";
 
 export interface PushSubscription {
@@ -25,21 +26,6 @@ export interface PushResult {
   ok: boolean;
   status: number;
   expired: boolean;
-}
-
-function base64urlToBytes(input: string): Uint8Array {
-  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-function bytesToBase64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 // PushForge expects a JWK; we derive it from raw base64url VAPID keys only.

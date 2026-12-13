@@ -1,4 +1,6 @@
-import type { ConnectionStatus, RpcMessage } from "./types";
+import { asRecord, parseJsonMessage, type JsonObject } from "../../shared/json";
+import type { ConnectionStatus } from "./types";
+
 const HEARTBEAT_INTERVAL = 30_000;
 const HEARTBEAT_TIMEOUT = 10_000;
 const RESUME_HEALTH_TIMEOUT = 5_000;
@@ -6,40 +8,14 @@ const RECONNECT_DELAY = 2_000;
 const REQUEST_TIMEOUT = 60_000;
 const PAGE_CLIENT_ID = typeof window === "undefined" ? null : randomId();
 
-function getClientId(): string | null {
-  return PAGE_CLIENT_ID;
-}
-
 /** UUID where available; `crypto.randomUUID` is missing outside secure contexts (plain-HTTP LAN). */
 function randomId(): string {
   const fallback = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : fallback;
 }
 
-interface RpcErrorOptions {
-  code?: number;
-  deliveryUnknown?: boolean;
-}
-
-export class RpcError extends Error {
-  readonly code?: number;
-  readonly deliveryUnknown: boolean;
-
-  constructor(message: string, options: RpcErrorOptions = {}) {
-    super(message);
-    this.name = "RpcError";
-    this.code = options.code;
-    this.deliveryUnknown = options.deliveryUnknown ?? false;
-  }
-}
-
-/** A connection failure; only requests that weren't sent can be retried safely. */
-export class ConnectionError extends RpcError {
-  constructor(message: string, options: RpcErrorOptions = {}) {
-    super(message, options);
-    this.name = "ConnectionError";
-  }
-}
+/** A request was sent but we lost its reply. Retrying can duplicate work. */
+export class DeliveryUnknownError extends Error {}
 
 interface PendingRpc {
   resolve: (value: unknown) => void;
@@ -53,29 +29,27 @@ class SocketStore {
 
   #socket: WebSocket | null = null;
   #url = "";
-  #messageHandlers = new Set<(msg: RpcMessage) => void>();
+  #messageHandlers = new Set<(msg: JsonObject) => void>();
   #connectHandlers = new Set<() => void>();
-  #protocolHandlers = new Set<(msg: Record<string, unknown>) => void>();
   #heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   #heartbeatTimeout: ReturnType<typeof setTimeout> | null = null;
   #reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
-  #intentionalDisconnect = false;
-  #subscribedThreads = new Set<string>();
   #rpcIdCounter = 0;
   #pendingRpc = new Map<string, PendingRpc>();
-  #pageSuspended = false;
 
   constructor() {
     if (typeof window === "undefined") return;
-    window.addEventListener("pagehide", () => this.#suspendPage());
-    window.addEventListener("pageshow", () => this.#resumePage());
+    const events = new AbortController();
+    const { signal } = events;
+    window.addEventListener("pagehide", () => this.#suspendPage(), { signal });
+    window.addEventListener("pageshow", () => this.#resumePage(), { signal });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.#resumePage();
+    }, { signal });
+    import.meta.hot?.dispose(() => {
+      events.abort();
+      this.disconnect();
     });
-  }
-
-  get url() {
-    return this.#url;
   }
 
   get isHealthy() {
@@ -84,33 +58,22 @@ class SocketStore {
 
   /** Same-origin connections to Orbit carry the session cookie; local Anchor needs nothing. */
   connect(url: string) {
-    this.#intentionalDisconnect = false;
-    this.#connect(url);
-  }
-
-  #connect(url: string) {
-    if (this.#socket) {
-      this.#cleanup();
-    }
-    this.#clearReconnectTimeout();
+    this.#cleanup();
 
     const trimmed = url.trim();
+    this.#url = trimmed;
     if (!trimmed) {
       this.status = "error";
       this.error = "No server URL configured. Set one in Settings.";
       return;
     }
 
-    this.#url = trimmed;
     this.status = "connecting";
     this.error = null;
 
     try {
       const wsUrl = new URL(trimmed);
-      const clientId = getClientId();
-      if (clientId) {
-        wsUrl.searchParams.set("clientId", clientId);
-      }
+      if (PAGE_CLIENT_ID) wsUrl.searchParams.set("clientId", PAGE_CLIENT_ID);
       this.#socket = new WebSocket(wsUrl);
     } catch {
       this.status = "error";
@@ -122,7 +85,6 @@ class SocketStore {
       this.status = "connected";
       this.error = null;
       this.#startHeartbeat();
-      this.#resubscribeThreads();
       for (const handler of this.#connectHandlers) {
         handler();
       }
@@ -131,12 +93,7 @@ class SocketStore {
     this.#socket.onclose = (event) => {
       this.#stopHeartbeat();
       this.#socket = null;
-      this.#rejectPending("Connection closed");
-
-      if (this.#intentionalDisconnect) {
-        this.status = "disconnected";
-        return;
-      }
+      this.#rejectPending();
 
       this.status = "reconnecting";
       this.error = event.reason || "Connection lost";
@@ -155,41 +112,18 @@ class SocketStore {
         return;
       }
 
-      try {
-        const msg = JSON.parse(event.data) as Record<string, unknown>;
-
-        // Handle orbit protocol messages
-        if (typeof msg.type === "string" && msg.type.startsWith("orbit.")) {
-          if (
-            msg.type === "orbit.anchors" ||
-            msg.type === "orbit.anchor-connected" ||
-            msg.type === "orbit.anchor-disconnected"
-          ) {
-            for (const handler of this.#protocolHandlers) {
-              handler(msg);
-            }
-          }
-          return;
-        }
-
-        // Responses belong to whoever made the request; other tabs' responses are dropped.
-        if (msg.method === undefined && msg.id != null) {
-          this.#settle(msg);
-          return;
-        }
-
-        for (const handler of this.#messageHandlers) {
-          handler(msg as RpcMessage);
-        }
-      } catch {
-        console.error("Failed to parse message:", event.data);
+      const msg = parseJsonMessage(event.data);
+      if (!msg) return;
+      if (msg.method === undefined && msg.type === undefined && msg.id != null) {
+        this.#settle(msg);
+        return;
       }
+      for (const handler of this.#messageHandlers) handler(msg);
     };
   }
 
   disconnect() {
-    this.#intentionalDisconnect = true;
-    this.#subscribedThreads.clear();
+    this.#url = "";
     this.#cleanup();
     this.status = "disconnected";
     this.error = null;
@@ -197,28 +131,23 @@ class SocketStore {
 
   /** Send a JSON-RPC request and resolve with its result. */
   request<T = unknown>(method: string, params: object = {}): Promise<T> {
-    const id = `${getClientId() ?? "rpc"}:${++this.#rpcIdCounter}`;
+    const id = `${PAGE_CLIENT_ID ?? "rpc"}:${++this.#rpcIdCounter}`;
     return new Promise<T>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.#pendingRpc.delete(id);
-        reject(new RpcError(`${method} timed out`, { deliveryUnknown: true }));
+        reject(new DeliveryUnknownError(`${method} timed out`));
       }, REQUEST_TIMEOUT);
       this.#pendingRpc.set(id, { resolve: (value) => resolve(value as T), reject, timeout });
-      if (!this.#write({ id, method, params })) {
+      if (!this.send({ id, method, params })) {
         clearTimeout(timeout);
         this.#pendingRpc.delete(id);
-        reject(new ConnectionError("Not connected"));
+        reject(new Error("Not connected"));
       }
     });
   }
 
-  /** Send an Orbit control message (`orbit.*`). */
-  control(message: { type: string } & Record<string, unknown>): boolean {
-    return this.#write(message);
-  }
-
-  /** Receives Anchor's events; responses go to `request()` callers only. */
-  onMessage(handler: (msg: RpcMessage) => void) {
+  /** Anchor and Orbit events. RPC replies go only to the caller. */
+  onMessage(handler: (msg: JsonObject) => void) {
     this.#messageHandlers.add(handler);
     return () => this.#messageHandlers.delete(handler);
   }
@@ -229,33 +158,7 @@ class SocketStore {
     return () => this.#connectHandlers.delete(handler);
   }
 
-  subscribedThreadIds(): string[] {
-    return Array.from(this.#subscribedThreads);
-  }
-
-  onProtocol(handler: (msg: Record<string, unknown>) => void) {
-    this.#protocolHandlers.add(handler);
-    return () => this.#protocolHandlers.delete(handler);
-  }
-
-  reconnect() {
-    if (this.status === "connected" || this.status === "connecting") return;
-    this.#intentionalDisconnect = false;
-    this.#clearReconnectTimeout();
-    this.#connect(this.#url);
-  }
-
-  subscribeThread(threadId: string): boolean {
-    this.#subscribedThreads.add(threadId);
-    return this.control({ type: "orbit.subscribe", threadId });
-  }
-
-  unsubscribeThread(threadId: string): boolean {
-    this.#subscribedThreads.delete(threadId);
-    return this.control({ type: "orbit.unsubscribe", threadId });
-  }
-
-  #write(message: object): boolean {
+  send(message: JsonObject): boolean {
     if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) return false;
     try {
       this.#socket.send(JSON.stringify(message));
@@ -265,88 +168,59 @@ class SocketStore {
     }
   }
 
-  #settle(msg: Record<string, unknown>) {
+  #settle(msg: JsonObject) {
     const id = String(msg.id);
     const pending = this.#pendingRpc.get(id);
     if (!pending) return;
     this.#pendingRpc.delete(id);
     clearTimeout(pending.timeout);
     if (msg.error) {
-      const error = msg.error as { message?: unknown; code?: unknown };
-      pending.reject(new RpcError(
-        typeof error.message === "string" ? error.message : "Request failed",
-        { code: typeof error.code === "number" ? error.code : undefined },
-      ));
+      const message = asRecord(msg.error)?.message;
+      pending.reject(new Error(typeof message === "string" ? message : "Request failed"));
     } else {
       pending.resolve(msg.result);
     }
   }
 
-  #rejectPending(reason: string) {
+  #rejectPending() {
     for (const { reject, timeout } of this.#pendingRpc.values()) {
       clearTimeout(timeout);
-      reject(new ConnectionError(reason, { deliveryUnknown: true }));
+      reject(new DeliveryUnknownError("Connection closed"));
     }
     this.#pendingRpc.clear();
   }
 
-  #resubscribeThreads() {
-    for (const threadId of this.#subscribedThreads) {
-      this.control({ type: "orbit.subscribe", threadId });
-    }
-  }
-
   #suspendPage() {
-    if (this.#pageSuspended) return;
-    this.#pageSuspended = true;
-    this.#intentionalDisconnect = true;
     this.#cleanup();
     this.status = "disconnected";
   }
 
   #resumePage() {
-    const wasSuspended = this.#pageSuspended;
-    this.#pageSuspended = false;
-    if (wasSuspended) this.#intentionalDisconnect = false;
-    if (this.#intentionalDisconnect || !this.#url) return;
+    if (!this.#url) return;
 
     if (this.#socket?.readyState === WebSocket.OPEN) {
-      this.#probeConnection();
+      this.#ping(RESUME_HEALTH_TIMEOUT);
       return;
     }
     if (this.#socket?.readyState !== WebSocket.CONNECTING) {
-      this.#connect(this.#url);
+      this.connect(this.#url);
     }
   }
 
-  #probeConnection() {
+  #ping(timeout: number) {
+    const socket = this.#socket;
+    if (socket?.readyState !== WebSocket.OPEN) return;
     this.#clearHeartbeatTimeout();
-    try {
-      this.#socket?.send(JSON.stringify({ type: "ping" }));
-      this.#heartbeatTimeout = setTimeout(() => {
-        console.warn("Connection did not recover after page became visible");
-        this.#socket?.close();
-      }, RESUME_HEALTH_TIMEOUT);
-    } catch {
-      this.#socket?.close();
+    if (!this.send({ type: "ping" })) {
+      socket.close();
+      return;
     }
+    this.#heartbeatTimeout = setTimeout(() => socket.close(), timeout);
   }
 
   #startHeartbeat() {
     this.#stopHeartbeat();
-    this.#heartbeatInterval = setInterval(() => {
-      if (this.#socket?.readyState === WebSocket.OPEN) {
-        try {
-          this.#socket.send(JSON.stringify({ type: "ping" }));
-          this.#heartbeatTimeout = setTimeout(() => {
-            console.warn("Heartbeat timeout");
-            this.#socket?.close();
-          }, HEARTBEAT_TIMEOUT);
-        } catch {
-          this.#socket?.close();
-        }
-      }
-    }, HEARTBEAT_INTERVAL);
+    this.#heartbeatInterval = setInterval(() => this.#ping(HEARTBEAT_TIMEOUT), HEARTBEAT_INTERVAL);
   }
 
   #stopHeartbeat() {
@@ -368,23 +242,15 @@ class SocketStore {
     if (this.#reconnectTimeout) return;
     this.#reconnectTimeout = setTimeout(() => {
       this.#reconnectTimeout = null;
-      if (!this.#intentionalDisconnect) {
-        this.#connect(this.#url);
-      }
+      if (this.#url) this.connect(this.#url);
     }, RECONNECT_DELAY);
   }
 
-  #clearReconnectTimeout() {
-    if (this.#reconnectTimeout) {
-      clearTimeout(this.#reconnectTimeout);
-      this.#reconnectTimeout = null;
-    }
-  }
-
   #cleanup() {
-    this.#clearReconnectTimeout();
+    if (this.#reconnectTimeout) clearTimeout(this.#reconnectTimeout);
+    this.#reconnectTimeout = null;
     this.#stopHeartbeat();
-    this.#rejectPending("Connection closed");
+    this.#rejectPending();
     if (this.#socket) {
       this.#socket.onopen = null;
       this.#socket.onclose = null;

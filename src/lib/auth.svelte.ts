@@ -4,7 +4,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/types";
 
-const STORE_KEY = "__zane_auth_store__";
+const PENDING_SIGN_OUT = "zane_pending_sign_out";
 const LOCAL_MODE_KEY = "zane_local_mode";
 const HAS_ORBIT = import.meta.env.ZANE_HAS_ORBIT;
 const LOCAL_USER: AuthUser = { id: "local", name: "local" };
@@ -25,7 +25,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
       : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
   );
   const data = await response.json().catch(() => null);
-  if (!response.ok) {
+  if (!response.ok && !(path === "/sign-out" && response.status === 401)) {
     throw new Error(data?.message ?? data?.error_description ?? `Request failed (${response.status}).`);
   }
   return data as T;
@@ -47,6 +47,9 @@ class AuthStore {
   async initialize() {
     this.error = null;
     if (this.isLocalMode) return this.#setUser(LOCAL_USER);
+
+    // An offline sign-out must not restore the old cookie on reload.
+    if (globalThis.localStorage?.getItem(PENDING_SIGN_OUT)) return this.signOut();
 
     this.status = "loading";
     try {
@@ -90,9 +93,13 @@ class AuthStore {
   }
 
   async signOut() {
-    await api("/sign-out", {}).catch(() => {});
-    this.error = null;
     this.#setUser(null);
+    const confirmed = await this.#attempt(async () => {
+      globalThis.localStorage?.setItem(PENDING_SIGN_OUT, "1");
+      await api("/sign-out", {});
+      globalThis.localStorage?.removeItem(PENDING_SIGN_OUT);
+    });
+    if (!confirmed) this.error = "Signed out locally. Reload when online to finish signing out of Orbit.";
   }
 
   /** Local mode, for trusted networks: talks to Anchor directly, with no sign-in. */
@@ -109,6 +116,7 @@ class AuthStore {
   }
 
   #setUser(user: AuthUser | null) {
+    if (user && !this.isLocalMode) globalThis.localStorage?.removeItem(PENDING_SIGN_OUT);
     this.user = user;
     this.status = user ? "signed_in" : "signed_out";
   }
@@ -129,10 +137,4 @@ class AuthStore {
   }
 }
 
-function getStore(): AuthStore {
-  const global = globalThis as Record<string, unknown>;
-  global[STORE_KEY] ??= new AuthStore();
-  return global[STORE_KEY] as AuthStore;
-}
-
-export const auth = getStore();
+export const auth = new AuthStore();

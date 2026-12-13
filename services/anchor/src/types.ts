@@ -1,10 +1,3 @@
-export interface WsClient {
-  send: (data: string) => void;
-  close: (code?: number, reason?: string) => void;
-}
-
-export type JsonObject = Record<string, unknown>;
-
 export interface Credentials {
   sessionToken: string;
 }

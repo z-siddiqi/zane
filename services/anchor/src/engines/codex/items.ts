@@ -1,9 +1,8 @@
+import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
 import type { Answer, Message, Request } from "../../../../../shared/api";
 import type { TurnSnapshot, TurnStatus } from "../../engine";
 
 // Codex's items, requests and answers in Zane's terms. Pure functions, so they're easy to test.
-
-type Json = Record<string, unknown>;
 
 export function messageFromItem(item: Json): Message | null {
   const id = str(item.id);
@@ -14,7 +13,7 @@ export function messageFromItem(item: Json): Message | null {
   switch (item.type) {
     case "userMessage": {
       const content = Array.isArray(item.content) ? item.content : [];
-      const text = content.map((part) => isJson(part) && part.type === "text" ? str(part.text) : "").join("");
+      const text = content.map((part) => isRecord(part) && part.type === "text" ? str(part.text) : "").join("");
       // The phone's own id, so Codex's copy replaces the "sending" bubble in place.
       return withImages({ id: str(item.clientId) || id, role: "user", text }, imagesFromInput(content));
     }
@@ -40,14 +39,14 @@ export function messageFromItem(item: Json): Message | null {
       };
     }
     case "fileChange": {
-      const changes = Array.isArray(item.changes) ? item.changes.filter(isJson) : [];
+      const changes = Array.isArray(item.changes) ? item.changes.filter(isRecord) : [];
       const text = changes.map((change) => `${str(change.path)}\n${str(change.diff)}`).join("\n\n");
       return { id, role: "tool", kind: "file", text, ...(status ? { status } : {}), ...running };
     }
     case "mcpToolCall": {
-      const result = isJson(item.result) ? item.result : null;
+      const result = isRecord(item.result) ? item.result : null;
       const content = Array.isArray(result?.content) ? result.content : [];
-      const isImage = (part: unknown): part is Json => isJson(part) && part.type === "image" && typeof part.data === "string";
+      const isImage = (part: unknown): part is Json => isRecord(part) && part.type === "image" && typeof part.data === "string";
       const images = content.filter(isImage).map((part) => `data:${str(part.mimeType) || "image/png"};base64,${part.data}`);
       const shown = images.length ? { ...result, content: content.filter((part) => !isImage(part)) } : item.result;
       return withImages({
@@ -89,7 +88,7 @@ export function messageFromItem(item: Json): Message | null {
 /** Photos in a message's input: `localImage` paths and `image` URLs. */
 export function imagesFromInput(content: unknown[]): string[] {
   return content
-    .map((part) => !isJson(part) ? "" : part.type === "localImage" ? str(part.path) : part.type === "image" ? str(part.url) : "")
+    .map((part) => !isRecord(part) ? "" : part.type === "localImage" ? str(part.path) : part.type === "image" ? str(part.url) : "")
     .filter(Boolean);
 }
 
@@ -98,14 +97,14 @@ export function turnFromSnapshot(turn: Json): TurnSnapshot | null {
   const id = str(turn.id);
   if (!id) return null;
   const status = turnStatus(turn.status) ?? "completed";
-  const messages = (Array.isArray(turn.items) ? turn.items : []).filter(isJson).flatMap((item) => messageFromItem(item) ?? []);
+  const messages = (Array.isArray(turn.items) ? turn.items : []).filter(isRecord).flatMap((item) => messageFromItem(item) ?? []);
   const outcome = turnOutcome(id, status, turn.error);
   return { id, status, startedAt: typeof turn.startedAt === "number" ? turn.startedAt * 1000 : null, messages: outcome ? [...messages, outcome] : messages };
 }
 
 /** A note for a turn that didn't finish normally. Shares its id with the `error` notification. */
 export function turnOutcome(turnId: string, status: TurnStatus, error: unknown): Message | null {
-  const message = isJson(error) ? str(error.message) : "";
+  const message = isRecord(error) ? str(error.message) : "";
   if (message) return errorNotice(turnId, message);
   return status === "interrupted" ? { id: `interrupted-${turnId}`, role: "tool", kind: "warning", text: "Interrupted" } : null;
 }
@@ -135,7 +134,7 @@ export function requestFrom(method: string, rpcId: string | number, params: Json
   }
   const type = approvalType(method);
   if (!type) return null;
-  const nested = isJson(params.request) ? params.request : null;
+  const nested = isRecord(params.request) ? params.request : null;
   return {
     id,
     messageId,
@@ -192,8 +191,8 @@ export function answerResult(method: string, params: Json, answer: Answer): Json
   const allow = answer.decision === "allow" || answer.decision === "allowAlways";
   const always = answer.decision === "allowAlways";
   if (method === "item/permissions/requestApproval") {
-    const requested = isJson(params.permissions) ? params.permissions : {};
-    const granted = allow ? { ...(isJson(requested.network) ? { network: requested.network } : {}), ...(isJson(requested.fileSystem) ? { fileSystem: requested.fileSystem } : {}) } : {};
+    const requested = isRecord(params.permissions) ? params.permissions : {};
+    const granted = allow ? { ...(isRecord(requested.network) ? { network: requested.network } : {}), ...(isRecord(requested.fileSystem) ? { fileSystem: requested.fileSystem } : {}) } : {};
     return { permissions: granted, scope: always ? "session" : "turn" };
   }
   if (method === "mcpServer/elicitation/request") {
@@ -233,8 +232,4 @@ function json(value: unknown): string {
 
 export function str(value: unknown): string {
   return typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
-}
-
-export function isJson(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

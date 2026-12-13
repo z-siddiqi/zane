@@ -114,6 +114,12 @@
     line-height: 18px;
   }
 
+  /* Agents can embed full-size screenshots; never let one widen the thread. */
+  .text :global(img) {
+    max-width: 100%;
+    height: auto;
+  }
+
   .text :global(blockquote) {
     padding-left: var(--space-md);
     color: var(--muted);
@@ -134,6 +140,18 @@
     padding: var(--space-xs) var(--space-sm);
     border-bottom: 1px solid var(--line);
     text-align: left;
+    vertical-align: top;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  .text :global(:is(th, td):last-child) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .text :global(:is(th, td):last-child:not(:first-child)) {
+    min-width: 16em;
   }
 
   .text :global(hr) {

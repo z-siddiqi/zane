@@ -1,23 +1,4 @@
-import type { JsonObject } from "./types";
-
-export function parseJsonRpcMessage(payload: string): JsonObject | null {
-  const trimmed = payload.trim();
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
-  try {
-    const parsed = JSON.parse(trimmed) as JsonObject;
-    if ("method" in parsed || "id" in parsed) {
-      return parsed;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-export function asRecord(value: unknown): JsonObject | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return value as JsonObject;
-}
+import { asRecord, type JsonObject } from "../../../shared/json";
 
 export function extractThreadId(message: JsonObject): string | null {
   const params = asRecord(message.params);

@@ -1,6 +1,6 @@
-import { EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
 import { SvelteSet } from "svelte/reactivity";
-import { navigate } from "../router";
+
+import { EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
 import { socket } from "./socket.svelte";
 
 /**
@@ -18,19 +18,30 @@ class TasksStore {
   /** Tasks deleted while the app is open, from here or anywhere else. */
   deleted = new SvelteSet<string>();
   #openId: string | null = null;
+  #listVersion = 0;
 
   constructor() {
-    socket.onMessage((message) => this.#handle(message.method, message.params));
-    socket.onConnect(() => {
+    const offMessage = socket.onMessage((message) => this.#handle(message.method, message.params));
+    const offConnect = socket.onConnect(() => {
       void this.fetch();
       // After a reconnect Anchor sends the whole task again, so nothing missed needs merging.
       if (this.#openId) void this.open(this.#openId);
     });
+    import.meta.hot?.dispose(() => {
+      offMessage();
+      offConnect();
+      this.close();
+    });
   }
 
   async fetch(): Promise<void> {
-    const { tasks } = await socket.request<{ tasks: TaskSummary[] }>("zane.tasks.list", { limit: 50 }).catch(() => ({ tasks: this.list }));
-    this.list = tasks;
+    const version = ++this.#listVersion;
+    try {
+      const { tasks } = await socket.request<{ tasks: TaskSummary[] }>("zane.tasks.list", { limit: 50 });
+      if (version === this.#listVersion) this.list = tasks.filter((task) => !this.deleted.has(task.id));
+    } catch (err) {
+      if (socket.isHealthy) console.warn("Couldn't load recent tasks", err);
+    }
   }
 
   /** One page of a folder's tasks, newest first. */
@@ -39,11 +50,11 @@ class TasksStore {
   }
 
   async open(taskId: string): Promise<void> {
-    if (this.#openId && this.#openId !== taskId) socket.unsubscribeThread(this.#openId);
-    if (this.#openId !== taskId) this.current = null;
+    if (this.#openId !== taskId) this.close();
     this.#openId = taskId;
     this.error = null;
-    socket.subscribeThread(taskId);
+    if (!socket.isHealthy) return;
+    socket.send({ type: "orbit.subscribe", threadId: taskId });
     try {
       const view = await socket.request<TaskView>("zane.task.open", { taskId });
       if (this.#openId === taskId) this.current = view;
@@ -52,23 +63,43 @@ class TasksStore {
     }
   }
 
-  async older(): Promise<void> {
-    const view = this.current;
-    if (!view?.olderCursor) return;
-    const page = await socket.request<{ messages: Message[]; olderCursor: string | null }>("zane.task.older", { taskId: view.task.id, cursor: view.olderCursor });
-    if (this.current !== view) return;
-    this.current = { ...view, messages: [...page.messages, ...view.messages], olderCursor: page.olderCursor };
+  close() {
+    if (this.#openId) socket.send({ type: "orbit.unsubscribe", threadId: this.#openId });
+    this.#openId = null;
+    this.current = null;
+    this.error = null;
   }
 
-  /** Starts a task in an agent's or a folder's `cwd`, then opens it. */
-  async start(task: StartTask): Promise<void> {
-    const { taskId } = await socket.request<{ taskId: string }>("zane.task.start", task);
-    navigate("/thread/:id", { params: { id: taskId } });
+  clear() {
+    this.#listVersion++;
+    this.close();
+    this.list = [];
+    this.deleted.clear();
+    this.confirming = null;
+  }
+
+  async older(): Promise<void> {
+    const taskId = this.current?.task.id;
+    const cursor = this.current?.olderCursor;
+    if (!taskId || !cursor) return;
+    const page = await socket.request<{ messages: Message[]; olderCursor: string | null }>("zane.task.older", { taskId, cursor });
+    const view = this.current;
+    if (view?.task.id !== taskId || view.olderCursor !== cursor) return;
+    const known = new Set(view.messages.map((message) => message.id));
+    const older = page.messages.filter((message) => !known.has(message.id));
+    this.current = { ...view, messages: [...older, ...view.messages], olderCursor: page.olderCursor };
+  }
+
+  start(task: StartTask) {
+    return socket.request<{ taskId: string }>("zane.task.start", task);
   }
 
   /** Replies to the open task: a new turn, or more input for the running one. */
   async send(text: string, images: string[], options?: Partial<TaskOptions>): Promise<void> {
-    if (this.current) await socket.request("zane.task.send", { taskId: this.current.task.id, text, images, options });
+    if (!this.current) throw new Error("No task is open.");
+    const { task, options: previous } = this.current;
+    await socket.request("zane.task.send", { taskId: task.id, text, images, options });
+    if (options && this.current?.options === previous) Object.assign(previous, options);
   }
 
   /** Stops the task if it's running, then deletes it for good. */
@@ -78,6 +109,7 @@ class TasksStore {
   }
 
   #forget(taskId: string): void {
+    if (this.#openId === taskId) this.close();
     this.deleted.add(taskId);
     this.list = this.list.filter((t) => t.id !== taskId);
   }
@@ -90,7 +122,7 @@ class TasksStore {
     if (this.current) await socket.request("zane.task.answer", { taskId: this.current.task.id, requestId, answer });
   }
 
-  #handle(method: string | undefined, params: unknown): void {
+  #handle(method: unknown, params: unknown): void {
     if (method === EVENTS.taskDeleted) {
       this.#forget((params as { taskId: string }).taskId);
     } else if (method === EVENTS.tasksChanged) {

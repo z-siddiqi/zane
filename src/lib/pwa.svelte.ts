@@ -1,7 +1,5 @@
 import { navigate } from "../router";
 
-const STORE_KEY = "__zane_pwa_store__";
-
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -9,12 +7,15 @@ interface BeforeInstallPromptEvent extends Event {
 
 class PwaStore {
   #deferredPrompt = $state<BeforeInstallPromptEvent | null>(null);
-  #isStandalone = $state(false);
+  isStandalone = $state(false);
 
   constructor() {
     if (typeof window === "undefined") return;
 
-    this.#isStandalone =
+    const events = new AbortController();
+    const { signal } = events;
+    import.meta.hot?.dispose(() => events.abort());
+    this.isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       ("standalone" in navigator &&
         (navigator as Record<string, unknown>).standalone === true);
@@ -26,43 +27,30 @@ class PwaStore {
         if (event.data?.type === "navigate" && event.data?.url) {
           navigate(event.data.url);
         }
-      });
+      }, { signal });
     }
 
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       this.#deferredPrompt = e as BeforeInstallPromptEvent;
-    });
+    }, { signal });
 
     window.addEventListener("appinstalled", () => {
       this.#deferredPrompt = null;
-      this.#isStandalone = true;
-    });
+      this.isStandalone = true;
+    }, { signal });
   }
 
   get canInstall(): boolean {
     return this.#deferredPrompt !== null;
   }
 
-  get isStandalone(): boolean {
-    return this.#isStandalone;
-  }
-
-  async install(): Promise<boolean> {
-    if (!this.#deferredPrompt) return false;
+  async install() {
+    if (!this.#deferredPrompt) return;
     await this.#deferredPrompt.prompt();
-    const { outcome } = await this.#deferredPrompt.userChoice;
+    await this.#deferredPrompt.userChoice;
     this.#deferredPrompt = null;
-    return outcome === "accepted";
   }
 }
 
-function getStore(): PwaStore {
-  const global = globalThis as Record<string, unknown>;
-  if (!global[STORE_KEY]) {
-    global[STORE_KEY] = new PwaStore();
-  }
-  return global[STORE_KEY] as PwaStore;
-}
-
-export const pwa = getStore();
+export const pwa = new PwaStore();

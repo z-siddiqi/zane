@@ -1,5 +1,6 @@
+import type { Tool } from "../../../../shared/api";
+import type { JsonObject } from "../../../../shared/json";
 import { requestAppServer } from "../app-server";
-import type { JsonObject } from "../types";
 import { getParamString } from "../utils";
 
 /** OpenAI's curated plugins: tools that sign in through the user's ChatGPT account. */
@@ -26,23 +27,9 @@ interface PluginDetail {
   apps: { id: string; installUrl: string | null }[];
 }
 
-/** A ChatGPT plugin or a Mac MCP server, as the Tools screen shows it. */
-interface Tool {
-  name: string;
-  displayName: string;
-  description: string;
-  logoUrl: string | null;
-  installed: boolean;
-  /** Installed and every app it brings is signed in. */
-  ready: boolean;
-  /** ChatGPT's connect page for the first app that still needs signing in. */
-  signInUrl: string | null;
-  /** The Codex apps this plugin brings; agents are scoped by these. */
+interface InstalledTool extends Tool {
+  /** Codex app IDs used to limit an agent's tools on the Mac. */
   appIds: string[];
-  /** Set for an MCP server in the Mac's Codex config; agents are scoped by it. */
-  mcpServer: string | null;
-  /** The command that signs a Mac MCP server in, while it needs one. */
-  signInCommand: string | null;
 }
 
 interface McpServerStatus {
@@ -57,7 +44,7 @@ interface McpServerStatus {
 /** Codex's own server for ChatGPT apps; those are listed as plugins instead. */
 const APPS_SERVER = "codex_apps";
 
-function toTool(summary: PluginSummary, apps: PluginDetail["apps"] = [], callable = new Set<string>()): Tool {
+function toTool(summary: PluginSummary, apps: PluginDetail["apps"] = [], callable = new Set<string>()): InstalledTool {
   const waiting = apps.find((app) => !callable.has(app.id));
   return {
     name: summary.name,
@@ -73,7 +60,7 @@ function toTool(summary: PluginSummary, apps: PluginDetail["apps"] = [], callabl
   };
 }
 
-function macTool(server: McpServerStatus): Tool {
+function macTool(server: McpServerStatus): InstalledTool {
   const count = Object.keys(server.tools ?? {}).length;
   const signIn = server.authStatus === "notLoggedIn" ? `codex mcp login ${server.name}` : null;
   const title = server.serverInfo?.title?.replace(/\s*MCP server$/i, "")
@@ -169,7 +156,7 @@ const readPlugin = (name: string) =>
     .then(({ plugin }) => plugin);
 
 /** ChatGPT tools the user added (signed in or not), suggestions not yet added, the Mac's MCP servers, and every installed app id. */
-export async function listTools(): Promise<{ tools: Tool[]; appIds: string[] }> {
+export async function listTools(): Promise<{ tools: InstalledTool[]; appIds: string[] }> {
   const [{ marketplaces }, { apps }, servers] = await Promise.all([
     requestAppServer<{ marketplaces: { plugins: PluginSummary[] }[] }>("plugin/installed"),
     requestAppServer<{ apps: { id: string; callable: boolean }[] }>("app/installed"),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sheet } from "../sheet";
   import { projects } from "../projects.svelte";
   import { tools } from "../tools.svelte";
   import type { Agent, Project } from "../types";
@@ -23,17 +24,12 @@
 
   const project = $derived(projects.list.find((p) => p.path === projectPath) ?? null);
 
-  function sheet(dialog: HTMLDialogElement) {
-    if (open && !dialog.open) {
-      name = "";
-      job = "";
-      picked = [];
-      projectPath = initial?.path ?? projects.list[0]?.path ?? "";
-      error = null;
-      dialog.showModal();
-      dialog.focus();
-    }
-    if (!open && dialog.open) dialog.close();
+  function reset() {
+    name = "";
+    job = "";
+    picked = [];
+    projectPath = initial?.path ?? projects.list[0]?.path ?? "";
+    error = null;
   }
 
   async function create(event: SubmitEvent) {
@@ -52,7 +48,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-labelledby="new-agent-title">
+<dialog tabindex="-1" {@attach sheet(open, reset)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-labelledby="new-agent-title">
   <form onsubmit={create}>
     <div class="top">
       <h1 id="new-agent-title">New agent</h1>

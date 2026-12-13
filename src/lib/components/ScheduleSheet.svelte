@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sheet } from "../sheet";
   import { nextRun } from "../../../shared/schedules";
   import { schedules, whenLabel, WEEKDAYS, type Repeat, type ScheduleView, type Weekday } from "../schedules";
 
@@ -39,20 +40,15 @@
   const next = $derived(kind === "weekly" && !days.length ? null : nextRun(repeat, new Date()));
   const ready = $derived(!!name.trim() && !!prompt.trim() && !!next && !busy);
 
-  function sheet(dialog: HTMLDialogElement) {
-    if (open && !dialog.open) {
-      const r = schedule?.repeat;
-      name = schedule?.name ?? "";
-      prompt = schedule?.prompt ?? "";
-      kind = r?.type ?? "daily";
-      time = r && "time" in r ? r.time : "09:00";
-      hours = r?.type === "hourly" ? r.intervalHours : 4;
-      days = r?.type === "weekly" ? r.days : ["MO"];
-      error = null;
-      dialog.showModal();
-      dialog.focus();
-    }
-    if (!open && dialog.open) dialog.close();
+  function reset() {
+    const r = schedule?.repeat;
+    name = schedule?.name ?? "";
+    prompt = schedule?.prompt ?? "";
+    kind = r?.type ?? "daily";
+    time = r && "time" in r ? r.time : "09:00";
+    hours = r?.type === "hourly" ? r.intervalHours : 4;
+    days = r?.type === "weekly" ? r.days : ["MO"];
+    error = null;
   }
 
   const toggle = (day: Weekday) => (days = days.includes(day) ? days.filter((d) => d !== day) : WEEKDAYS.filter((d) => d === day || days.includes(d)));
@@ -79,7 +75,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-labelledby="schedule-title">
+<dialog tabindex="-1" {@attach sheet(open, reset)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-labelledby="schedule-title">
   <form onsubmit={submit}>
     <div class="top">
       <h1 id="schedule-title">{schedule ? "Schedule" : "New schedule"}</h1>

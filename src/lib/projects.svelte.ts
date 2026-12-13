@@ -1,11 +1,14 @@
 import { socket } from "./socket.svelte";
+import type { Scope } from "./home";
 import type { Agent, Project } from "./types";
 
 class ProjectsStore {
   list = $state<Project[]>([]);
+  scope = $state<Scope>("all");
 
   constructor() {
-    socket.onConnect(() => void this.fetch());
+    const unsubscribe = socket.onConnect(() => void this.fetch());
+    import.meta.hot?.dispose(unsubscribe);
   }
 
   async fetch() {

@@ -1,18 +1,15 @@
 <script lang="ts">
   import { taskDate, taskOwner, taskTitle } from "../lib/home";
-  import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
   import { route } from "../router";
   import { EVENTS } from "../../shared/api";
   import { describeRepeat, schedules, whenLabel, type ScheduleView } from "../lib/schedules";
-  import { newTaskOptions } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
   import { tools } from "../lib/tools.svelte";
-  import type { TaskOptions, TaskSummary } from "../lib/types";
+  import type { TaskSummary } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
-  import Composer from "../lib/components/Composer.svelte";
-  import ComposerOptions from "../lib/components/ComposerOptions.svelte";
+  import NewTaskComposer from "../lib/components/NewTaskComposer.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ScheduleSheet from "../lib/components/ScheduleSheet.svelte";
   import SwipeRow from "../lib/components/SwipeRow.svelte";
@@ -32,18 +29,17 @@
   let cursor = $state<string | null>(null);
   let loading = $state(false);
   let error = $state<string | null>(null);
-  let picks = $state<Partial<TaskOptions>>({});
-  let optionsOpen = $state(false);
   let scheduled = $state<ScheduleView[]>([]);
   /** The schedule being edited; null adds one. */
   let editing = $state<ScheduleView | null>(null);
   let sheetOpen = $state(false);
 
-  const settings = $derived(newTaskOptions(picks, models.options, models.defaultModel));
   /** The folder's full history, with the latest state of tasks Home follows. */
   const list = $derived.by(() => {
-    const live = new Map(tasks.list.filter((t) => t.cwd === path).map((t) => [t.id, t]));
-    const merged = new Map([...fetched.map((t) => [t.id, live.get(t.id) ?? t] as const), ...live]);
+    const merged = new Map(fetched.map((task) => [task.id, task]));
+    for (const task of tasks.list) {
+      if (task.cwd === path) merged.set(task.id, task);
+    }
     return [...merged.values()].filter((t) => !tasks.deleted.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
   });
 
@@ -87,15 +83,6 @@
   function editSchedule(schedule: ScheduleView | null) {
     editing = schedule;
     sheetOpen = true;
-  }
-
-  async function send(text: string, images: string[]) {
-    error = null;
-    try {
-      await tasks.start({ cwd: path, text, images, options: settings });
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Couldn't start the task.";
-    }
   }
 </script>
 
@@ -171,12 +158,9 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   <div class="composer">
-    <Composer
-      label="Start a task"
+    <NewTaskComposer
+      cwd={path}
       placeholder={owner.agent ? `Ask ${owner.name}…` : `Start a task in ${owner.name}…`}
-      ready={!!path && socket.status === "connected"}
-      onSend={send}
-      onOptions={() => (optionsOpen = true)}
     />
   </div>
 </div>
@@ -186,14 +170,6 @@
 {/snippet}
 
 <ScheduleSheet open={sheetOpen} {path} schedule={editing} onClose={() => (sheetOpen = false)} />
-
-<ComposerOptions
-  open={optionsOpen}
-  {settings}
-  models={models.options}
-  onChange={(update) => (picks = { ...picks, ...update })}
-  onClose={() => (optionsOpen = false)}
-/>
 
 <style>
   .page {

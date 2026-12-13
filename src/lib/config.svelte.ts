@@ -1,61 +1,54 @@
-const STORE_KEY = "__zane_config_store__";
-const STORAGE_KEY = "zane_config";
+import { auth } from "./auth.svelte";
 
-// Orbit serves the app, so its relay is on the page's own host.
-const DEFAULT_WS_URL =
-  import.meta.env.ZANE_HAS_ORBIT && typeof location !== "undefined"
-    ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/client`
-    : "";
+const STORAGE_KEY = "zane_config";
+const DEFAULT_ORBIT_URL = typeof location === "undefined"
+  ? ""
+  : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/client`;
 
 interface SavedConfig {
-  url: string;
+  local?: string;
+  orbit?: string;
+  /** Older versions saved one URL for both modes. */
+  url?: string;
+}
+
+function loadConfig(): SavedConfig {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
 }
 
 class ConfigStore {
-  #url = $state(DEFAULT_WS_URL);
+  #saved = $state<SavedConfig>({});
 
   constructor() {
-    this.#load();
+    const { local, orbit, url } = loadConfig();
+    this.#saved = {
+      local: local ?? (auth.isLocalMode ? url : undefined),
+      orbit: orbit ?? (auth.isLocalMode ? undefined : url),
+    };
+    if (url !== undefined) this.#save();
   }
 
   get url() {
-    return this.#url;
-  }
-  set url(value: string) {
-    this.#url = value;
-    this.#save();
+    if (auth.isLocalMode) return this.#saved.local ?? "";
+    return this.#saved.orbit?.trim() || DEFAULT_ORBIT_URL;
   }
 
-  #load() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const data = JSON.parse(saved) as SavedConfig;
-        this.#url = data.url || this.#url;
-      }
-    } catch {
-      // ignore
-    }
+  set url(value: string) {
+    this.#saved[auth.isLocalMode ? "local" : "orbit"] = value;
+    this.#save();
   }
 
   #save() {
     try {
-      const data: SavedConfig = {
-        url: this.#url,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.#saved));
     } catch {
-      // ignore
+      // The URL still works for this page if storage is unavailable.
     }
   }
 }
 
-function getStore(): ConfigStore {
-  const global = globalThis as Record<string, unknown>;
-  if (!global[STORE_KEY]) {
-    global[STORE_KEY] = new ConfigStore();
-  }
-  return global[STORE_KEY] as ConfigStore;
-}
-
-export const config = getStore();
+export const config = new ConfigStore();

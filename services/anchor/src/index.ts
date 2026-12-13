@@ -1,15 +1,34 @@
 import { ORBIT_URL, FORCE_LOGIN, sessionToken, setSessionToken } from "./config";
 import { loadCredentials } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
-import { preflightOrbitConnection, connectOrbit } from "./orbit";
-import { connectCodex } from "./app-server";
+import { connectOrbit, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
+import { connectCodex, onAppServerMessage } from "./app-server";
 import { CodexEngine } from "./engines/codex";
-import { serveSchedules } from "./schedules";
-import { serveTasks } from "./tasks";
-import { server } from "./http";
+import { serveLocal } from "./http";
+import { createRouter } from "./rpc/router";
+import { createSchedules, startTicker } from "./schedules";
+import { createTasks } from "./tasks";
+import { extractThreadId } from "./utils";
+
+function broadcast(message: unknown) {
+  const payload = JSON.stringify(message);
+  server.publish("phones", payload);
+  sendToOrbit(payload);
+}
 
 const engine = new CodexEngine();
-serveSchedules(serveTasks(engine), engine);
+const tasks = createTasks(engine, broadcast);
+const schedules = createSchedules(tasks, engine, broadcast);
+const answerClient = createRouter({ ...tasks.handlers, ...schedules.handlers });
+const server = serveLocal(answerClient);
+
+if (ORBIT_URL) {
+  onAppServerMessage((message) => {
+    const threadId = extractThreadId(message);
+    if (threadId) subscribeToThread(threadId);
+  });
+}
+startTicker(schedules.tick);
 connectCodex();
 
 async function startup() {
@@ -54,7 +73,7 @@ async function startup() {
   }
   console.log();
 
-  void connectOrbit();
+  connectOrbit(answerClient);
 }
 
 void startup();

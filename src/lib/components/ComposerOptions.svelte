@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sheet } from "../sheet";
   import {
     PERSONALITY_OPTIONS,
     reasoningOptionsForModel,
@@ -18,6 +19,7 @@
   const { open, settings, models, onChange, onClose }: Props = $props();
 
   const model = $derived(models.find((m) => m.value === settings.model) ?? null);
+  const tiers = $derived(serviceTierOptionsForModel(model));
   const modes: RuntimeOption<TaskOptions["mode"]>[] = [
     { value: "code", label: "Code" },
     { value: "plan", label: "Plan" },
@@ -26,16 +28,6 @@
     { value: "read-only", label: "Read only" },
     { value: "workspace-write", label: "Workspace" },
   ];
-
-  // The native dialog gives focus trapping, Escape and a backdrop for free.
-  function sheet(dialog: HTMLDialogElement) {
-    if (open && !dialog.open) {
-      dialog.showModal();
-      // Focus the sheet, not its first button, so Safari draws no focus ring on open.
-      dialog.focus();
-    }
-    if (!open && dialog.open) dialog.close();
-  }
 </script>
 
 {#snippet choice<T extends string>(title: string, options: RuntimeOption<T>[], value: T, pick: (value: T) => void)}
@@ -51,7 +43,7 @@
   </fieldset>
 {/snippet}
 
-<dialog tabindex="-1" {@attach sheet} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Task options">
+<dialog tabindex="-1" {@attach sheet(open)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Task options">
   <div class="body">
     {#if models.length}
       <fieldset>
@@ -66,8 +58,8 @@
       </fieldset>
     {/if}
     {@render choice("Effort", reasoningOptionsForModel(model), settings.reasoningEffort, (reasoningEffort) => onChange({ reasoningEffort }))}
-    {#if serviceTierOptionsForModel(model).length > 1}
-      {@render choice("Speed", serviceTierOptionsForModel(model), settings.serviceTier, (serviceTier) => onChange({ serviceTier }))}
+    {#if tiers.length > 1}
+      {@render choice("Speed", tiers, settings.serviceTier, (serviceTier) => onChange({ serviceTier }))}
     {/if}
     {#if model?.supportsPersonality}
       {@render choice("Personality", PERSONALITY_OPTIONS, settings.personality, (personality) => onChange({ personality }))}

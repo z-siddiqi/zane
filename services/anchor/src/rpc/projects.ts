@@ -1,7 +1,8 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
-import type { JsonObject } from "../types";
+import type { Agent, Project } from "../../../../shared/api";
+import type { JsonObject } from "../../../../shared/json";
 import { getParamString } from "../utils";
 
 /** Project folders from ZANE_PROJECTS (comma separated). Each keeps its brief and agents in `.zane/`. */
@@ -10,24 +11,6 @@ const PROJECT_PATHS = (process.env.ZANE_PROJECTS ?? "")
   .map((path) => path.trim())
   .filter(Boolean)
   .map((path) => resolve(path));
-
-interface Agent {
-  name: string;
-  path: string;
-  /** First line of the agent's AGENTS.md after its heading. */
-  job: string;
-  /** Plugin names from tools.json; the agent's threads get only these tools. `internet` lets them reach the network. */
-  tools: string[];
-}
-
-interface Project {
-  name: string;
-  path: string;
-  /** PROJECT.md, sent to every thread started in the project. */
-  brief: string;
-  repos: string[];
-  agents: Agent[];
-}
 
 /** The tool that lets an agent's tasks reach the network; every other task is offline. */
 export const INTERNET = "internet";

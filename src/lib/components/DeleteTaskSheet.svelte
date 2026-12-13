@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sheet } from "../sheet";
   import { taskTitle } from "../home";
   import { tasks } from "../tasks.svelte";
 
@@ -8,13 +9,8 @@
   let error = $state<string | null>(null);
   const task = $derived(tasks.confirming);
 
-  function sheet(dialog: HTMLDialogElement) {
-    if (task && !dialog.open) {
-      error = null;
-      dialog.showModal();
-      dialog.focus();
-    }
-    if (!task && dialog.open) dialog.close();
+  function reset() {
+    error = null;
   }
 
   const close = () => (tasks.confirming = null);
@@ -34,7 +30,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet} onclose={close} onclick={(e) => e.target === e.currentTarget && close()} aria-labelledby="delete-title">
+<dialog tabindex="-1" {@attach sheet(!!task, reset)} onclose={close} onclick={(e) => e.target === e.currentTarget && close()} aria-labelledby="delete-title">
   {#if task}
     <div class="body">
       <h2 id="delete-title">Delete this task?</h2>

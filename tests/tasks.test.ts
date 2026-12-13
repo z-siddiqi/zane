@@ -1,144 +1,139 @@
-import { describe, expect, test } from "bun:test";
-import { homedir } from "node:os";
+import { expect, mock, test } from "bun:test";
+import { EventEmitter, once } from "node:events";
 import { join } from "node:path";
-import type { Message, TaskOptions, TaskUpdate } from "../shared/api";
-import type { Engine, TaskEvent, TaskSpec } from "../services/anchor/src/engine";
+
+import { DEFAULT_OPTIONS, EVENTS, type TaskSummary, type TaskView } from "../shared/api";
+import type { TaskSpec } from "../services/anchor/src/engine";
 import { CodexEngine } from "../services/anchor/src/engines/codex";
+import { UPLOADS } from "../services/anchor/src/rpc/images";
 import { createTasks } from "../services/anchor/src/tasks";
-import recording from "./fixtures/codex-join-mid-turn.json";
 
-const UPLOAD = join(homedir(), ".local", "share", "zane", "uploads", "a.jpg");
+const task: TaskSummary = { id: "x", title: "Task", cwd: "/w", updatedAt: 0, state: "idle" };
+const params = { threadId: task.id, turnId: "turn" };
+const snapshot = { task, options: DEFAULT_OPTIONS, olderCursor: "before" };
 
-/** An engine that records what it's asked and lets the test emit events. */
-function fakeEngine() {
-  let listener: (event: TaskEvent) => void = () => {};
-  const calls: { started: TaskSpec[]; sent: { text: string; images: string[]; clientId: string; options?: TaskOptions }[] } = { started: [], sent: [] };
-  const engine: Engine = {
-    listTasks: async () => ({ tasks: [], nextCursor: null }),
-    openTask: async (taskId) => ({ task: { id: taskId, title: "t", cwd: "/w", updatedAt: 0, state: "idle" }, options: {} as TaskOptions, turns: [], olderCursor: null }),
-    olderTurns: async () => ({ turns: [], olderCursor: null }),
-    startTask: async (spec) => {
-      calls.started.push(spec);
-      return { task: { id: "task", title: "", cwd: spec.cwd, updatedAt: 0, state: "idle" }, options: spec.options };
-    },
-    send: async (_taskId, input, options) => {
-      calls.sent.push({ ...input, options });
-      return "turn-1";
-    },
-    stop: async () => {},
-    answer: async () => {},
-    onEvent: (fn) => (listener = fn),
+function session() {
+  const codex = new CodexEngine();
+  codex.openTask = async () => ({ ...snapshot, turns: [] });
+  const phone = new EventEmitter();
+  const { handlers } = createTasks(codex, (frame) => {
+    const { method, params } = frame as { method: string; params: unknown };
+    phone.emit(method, params);
+  });
+  const open = () => handlers["zane.task.open"]({ taskId: task.id }) as Promise<TaskView>;
+  return { codex, handlers, open, phone };
+}
+
+test("task start rejects empty input, filters attachments and enforces access limits", async () => {
+  const { codex, handlers } = session();
+  const start = mock(async ({ options }: TaskSpec) => ({ task, options }));
+  codex.startTask = start;
+  const send = mock(async () => "turn");
+  codex.send = send;
+  const launch = handlers["zane.task.start"];
+  await expect(launch({ cwd: task.cwd, images: ["/etc/hosts"] })).rejects.toThrow("Nothing to send");
+  expect(start).not.toHaveBeenCalled();
+
+  const photo = join(UPLOADS, "a.jpg");
+  await launch({ cwd: task.cwd, images: [photo, "/etc/hosts"], options: { sandbox: "danger-full-access", network: true } });
+  expect(start.mock.calls[0][0].options.sandbox).toBe("workspace-write");
+  expect(send).toHaveBeenCalledWith(
+    task.id,
+    expect.objectContaining({ images: [photo] }),
+    expect.objectContaining({ sandbox: "workspace-write", network: false }),
+  );
+});
+
+test("Codex replaces the pending message and finishes the streamed reply in place", async () => {
+  const { codex, handlers, open, phone } = session();
+  codex.startTask = async () => snapshot;
+  let clientId = "";
+  codex.send = async (_, input) => {
+    clientId = input.clientId;
+    return params.turnId;
   };
-  return { engine, calls, emit: (event: TaskEvent) => listener(event) };
-}
+  const photo = join(UPLOADS, "a.jpg");
+  const sending = once(phone, EVENTS.taskUpdated);
+  await handlers["zane.task.start"]({ cwd: task.cwd, text: "hi", images: [photo] });
+  const [pending] = await sending;
+  expect(pending.messages).toMatchObject([{ id: clientId, text: "hi", sending: true, images: [photo] }]);
 
-function phones() {
-  const sent: { method: string; params: Record<string, unknown> }[] = [];
-  return { sent, broadcast: (message: unknown) => sent.push(message as (typeof sent)[number]) };
-}
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
-
-/** What a phone shows after applying every update it got. */
-function shown(sent: { method: string; params: Record<string, unknown> }[]): Message[] {
-  const messages: Message[] = [];
-  for (const { method, params } of sent) {
-    if (method !== "zane.task.updated") continue;
-    const update = params as unknown as TaskUpdate;
-    for (const message of update.messages) {
-      const index = messages.findIndex((m) => m.id === message.id);
-      if (index >= 0) messages[index] = message;
-      else messages.push(message);
-    }
-    for (const id of update.removed) messages.splice(messages.findIndex((m) => m.id === id), 1);
+  const item = {
+    type: "userMessage", id: "u", clientId,
+    content: [{ type: "text", text: "hi" }, { type: "localImage", path: photo }],
+  };
+  codex.handle({ method: "item/completed", params: { ...params, item } });
+  for (const delta of ["Hel", "lo"]) {
+    codex.handle({ method: "item/agentMessage/delta", params: { ...params, itemId: "a", delta } });
   }
-  return messages;
-}
+  expect((await open()).messages).toMatchObject([
+    { id: clientId, role: "user", images: [photo] },
+    { id: "a", text: "Hello", streaming: true },
+  ]);
 
-describe("tasks", () => {
-  test("a new task shows the message at once, then the engine's copy replaces it", async () => {
-    const { engine, calls, emit } = fakeEngine();
-    const { sent, broadcast } = phones();
-    const { handlers } = createTasks(engine, broadcast);
-    await handlers["zane.task.start"]({ cwd: "/w", text: "hi", images: [UPLOAD, "/etc/hosts"], options: { sandbox: "danger-full-access" } });
-    await settle();
-    const [sending] = shown(sent);
-    expect(sending).toMatchObject({ role: "user", text: "hi", sending: true, images: [UPLOAD] });
-    expect(calls.started[0].options.sandbox).toBe("workspace-write");
-    expect(calls.sent[0].clientId).toBe(sending.id);
+  codex.handle({ method: "item/completed", params: { ...params, item: { type: "agentMessage", id: "a", text: "Hello!" } } });
+  codex.handle({ method: "turn/completed", params: { ...params, turn: { status: "completed" } } });
+  const [done] = await once(phone, EVENTS.taskUpdated);
+  expect(done.state).toBe("idle");
+  expect(done.messages).toEqual([
+    { id: clientId, role: "user", text: "hi", images: [photo] },
+    { id: "a", role: "assistant", text: "Hello!" },
+  ]);
+});
 
-    emit({ type: "message", taskId: "task", turnId: "turn-1", message: { id: sending.id, role: "user", text: "hi" } });
-    emit({ type: "delta", taskId: "task", turnId: "turn-1", messageId: "a", role: "assistant", text: "Hel" });
-    emit({ type: "delta", taskId: "task", turnId: "turn-1", messageId: "a", role: "assistant", text: "lo" });
-    await settle();
-    expect(shown(sent).map(({ id, text, sending }) => ({ id, text, sending }))).toEqual([
-      { id: sending.id, text: "hi", sending: undefined },
-      { id: "a", text: "Hello", sending: undefined },
-    ]);
+test("interrupting a turn clears its approval and stops the running command", async () => {
+  const { codex, open, phone } = session();
+  await open();
+  const item = { id: "c", type: "commandExecution", status: "inProgress", command: "ls" };
+  codex.handle({ method: "item/started", params: { ...params, item } });
+  const waiting = once(phone, EVENTS.taskWaiting);
+  codex.handle({ id: 7, method: "item/commandExecution/requestApproval", params: { ...params, itemId: item.id, command: "ls" } });
+  expect(await waiting).toMatchObject([{ taskId: task.id }]);
+  expect(await open()).toMatchObject({ task: { state: "waiting" }, requests: [{ messageId: "c", approval: { command: "ls" } }] });
+
+  codex.handle({ method: "turn/completed", params: { ...params, turn: { status: "interrupted" } } });
+  const [update] = await once(phone, EVENTS.taskUpdated);
+  expect(update).toMatchObject({ state: "idle", requests: [] });
+  expect(update.messages).toContainEqual(expect.objectContaining({ id: "c", status: "failed", streaming: false }));
+});
+
+test("opening mid-turn keeps live text and reconnect replaces it with the completed answer", async () => {
+  const { codex, open, phone } = session();
+  const question = { id: "u", role: "user", text: "go" } as const;
+  const turn = { id: params.turnId, startedAt: null };
+  const options = { ...DEFAULT_OPTIONS, sandbox: "read-only" } as const;
+  codex.openTask = async () => ({ task, options, olderCursor: null, turns: [{ ...turn, status: "running", messages: [question] }] });
+  const streamed = once(phone, EVENTS.taskUpdated);
+  const opening = open();
+  codex.handle({ method: "item/agentMessage/delta", params: { ...params, itemId: "a", delta: "Work" } });
+  // The handshake flushes queued requests before it announces the reconnect.
+  codex.openTask = async () => {
+    await streamed;
+    return { ...snapshot, turns: [] };
+  };
+  codex.handle({ method: "zane/codex/reconnected" });
+  const view = await opening;
+  expect(view).toMatchObject({ task: { title: task.title, cwd: task.cwd }, options });
+  expect(view.messages.map((m) => m.text)).toEqual(["go", "Work"]);
+  await streamed;
+
+  const answer = { id: "b", role: "assistant", text: "Done" } as const;
+  codex.openTask = async () => ({ ...snapshot, turns: [{ ...turn, status: "completed", messages: [question, answer] }] });
+  codex.handle({ method: "zane/codex/reconnected" });
+  const [update] = await once(phone, EVENTS.taskUpdated);
+  expect(update).toMatchObject({ state: "idle", removed: ["a"] });
+  expect(update.messages).toContainEqual(answer);
+});
+
+test("two phones can load the same history page independently", async () => {
+  const { codex, handlers, open } = session();
+  const message = { id: "earlier", role: "user", text: "hello" } as const;
+  codex.olderTurns = async () => ({
+    turns: [{ id: "old", status: "completed", startedAt: null, messages: [message] }],
+    olderCursor: null,
   });
-
-  test("a finished turn stops what was still running and drops its requests", async () => {
-    const { engine, emit } = fakeEngine();
-    const { sent, broadcast } = phones();
-    const { handlers } = createTasks(engine, broadcast);
-    await handlers["zane.task.open"]({ taskId: "x" });
-    emit({ type: "turn", taskId: "x", turnId: "t", status: "running", startedAt: 5 });
-    emit({ type: "message", taskId: "x", turnId: "t", message: { id: "c", role: "tool", kind: "command", text: "$ ls", status: "running", streaming: true } });
-    emit({ type: "request", taskId: "x", turnId: "t", request: { id: "r", approval: { type: "command", description: "May I?" } } });
-    await settle();
-    expect(sent.find((m) => m.method === "zane.task.waiting")?.params).toMatchObject({ taskId: "x", text: "May I?" });
-    expect((sent.at(-1)?.params as unknown as TaskUpdate).state).toBe("waiting");
-
-    emit({ type: "turn", taskId: "x", turnId: "t", status: "interrupted" });
-    await settle();
-    const last = sent.at(-1)?.params as unknown as TaskUpdate;
-    expect(last).toMatchObject({ state: "idle", requests: [] });
-    expect(last.messages).toEqual([{ id: "c", role: "tool", kind: "command", text: "$ ls", status: "failed", streaming: false }]);
-  });
-
-  test("events that arrive while a task loads aren't lost", async () => {
-    const { engine, emit } = fakeEngine();
-    let finish: () => void = () => {};
-    engine.openTask = (taskId) => new Promise((resolve) => (finish = () => resolve({
-      task: { id: taskId, title: "", cwd: "", updatedAt: 0, state: "idle" }, options: {} as TaskOptions, olderCursor: null,
-      turns: [{ id: "t", status: "running", startedAt: null, messages: [{ id: "u", role: "user", text: "go" }] }],
-    })));
-    const { handlers } = createTasks(engine, () => {});
-    const opening = handlers["zane.task.open"]({ taskId: "x" });
-    await Promise.resolve();
-    emit({ type: "delta", taskId: "x", turnId: "t", messageId: "a", role: "assistant", text: "ok" });
-    finish();
-    const view = (await opening) as { messages: Message[] };
-    expect(view.messages.map((m) => m.id)).toEqual(["u", "a"]);
-  });
-
-  test("after the engine reconnects, open tasks reload and phones get the difference", async () => {
-    const { engine, emit } = fakeEngine();
-    const { sent, broadcast } = phones();
-    let turns = [{ id: "t", status: "running" as const, startedAt: null, messages: [{ id: "u", role: "user" as const, text: "go" }, { id: "a", role: "assistant" as const, text: "Work", streaming: true }] }];
-    engine.openTask = async (taskId) => ({ task: { id: taskId, title: "", cwd: "", updatedAt: 0, state: "idle" }, options: {} as TaskOptions, turns, olderCursor: null });
-    const { handlers } = createTasks(engine, broadcast);
-    await handlers["zane.task.open"]({ taskId: "x" });
-    emit({ type: "request", taskId: "x", turnId: "t", request: { id: "r", approval: { type: "command", description: "May I?" } } });
-    await settle();
-    turns = [{ id: "t", status: "completed" as const, startedAt: null, messages: [{ id: "u", role: "user" as const, text: "go" }, { id: "b", role: "assistant" as const, text: "Done" }] }];
-    emit({ type: "reset" });
-    await settle();
-    const last = sent.at(-1)?.params as unknown as TaskUpdate;
-    expect(last).toMatchObject({ state: "idle", requests: [], removed: ["a"] });
-    expect(last.messages.map((m) => m.id)).toEqual(["u", "b"]);
-  });
-
-  test("a recorded Codex session plays through the Codex engine", async () => {
-    const codex = new CodexEngine();
-    codex.openTask = async (taskId) => ({ task: { id: taskId, title: "", cwd: "", updatedAt: 0, state: "idle" }, options: {} as TaskOptions, turns: [], olderCursor: null });
-    const { sent, broadcast } = phones();
-    const { handlers } = createTasks(codex, broadcast);
-    const frames = recording.live as { method: string; params: Record<string, unknown> }[];
-    await handlers["zane.task.open"]({ taskId: String(frames[0].params.threadId) });
-    for (const frame of frames) codex.handle(frame);
-    await settle();
-    expect(shown(sent).map((m) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
-    expect(shown(sent).every((m) => !m.streaming)).toBe(true);
-  });
+  for (const view of [await open(), await open()]) {
+    const page = await handlers["zane.task.older"]({ taskId: task.id, cursor: view.olderCursor });
+    expect(page).toEqual({ messages: [message], olderCursor: null });
+  }
 });

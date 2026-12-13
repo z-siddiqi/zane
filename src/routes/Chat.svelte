@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
+  import { DEFAULT_OPTIONS } from "../../shared/api";
+  import { config } from "../lib/config.svelte";
   import { navigate, route } from "../router";
   import { taskOwner } from "../lib/home";
   import { projects } from "../lib/projects.svelte";
   import { chatBlocks, latestThought } from "../lib/labels";
   import { models } from "../lib/models.svelte";
-  import { normalizeSettings } from "../lib/runtime-controls";
+  import { replyOptions } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
   import type { Answer, Skill, TaskOptions } from "../lib/types";
@@ -54,22 +58,26 @@
   const lastPlan = $derived(messages.findLastIndex((m) => m.kind === "plan"));
   /** A plan is answered once anything was said after it. */
   const planAnswered = $derived(messages.slice(lastPlan + 1).some((m) => m.role === "user"));
-  const settings = $derived.by(() => {
-    const options = { ...view?.options, ...picks } as TaskOptions;
-    return normalizeSettings(options, models.options.find((m) => m.value === options.model) ?? null);
-  });
+  const base = $derived(view?.options ?? DEFAULT_OPTIONS);
+  const changes = $derived(replyOptions(base, picks, models.options));
+  const settings = $derived({ ...base, ...changes });
 
   $effect(() => {
     // Opening resets what was picked for the last task.
     picks = {};
-    if (taskId) void tasks.open(taskId);
+    error = null;
+    skills = [];
+    const id = taskId;
+    if (id) untrack(() => void tasks.open(id));
+    return () => tasks.close();
   });
 
   $effect(() => {
     // Skills belong to the task's folder; refetch when the task or the connection changes.
     if (socket.status !== "connected" || !taskId) return;
-    socket.request<{ skills: Skill[] }>("zane.task.skills", { taskId })
-      .then((result) => (skills = result.skills))
+    const id = taskId;
+    socket.request<{ skills: Skill[] }>("zane.task.skills", { taskId: id })
+      .then((result) => { if (taskId === id) skills = result.skills; })
       .catch(() => {});
   });
 
@@ -91,8 +99,11 @@
     action.catch((err) => (error = err instanceof Error ? err.message : failed));
   }
 
-  function send(text: string, images: string[] = []) {
-    attempt(tasks.send(text, images, picks), "Couldn't send that.");
+  async function send(text: string, images: string[] = []) {
+    error = null;
+    const submitted = picks;
+    await tasks.send(text, images, changes);
+    if (picks === submitted) picks = {};
   }
 
   function answer(answer: Answer) {
@@ -101,10 +112,10 @@
 
   function approvePlan() {
     picks = { ...picks, mode: "code" };
-    send("Approved. Proceed with implementation.");
+    attempt(send("Approved. Proceed with implementation."), "Couldn’t approve the plan.");
   }
 
-  async function older() {
+  function older() {
     loadingOlder = true;
     attempt(tasks.older().finally(() => (loadingOlder = false)), "Couldn't load earlier messages.");
   }
@@ -173,7 +184,9 @@
         onStop={() => answer({ decision: "stop" })}
       />
     {:else if request?.questions}
-      <QuestionCard request={{ questions: request.questions }} onAnswer={(answers) => answer({ answers })} />
+      {#key request.id}
+        <QuestionCard request={{ questions: request.questions }} onAnswer={(answers) => answer({ answers })} />
+      {/key}
     {:else if working}
       <p class="working"><ShimmerDot /> {latestThought(messages) ?? "Working…"}</p>
     {/if}
@@ -182,24 +195,26 @@
       <p class="failed" role="alert">
         {error ?? (socket.status === "reconnecting" ? "Reconnecting…" : socket.error)}
         {#if socket.status === "error"}
-          <button class="quiet" type="button" onclick={() => socket.reconnect()}>Retry</button>
+          <button class="quiet" type="button" onclick={() => socket.connect(config.url)}>Retry</button>
         {/if}
       </p>
     {/if}
   </div>
 
   <div class="composer">
-    <Composer
-      label="Message this task"
-      placeholder={working ? "Steer this task" : "Reply or ask for more"}
-      ready={socket.status === "connected" && !!view}
-      running={working}
-      {skills}
-      {searchFiles}
-      onSend={send}
-      onStop={() => attempt(tasks.stop(), "Couldn't stop the task.")}
-      onOptions={() => (optionsOpen = true)}
-    />
+    {#key taskId}
+      <Composer
+        label="Message this task"
+        placeholder={working ? "Steer this task" : "Reply or ask for more"}
+        ready={socket.status === "connected" && !!view}
+        running={working}
+        {skills}
+        {searchFiles}
+        onSend={send}
+        onStop={() => attempt(tasks.stop(), "Couldn't stop the task.")}
+        onOptions={() => (optionsOpen = true)}
+      />
+    {/key}
   </div>
 </div>
 

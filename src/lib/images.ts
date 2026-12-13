@@ -3,6 +3,10 @@ import { socket } from "./socket.svelte";
 const MAX_PX = 1600;
 const loaded = new Map<string, Promise<string>>();
 
+export function clearImages(): void {
+  loaded.clear();
+}
+
 /** A message image as something an <img> can show: Mac paths are fetched (shrunk) through Anchor once. */
 export function imageUrl(taskId: string, src: string): Promise<string> {
   if (/^(data|https?):/.test(src)) return Promise.resolve(src);

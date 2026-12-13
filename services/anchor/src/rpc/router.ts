@@ -1,15 +1,13 @@
-import { handlers as schedules } from "../schedules";
-import { handlers as tasks } from "../tasks";
-import type { JsonObject } from "../types";
-import { asRecord } from "../utils";
+import { asRecord, type JsonObject } from "../../../../shared/json";
 import { listFolders } from "./fs";
 import { readImage, saveImage } from "./images";
 import { createAgent, listProjects } from "./projects";
 import { installTool, searchTools, toolsList } from "./tools";
 
-type Handler = (params: JsonObject) => Promise<unknown>;
+export type Handlers = Record<string, (params: JsonObject) => Promise<unknown>>;
+export type AnswerClient = (message: JsonObject) => Promise<JsonObject | null>;
 
-const local: Record<string, Handler> = {
+const local: Handlers = {
   "zane.folders.list": listFolders,
   "zane.projects.list": listProjects,
   "zane.agents.create": createAgent,
@@ -21,15 +19,19 @@ const local: Record<string, Handler> = {
 };
 
 /** Answers a phone. Phones speak only Zane methods; Codex is never reachable from one. */
-export async function answerClient(message: JsonObject): Promise<JsonObject | null> {
-  if (message.id == null) return null;
-  const id = message.id as number | string;
-  const method = typeof message.method === "string" ? message.method : "";
-  const handler = [local, tasks, schedules].find((methods) => Object.hasOwn(methods, method))?.[method] ?? null;
-  if (!handler) return { id, error: { code: -32601, message: `${method || "That"} isn't a Zane method` } };
-  try {
-    return { id, result: ((await handler(asRecord(message.params) ?? {})) ?? {}) as JsonObject };
-  } catch (err) {
-    return { id, error: { code: -1, message: err instanceof Error ? err.message : "Request failed" } };
-  }
+export function createRouter(methods: Handlers): AnswerClient {
+  const handlers = { ...local, ...methods };
+  return async (message) => {
+    const { id } = message;
+    if (typeof id !== "number" && typeof id !== "string") return null;
+    const method = typeof message.method === "string" ? message.method : "";
+    const handler = Object.hasOwn(handlers, method) ? handlers[method] : null;
+    if (!handler) return { id, error: { code: -32601, message: `${method || "That"} isn't a Zane method` } };
+    try {
+      const result = await handler(asRecord(message.params) ?? {});
+      return { id, result: result ?? {} };
+    } catch (err) {
+      return { id, error: { code: -1, message: err instanceof Error ? err.message : "Request failed" } };
+    }
+  };
 }

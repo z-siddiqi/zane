@@ -1,87 +1,34 @@
-const STORE_KEY = "__zane_theme__";
 const STORAGE_KEY = "zane-theme";
-
-export type Theme = "system" | "light" | "dark";
+const themes = ["system", "light", "dark"] as const;
+export type Theme = (typeof themes)[number];
 
 class ThemeStore {
-  #theme = $state<Theme>("system");
-  #mediaQuery: MediaQueryList | null = null;
-  #mediaListener: ((event: MediaQueryListEvent) => void) | null = null;
+  current = $state<Theme>("system");
+  #dark = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
   constructor() {
-    // Load from localStorage on init
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
-      if (stored && ["system", "light", "dark"].includes(stored)) {
-        this.#theme = stored;
-      }
-      this.#applyTheme();
-    }
-  }
-
-  get current(): Theme {
-    return this.#theme;
+    if (!this.#dark) return;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "dark" || saved === "light") this.current = saved;
+    this.#dark.addEventListener("change", this.#apply);
+    import.meta.hot?.dispose(() => this.#dark?.removeEventListener("change", this.#apply));
+    this.#apply();
   }
 
   set(theme: Theme) {
-    this.#theme = theme;
+    this.current = theme;
     localStorage.setItem(STORAGE_KEY, theme);
-    this.#applyTheme();
+    this.#apply();
   }
 
   cycle() {
-    const themes: Theme[] = ["system", "light", "dark"];
-    const currentIndex = themes.indexOf(this.#theme);
-    const nextIndex = (currentIndex + 1) % themes.length;
-    this.set(themes[nextIndex]);
+    this.set(themes[(themes.indexOf(this.current) + 1) % themes.length]);
   }
 
-  #applyTheme() {
-    if (typeof document === "undefined" || typeof window === "undefined") return;
-
-    const root = document.documentElement;
-    root.setAttribute("data-theme-mode", this.#theme);
-
-    if (this.#theme === "system") {
-      const mediaQuery = this.#getMediaQuery();
-      root.setAttribute("data-theme", mediaQuery.matches ? "dark" : "light");
-      this.#attachSystemListener();
-    } else {
-      this.#detachSystemListener();
-      root.setAttribute("data-theme", this.#theme);
-    }
-  }
-
-  #getMediaQuery(): MediaQueryList {
-    if (!this.#mediaQuery) {
-      this.#mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    }
-    return this.#mediaQuery;
-  }
-
-  #attachSystemListener() {
-    if (this.#mediaListener) return;
-    const mediaQuery = this.#getMediaQuery();
-    this.#mediaListener = (event) => {
-      if (this.#theme !== "system") return;
-      document.documentElement.setAttribute("data-theme", event.matches ? "dark" : "light");
-    };
-    mediaQuery.addEventListener("change", this.#mediaListener);
-  }
-
-  #detachSystemListener() {
-    if (!this.#mediaQuery || !this.#mediaListener) return;
-    this.#mediaQuery.removeEventListener("change", this.#mediaListener);
-    this.#mediaListener = null;
-  }
+  #apply = () => {
+    const system = this.#dark?.matches ? "dark" : "light";
+    document.documentElement.dataset.theme = this.current === "system" ? system : this.current;
+  };
 }
 
-function getStore(): ThemeStore {
-  const global = globalThis as Record<string, unknown>;
-  if (!global[STORE_KEY]) {
-    global[STORE_KEY] = new ThemeStore();
-  }
-  return global[STORE_KEY] as ThemeStore;
-}
-
-export const theme = getStore();
+export const theme = new ThemeStore();

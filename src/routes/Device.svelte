@@ -4,8 +4,8 @@
   let userCode = $state(formatInput(new URLSearchParams(location.search).get("user_code") ?? ""));
   let success = $state(false);
 
-  async function handleAuthorise(e?: Event) {
-    e?.preventDefault();
+  async function handleAuthorise(e: SubmitEvent) {
+    e.preventDefault();
     if (await auth.approveDevice(userCode)) {
       success = true;
       setTimeout(() => (window.location.href = "/app"), 1500);
@@ -29,13 +29,7 @@
 
 <div class="device-shell stack">
   <div class="device-card stack">
-    {#if auth.status === "loading"}
-      <div class="subtitle">Loading...</div>
-    {:else if auth.status !== "signed_in"}
-      <div class="title">Sign in required</div>
-      <div class="subtitle">You must be signed in to authorise a device.</div>
-      <a href="/" class="primary-link">Go to sign in</a>
-    {:else if success}
+    {#if success}
       <div class="check">✓</div>
       <div class="title">Device authorised</div>
       <div class="subtitle">Your anchor is now connected. You can close this page.</div>
@@ -153,18 +147,5 @@
   button.primary:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .primary-link {
-    display: inline-block;
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--green);
-    color: var(--bg);
-    font-family: var(--font-mono);
-    font-size: var(--text-md);
-    text-decoration: none;
-    cursor: pointer;
   }
 </style>

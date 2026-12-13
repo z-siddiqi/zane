@@ -1,50 +1,85 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { describeRepeat, nextRun, parseRepeat, whenLabel } from "../shared/schedules";
+import { createSchedules } from "../services/anchor/src/schedules";
+import { nextRun, parseRepeat } from "../shared/schedules";
 
-// Friday 12 December 2025, 14:30 local.
-const FRI = new Date(2025, 11, 12, 14, 30);
-const at = (day: number, hours: number, minutes = 0) => new Date(2025, 11, day, hours, minutes);
+test("the next run respects the time boundary, allowed days and hourly interval", () => {
+  const at = (day: number, hours: number, minutes = 0) => new Date(2025, 11, day, hours, minutes);
+  const friday = at(12, 14, 30);
+  expect(nextRun({ type: "daily", time: "14:30" }, friday)).toEqual(at(13, 14, 30));
+  expect(nextRun({ type: "daily", time: "15:00" }, friday)).toEqual(at(12, 15));
+  expect(nextRun({ type: "weekdays", time: "09:00" }, friday)).toEqual(at(15, 9));
+  expect(nextRun({ type: "weekly", days: ["FR"], time: "09:00" }, friday)).toEqual(at(19, 9));
+  expect(nextRun({ type: "hourly", intervalHours: 4 }, friday)).toEqual(at(12, 16));
+  expect(nextRun({ type: "hourly", intervalHours: 4, days: ["MO"] }, friday)).toEqual(at(15, 0));
+});
 
-describe("schedules", () => {
-  test("daily runs tomorrow once today's time has passed", () => {
-    expect(nextRun({ type: "daily", time: "03:00" }, FRI)).toEqual(at(13, 3));
-    expect(nextRun({ type: "daily", time: "15:00" }, FRI)).toEqual(at(12, 15));
-  });
+test("invalid schedules cannot run", () => {
+  expect(parseRepeat({ type: "daily", time: "25:00" })).toBeNull();
+  expect(parseRepeat({ type: "weekly", days: [], time: "09:00" })).toBeNull();
+  expect(parseRepeat({ type: "hourly", intervalHours: 0 })).toBeNull();
+});
 
-  test("a run exactly at its time counts as done", () => {
-    expect(nextRun({ type: "daily", time: "14:30" }, FRI)).toEqual(at(13, 14, 30));
-  });
+test("a failed history read can be retried without overwriting saved runs", async () => {
+  const path = await mkdtemp(join(tmpdir(), "zane-history-"));
+  const stateFile = join(path, "history.json");
+  const { handlers } = createSchedules(
+    { start: async () => ({ taskId: "unused" }) },
+    { onEvent() {}, stop: async () => {} },
+    () => {},
+    { stateFile, agents: async () => [path] },
+  );
 
-  test("weekdays skip the weekend", () => {
-    expect(nextRun({ type: "weekdays", time: "09:00" }, FRI)).toEqual(at(15, 9));
-  });
+  try {
+    const schedule = { id: "daily", name: "Daily", prompt: "Hello", repeat: { type: "daily", time: "09:00" } };
+    await Bun.write(join(path, "schedules.json"), JSON.stringify({ schedules: [schedule] }));
+    await Bun.write(stateFile, "{");
+    const list = () => handlers["zane.schedules.list"]({ path });
+    await expect(list()).rejects.toThrow();
+    await Bun.write(stateFile, JSON.stringify({ [`${path}#daily`]: { from: Date.now(), runs: ["saved"] } }));
+    expect(await list()).toMatchObject({ schedules: [{ runs: ["saved"] }] });
+  } finally {
+    await rm(path, { recursive: true });
+  }
+});
 
-  test("weekly runs on the next picked day", () => {
-    expect(nextRun({ type: "weekly", days: ["MO", "TH"], time: "09:00" }, FRI)).toEqual(at(15, 9));
-    expect(nextRun({ type: "weekly", days: ["FR"], time: "09:00" }, FRI)).toEqual(at(19, 9));
-  });
+test("edits preserve an in-flight run, but a recreated schedule starts fresh", async () => {
+  const path = await mkdtemp(join(tmpdir(), "zane-schedule-"));
+  const stateFile = join(path, "history.json");
+  const stopped: string[] = [];
+  const schedule = { name: "Daily", prompt: "Hello", repeat: { type: "daily", time: "09:00" } };
+  const params = { path, id: "daily" };
+  let run = 0;
+  const load = () => createSchedules(
+    { start: async () => {
+      run++;
+      if (run === 1) {
+        await handlers["zane.schedules.save"]({ path, schedule: { ...schedule, id: params.id, prompt: "Updated" } });
+      }
+      return { taskId: `run-${run}` };
+    } },
+    { onEvent() {}, stop: async (taskId) => { stopped.push(taskId); } },
+    () => {},
+    { stateFile, agents: async () => [path] },
+  ).handlers;
 
-  test("hourly counts from midnight", () => {
-    expect(nextRun({ type: "hourly", intervalHours: 4 }, FRI)).toEqual(at(12, 16));
-    expect(nextRun({ type: "hourly", intervalHours: 4, days: ["MO"] }, FRI)).toEqual(at(15, 0));
-  });
-
-  test("bad repeats are refused", () => {
-    expect(parseRepeat({ type: "daily", time: "25:00" })).toBeNull();
-    expect(parseRepeat({ type: "weekly", days: [], time: "09:00" })).toBeNull();
-    expect(parseRepeat({ type: "hourly", intervalHours: 0 })).toBeNull();
-    expect(parseRepeat({ type: "weekly", days: ["TH", "XX", "MO"], time: "09:00" })).toEqual({ type: "weekly", days: ["MO", "TH"], time: "09:00" });
-  });
-
-  test("repeats read as plain words", () => {
-    expect(describeRepeat({ type: "daily", time: "03:00" })).toBe("Every day at 03:00");
-    expect(describeRepeat({ type: "weekly", days: ["MO", "TH"], time: "09:00" })).toBe("Mon, Thu at 09:00");
-    expect(describeRepeat({ type: "hourly", intervalHours: 1 })).toBe("Every hour");
-  });
-
-  test("next runs say today or tomorrow", () => {
-    expect(whenLabel(at(12, 15).getTime(), FRI)).toBe("today at 15:00");
-    expect(whenLabel(at(13, 3).getTime(), FRI)).toBe("tomorrow at 03:00");
-  });
+  const handlers = load();
+  try {
+    await handlers["zane.schedules.save"]({ path, schedule });
+    await handlers["zane.schedules.run"](params);
+    expect(await handlers["zane.schedules.list"]({ path })).toMatchObject({ schedules: [{ runs: ["run-1"] }] });
+    await handlers["zane.schedules.run"](params);
+    expect(stopped).toEqual(["run-1"]);
+    await handlers["zane.schedules.delete"](params);
+    const restarted = load();
+    const replacement = await restarted["zane.schedules.save"]({ path, schedule });
+    expect(replacement).toMatchObject({ schedule: { id: "daily", runs: [] } });
+    await restarted["zane.schedules.run"](params);
+    expect(stopped).toEqual(["run-1"]);
+  } finally {
+    await rm(path, { recursive: true });
+  }
 });

@@ -3,7 +3,8 @@ import { DurableObject } from "cloudflare:workers";
 import { EVENTS } from "../../../../shared/api";
 import { sendPush, type PushPayload, type VapidKeys } from "../push";
 import type { Env, Role } from "../types";
-import { asRecord, extractMethod, extractTaskId, parseJsonMessage } from "../utils/protocol";
+import { asRecord, parseJsonMessage } from "../../../../shared/json";
+import { extractMethod, extractTaskId } from "../utils/protocol";
 import { parseRoutedRpcId, routeClientRpcId, type RpcId } from "./rpc-route";
 
 interface AnchorMeta {

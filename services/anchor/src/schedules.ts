@@ -4,12 +4,12 @@ import { dirname, join, resolve } from "node:path";
 
 import { EVENTS } from "../../../shared/api";
 import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../../shared/schedules";
-import { broadcast } from "./config";
+import { asRecord, isRecord, type JsonObject } from "../../../shared/json";
+import type { Handlers } from "./rpc/router";
 import type { Engine } from "./engine";
 import { listProjects } from "./rpc/projects";
 import type { Tasks } from "./tasks";
-import type { JsonObject } from "./types";
-import { asRecord, getParamString } from "./utils";
+import { getParamString } from "./utils";
 
 // Scheduled tasks. What runs when lives in each agent's schedules.json, so it travels with the
 // project; when each last ran stays on this Mac. A run is an ordinary task in the agent's folder.
@@ -26,19 +26,6 @@ interface Runs {
   /** Unix ms. */
   from: number;
   runs: string[];
-}
-
-let state: Record<string, Runs> | null = null;
-
-async function runsOf(agent: string, id: string): Promise<Runs> {
-  state ??= (asRecord(JSON.parse(await readFile(STATE_FILE, "utf8").catch(() => "{}"))) as Record<string, Runs> | null) ?? {};
-  return (state[`${agent}#${id}`] ??= { from: Date.now(), runs: [] });
-}
-
-async function saveState(): Promise<void> {
-  if (!state) return;
-  await mkdir(dirname(STATE_FILE), { recursive: true });
-  await writeFile(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
 }
 
 function parseSchedule(raw: unknown): Schedule | null {
@@ -68,36 +55,80 @@ async function agentPaths(): Promise<string[]> {
   return (await listProjects()).projects.flatMap((project) => project.agents.map((agent) => agent.path));
 }
 
-/** The agent folder a phone named; schedules belong only to agents. */
-async function agentOf(params: JsonObject): Promise<string> {
-  const path = resolve(getParamString(params, "path"));
-  if (!(await agentPaths()).includes(path)) throw new Error("Only agents have schedules.");
-  return path;
-}
+export function createSchedules(
+  tasks: Pick<Tasks, "start">,
+  engine: Pick<Engine, "onEvent" | "stop">,
+  broadcast: (message: unknown) => void,
+  { stateFile = STATE_FILE, agents = agentPaths } = {},
+) {
+  let loading: Promise<Record<string, Runs>> | undefined;
 
-async function view(agent: string, schedule: Schedule): Promise<ScheduleView> {
-  const runs = await runsOf(agent, schedule.id);
-  const next = schedule.paused ? null : nextRun(schedule.repeat, new Date(runs.from));
-  return { ...schedule, nextRunAt: next?.getTime() ?? null, runs: runs.runs };
-}
+  function history() {
+    loading ??= readFile(stateFile, "utf8")
+      .then((text) => {
+        const state = JSON.parse(text);
+        if (!isRecord(state)) throw new Error("Invalid schedule history.");
+        return state as Record<string, Runs>;
+      })
+      .catch((error) => {
+        if (error.code === "ENOENT") return {};
+        // Retry on the next operation without overwriting unreadable history.
+        loading = undefined;
+        throw error;
+      });
+    return loading;
+  }
 
-function changed(agent: string): void {
-  broadcast({ method: EVENTS.schedulesChanged, params: { path: agent } });
-}
+  async function runsOf(agent: string, id: string): Promise<Runs> {
+    const state = await history();
+    return (state[`${agent}#${id}`] ??= { from: Date.now(), runs: [] });
+  }
 
-export function createSchedules(tasks: Tasks, engine: Engine) {
+  let saving = Promise.resolve();
+  function saveState(): Promise<void> {
+    if (!loading) return saving;
+    saving = saving.catch(() => {}).then(async () => {
+      const state = await history();
+      await mkdir(dirname(stateFile), { recursive: true });
+      await writeFile(stateFile, `${JSON.stringify(state, null, 2)}\n`);
+    });
+    return saving;
+  }
+
+  async function view(agent: string, schedule: Schedule): Promise<ScheduleView> {
+    const runs = await runsOf(agent, schedule.id);
+    const next = schedule.paused ? null : nextRun(schedule.repeat, new Date(runs.from));
+    return { ...schedule, nextRunAt: next?.getTime() ?? null, runs: runs.runs };
+  }
+
+  function changed(agent: string): void {
+    broadcast({ method: EVENTS.schedulesChanged, params: { path: agent } });
+  }
+
+  /** The agent folder a phone named; schedules belong only to agents. */
+  async function agentOf(params: JsonObject): Promise<string> {
+    const path = resolve(getParamString(params, "path"));
+    if (!(await agents()).includes(path)) throw new Error("Only agents have schedules.");
+    return path;
+  }
+
   const firing = new Set<string>();
 
   // A deleted run leaves its schedule's history.
   engine.onEvent((event) => {
-    if (event.type !== "deleted" || !state) return;
-    const touched = Object.entries(state).filter(([, runs]) => runs.runs.includes(event.taskId));
+    if (event.type !== "deleted") return;
+    void forgetRun(event.taskId).catch((err) => console.warn("[anchor] couldn't save schedule runs", err));
+  });
+
+  async function forgetRun(taskId: string) {
+    const state = await history();
+    const touched = Object.entries(state).filter(([, runs]) => runs.runs.includes(taskId));
     for (const [key, runs] of touched) {
-      runs.runs = runs.runs.filter((id) => id !== event.taskId);
+      runs.runs = runs.runs.filter((id) => id !== taskId);
       changed(key.slice(0, key.lastIndexOf("#")));
     }
-    if (touched.length) void saveState().catch((err) => console.warn("[anchor] couldn't save schedule runs", err));
-  });
+    if (touched.length) await saveState();
+  }
 
   /**
    * Starts a run. A previous run that's still going is stopped first: a run stuck waiting on
@@ -126,7 +157,7 @@ export function createSchedules(tasks: Tasks, engine: Engine) {
   /** Runs whatever is due, once each: a run missed while the Mac was off happens once on waking. */
   async function tick(): Promise<void> {
     const now = Date.now();
-    for (const agent of await agentPaths()) {
+    for (const agent of await agents()) {
       for (const schedule of await readSchedules(agent)) {
         if (schedule.paused) continue;
         const due = nextRun(schedule.repeat, new Date((await runsOf(agent, schedule.id)).from));
@@ -135,10 +166,10 @@ export function createSchedules(tasks: Tasks, engine: Engine) {
         }
       }
     }
-    await saveState().catch(() => {});
+    await saveState();
   }
 
-  const handlers: Record<string, (params: JsonObject) => Promise<unknown>> = {
+  const handlers: Handlers = {
     "zane.schedules.list": async (p) => {
       const agent = await agentOf(p);
       return { schedules: await Promise.all((await readSchedules(agent)).map((s) => view(agent, s))) };
@@ -151,8 +182,12 @@ export function createSchedules(tasks: Tasks, engine: Engine) {
       const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
       const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
       if (!schedule) throw new Error("A schedule needs a name, what to do and when.");
+      const state = await history();
       await writeSchedules(agent, existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule]);
-      (await runsOf(agent, schedule.id)).from = Date.now();
+      // Edits keep the object a starting run will update. A reused name gets fresh history.
+      const key = `${agent}#${schedule.id}`;
+      if (existing && state[key]) state[key].from = Date.now();
+      else state[key] = { from: Date.now(), runs: [] };
       await saveState();
       changed(agent);
       return { schedule: await view(agent, schedule) };
@@ -160,13 +195,17 @@ export function createSchedules(tasks: Tasks, engine: Engine) {
     "zane.schedules.delete": async (p) => {
       const agent = await agentOf(p);
       const id = getParamString(p, "id");
+      const state = await history();
       await writeSchedules(agent, (await readSchedules(agent)).filter((s) => s.id !== id));
+      delete state[`${agent}#${id}`];
+      await saveState();
       changed(agent);
       return {};
     },
     "zane.schedules.run": async (p) => {
       const agent = await agentOf(p);
-      const schedule = (await readSchedules(agent)).find((s) => s.id === getParamString(p, "id"));
+      const id = getParamString(p, "id");
+      const schedule = (await readSchedules(agent)).find((s) => s.id === id);
       if (!schedule) throw new Error("That schedule is gone.");
       await fire(agent, schedule);
       return {};
@@ -184,13 +223,8 @@ function freeId(name: string, schedules: Schedule[]): string {
   return id;
 }
 
-/** The schedule methods Anchor serves, filled once index.ts starts the ticker. */
-export const handlers: ReturnType<typeof createSchedules>["handlers"] = {};
-
-export function serveSchedules(tasks: Tasks, engine: Engine): void {
-  const schedules = createSchedules(tasks, engine);
-  Object.assign(handlers, schedules.handlers);
-  const tick = () => void schedules.tick().catch((err) => console.warn("[anchor] schedule check failed", err));
+export function startTicker(check: () => Promise<void>): void {
+  const tick = () => void check().catch((err) => console.warn("[anchor] schedule check failed", err));
   setTimeout(() => {
     tick();
     setInterval(tick, TICK_MS);

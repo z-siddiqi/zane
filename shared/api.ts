@@ -97,6 +97,15 @@ export interface TaskOptions {
   mode: "code" | "plan";
 }
 
+export const DEFAULT_OPTIONS: TaskOptions = {
+  model: "",
+  reasoningEffort: "medium",
+  serviceTier: "default",
+  personality: "default",
+  sandbox: "workspace-write",
+  mode: "code",
+};
+
 export interface TaskView {
   task: TaskSummary;
   options: TaskOptions;
@@ -123,6 +132,43 @@ export interface StartTask {
   text: string;
   images: string[];
   options: Partial<TaskOptions>;
+}
+
+/** An agent: a folder in its project's `.zane/agents/` whose AGENTS.md gives it a role. */
+export interface Agent {
+  name: string;
+  path: string;
+  /** First line of its AGENTS.md. */
+  job: string;
+  /** Plugin names it may use; its threads get no other tools. */
+  tools: string[];
+}
+
+/** A ChatGPT plugin (Gmail, Stripe…) or a Mac MCP server, as the Tools screen shows it. */
+export interface Tool {
+  name: string;
+  displayName: string;
+  description: string;
+  logoUrl: string | null;
+  installed: boolean;
+  /** Installed and signed in. */
+  ready: boolean;
+  /** ChatGPT's connect page, while it still needs signing in. */
+  signInUrl: string | null;
+  /** Set for an MCP server in the Mac's Codex config. */
+  mcpServer: string | null;
+  /** The command that signs a Mac MCP server in, while it needs one. */
+  signInCommand: string | null;
+}
+
+/** A project folder from Anchor's ZANE_PROJECTS. */
+export interface Project {
+  name: string;
+  path: string;
+  /** PROJECT.md, sent to every thread started in the project. */
+  brief: string;
+  repos: string[];
+  agents: Agent[];
 }
 
 export interface ServiceTier {

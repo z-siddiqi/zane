@@ -1,27 +1,16 @@
-<script module lang="ts">
-  import type { Scope } from "../lib/home";
-
-  /** Lasts while the app is open, so a picked project survives opening a task; a fresh load shows everything. */
-  let scope = $state<Scope>("all");
-</script>
-
 <script lang="ts">
   import { account } from "../lib/account.svelte";
   import { anchors } from "../lib/anchors.svelte";
   import { auth } from "../lib/auth.svelte";
-  import { connectionManager } from "../lib/connection-manager.svelte";
+  import { config } from "../lib/config.svelte";
   import { agentLines, heatLevels, inScope, taskOwner, taskTitle, weeklyLimit, type Target } from "../lib/home";
-  import { models } from "../lib/models.svelte";
   import { projects } from "../lib/projects.svelte";
-  import { newTaskOptions } from "../lib/runtime-controls";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
-  import type { TaskOptions } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import AgentStrip from "../lib/components/AgentStrip.svelte";
-  import Composer from "../lib/components/Composer.svelte";
-  import ComposerOptions from "../lib/components/ComposerOptions.svelte";
+  import NewTaskComposer from "../lib/components/NewTaskComposer.svelte";
   import MacCard from "../lib/components/MacCard.svelte";
   import NewAgentSheet from "../lib/components/NewAgentSheet.svelte";
   import ScopeSheet from "../lib/components/ScopeSheet.svelte";
@@ -32,13 +21,11 @@
   const WEEKS = 26;
 
   let picked = $state<Target | null>(null);
-  let picks = $state<Partial<TaskOptions>>({});
-  let optionsOpen = $state(false);
   let targetsOpen = $state(false);
   let newAgentOpen = $state(false);
   let scopeOpen = $state(false);
-  let error = $state<string | null>(null);
 
+  const scope = $derived(projects.scope);
   const shown = $derived(tasks.list.filter((t) => inScope(t, scope, projects.list)).sort((a, b) => b.updatedAt - a.updatedAt));
   const agents = $derived(agentLines(projects.list, tasks.list).filter((l) => inScope({ cwd: l.agent.path }, scope, projects.list)));
   /** While one project shows, whether something outside it is waiting on you. */
@@ -58,27 +45,11 @@
     anchors.list[0]?.hostname.replace(/\.local$/, "")
       ?? (auth.isLocalMode && socket.status === "connected" ? "This Mac" : null),
   );
-  const settings = $derived(newTaskOptions(picks, models.options, models.defaultModel));
-
-  $effect(() => {
-    // Lists can change while disconnected, so refetch on every (re)connect.
-    if (socket.status === "connected") models.fetch();
-  });
 
   function pick(next: Target) {
     picked = next;
     targetsOpen = false;
     document.getElementById("composer-input")?.focus();
-  }
-
-  async function startTask(text: string, images: string[]) {
-    if (!target) return;
-    error = null;
-    try {
-      await tasks.start({ cwd: target.path, text, images, options: settings });
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Couldn't start the task.";
-    }
   }
 </script>
 
@@ -102,11 +73,8 @@
   {#if socket.status === "error" || socket.status === "disconnected"}
     <p class="error" role="alert">
       {socket.error ?? "Not connected."}
-      <button type="button" onclick={() => connectionManager.requestConnect()}>Reconnect</button>
+      <button type="button" onclick={() => socket.connect(config.url)}>Reconnect</button>
     </p>
-  {/if}
-  {#if error}
-    <p class="error" role="alert">{error}</p>
   {/if}
 
   {#if projects.list.length && scope !== "other"}
@@ -115,9 +83,9 @@
 
   <MacCard
     name={macName}
-    levels={heatLevels(account.usage?.dailyUsageBuckets ?? [], WEEKS)}
+    levels={heatLevels(account.dailyUsage, WEEKS)}
     weeks={WEEKS}
-    weeklyPercent={weeklyLimit(account.rateLimits)}
+    weeklyPercent={weeklyLimit(account.limits?.rateLimits ?? null)}
   />
 
   <section class="tasks" aria-label="Tasks">
@@ -131,12 +99,9 @@
   </section>
 
   <div class="composer">
-    <Composer
-      label="Start a task"
+    <NewTaskComposer
+      cwd={target?.path}
       placeholder={target?.agent ? `Ask ${target.name}…` : target ? `Start a task in ${target.name}…` : "Start a task…"}
-      ready={!!target && socket.status === "connected"}
-      onSend={startTask}
-      onOptions={() => (optionsOpen = true)}
     >
       {#snippet chip()}
         <button class="to" type="button" onclick={() => (targetsOpen = true)}>
@@ -152,24 +117,16 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
         </button>
       {/snippet}
-    </Composer>
+    </NewTaskComposer>
   </div>
 </div>
-
-<ComposerOptions
-  open={optionsOpen}
-  {settings}
-  models={models.options}
-  onChange={(update) => (picks = { ...picks, ...update })}
-  onClose={() => (optionsOpen = false)}
-/>
 
 <ScopeSheet
   open={scopeOpen}
   {scope}
   onClose={() => (scopeOpen = false)}
   onPick={(next) => {
-    scope = next;
+    projects.scope = next;
     scopeOpen = false;
   }}
 />
@@ -331,7 +288,6 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-
 
   .to svg {
     width: 14px;

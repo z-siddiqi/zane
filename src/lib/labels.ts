@@ -3,11 +3,11 @@ import type { Message, MessageKind } from "./types";
 /** Transcript items shown as steps rather than as conversation. */
 const STEP_KINDS = new Set<MessageKind>(["command", "file", "mcp", "web", "review", "collab", "wait", "terminal"]);
 
-export type StepState = "running" | "done" | "failed" | "waiting";
+type StepState = "running" | "done" | "failed" | "waiting";
 
 export interface Step {
   id: string;
-  /** Plain-language label, from rules (the brain refines these in M2). */
+  /** Plain-language label for the step. */
   title: string;
   /** The raw truth: the command, path or query. */
   detail: string;
@@ -18,16 +18,16 @@ export interface Step {
   removed?: number;
 }
 
-export type ChatBlock = { kind: "message"; message: Message } | { kind: "steps"; id: string; steps: Step[] };
+type ChatBlock = { kind: "message"; message: Message } | { kind: "steps"; id: string; steps: Step[] };
 
-export interface DiffStats {
+interface DiffStats {
   files: number;
   added: number;
   removed: number;
 }
 
 /** Counts files and lines in a unified diff (or Codex's `path\ndiff` file-change text). */
-export function diffStats(diff: string, files?: number): DiffStats {
+export function diffStats(diff: string): DiffStats {
   let added = 0;
   let removed = 0;
   let headers = 0;
@@ -36,7 +36,7 @@ export function diffStats(diff: string, files?: number): DiffStats {
     else if (line.startsWith("+")) added++;
     else if (line.startsWith("-") && !line.startsWith("---")) removed++;
   }
-  return { files: files ?? headers, added, removed };
+  return { files: headers, added, removed };
 }
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
@@ -69,7 +69,7 @@ function stepState(message: Message, waiting: boolean): StepState {
 }
 
 /** A transcript item as a step: what it did in words, plus the raw detail. */
-export function stepOf(message: Message, waiting = false): Step {
+function stepOf(message: Message, waiting: boolean): Step {
   const [first = "", ...rest] = message.text.split("\n");
   const body = rest.join("\n");
   const step = (title: string, detail: string, extra: Partial<Step> = {}): Step => ({
