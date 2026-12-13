@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import type { Agent, Project } from "../../../../shared/api";
@@ -41,20 +41,51 @@ async function subdirs(path: string): Promise<string[]> {
  * tasks may write, so an agent can't change what it's allowed to do.
  */
 export async function readGrants(agent: string): Promise<JsonObject> {
+  const file = `${agent}.json`;
+  const text = await readFile(file, "utf8").catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return "{}";
+    throw err;
+  });
+  let grants: unknown;
   try {
-    const grants: unknown = JSON.parse(await readFile(`${agent}.json`, "utf8"));
-    return isRecord(grants) ? grants : {};
+    grants = JSON.parse(text);
   } catch {
-    return {};
+    grants = null;
   }
+  // Writing over a file Anchor can't read would lose whatever it held.
+  if (!isRecord(grants)) throw new Error(`${basename(file)} isn't valid JSON; fix or remove it.`);
+  return grants;
 }
 
+/** Merges `update` into the grants, replacing the file in one step. Call inside `lockGrants`. */
 export async function writeGrants(agent: string, update: Record<string, unknown>): Promise<void> {
-  await writeFile(`${agent}.json`, `${JSON.stringify({ ...(await readGrants(agent)), ...update }, null, 2)}\n`);
+  const file = `${agent}.json`;
+  const temp = `${file}.${crypto.randomUUID()}.tmp`;
+  await writeFile(temp, `${JSON.stringify({ ...(await readGrants(agent)), ...update }, null, 2)}\n`);
+  await rename(temp, file).catch(async (err) => {
+    await rm(temp, { force: true });
+    throw err;
+  });
 }
 
+const changing = new Map<string, Promise<unknown>>();
+
+/** Runs `change` after the agent's earlier grants changes, so two saves never overwrite each other. */
+export function lockGrants<T>(agent: string, change: () => Promise<T>): Promise<T> {
+  const run = (changing.get(agent) ?? Promise.resolve()).catch(() => {}).then(change);
+  changing.set(agent, run);
+  void run.catch(() => {}).finally(() => {
+    if (changing.get(agent) === run) changing.delete(agent);
+  });
+  return run;
+}
+
+/** An unreadable grants file gives no tools, rather than hiding the agent. */
 async function readTools(path: string): Promise<string[]> {
-  const { tools } = await readGrants(path);
+  const { tools } = await readGrants(path).catch((err) => {
+    console.warn(`[anchor] ${err instanceof Error ? err.message : err}`);
+    return {} as JsonObject;
+  });
   return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string") : [];
 }
 

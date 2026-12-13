@@ -85,3 +85,30 @@ test("edits preserve an in-flight run, but a recreated schedule starts fresh", a
     await rm(`${path}.json`, { force: true });
   }
 });
+
+test("grants are never overwritten when unreadable, and concurrent saves all persist", async () => {
+  const path = await mkdtemp(join(tmpdir(), "zane-grants-"));
+  const { handlers } = createSchedules(
+    { start: async () => ({ taskId: "unused" }) },
+    { onEvent() {}, stop: async () => {} },
+    () => {},
+    { stateFile: join(path, "history.json"), agents: async () => [path] },
+  );
+  const repeat = { type: "daily", time: "09:00" };
+  const save = (name: string) => handlers["zane.schedules.save"]({ path, schedule: { name, prompt: "Hi", repeat } });
+
+  try {
+    await Bun.write(`${path}.json`, '{"tools": ["mac:stripe"],');
+    await expect(save("Broken")).rejects.toThrow("isn't valid JSON");
+    expect(await Bun.file(`${path}.json`).text()).toBe('{"tools": ["mac:stripe"],');
+
+    await Bun.write(`${path}.json`, JSON.stringify({ tools: ["mac:stripe"] }));
+    await Promise.all([save("One"), save("Two"), save("Three")]);
+    const grants = await Bun.file(`${path}.json`).json();
+    expect(grants.tools).toEqual(["mac:stripe"]);
+    expect(grants.schedules.map((s: { name: string }) => s.name).sort()).toEqual(["One", "Three", "Two"]);
+  } finally {
+    await rm(path, { recursive: true });
+    await rm(`${path}.json`, { force: true });
+  }
+});

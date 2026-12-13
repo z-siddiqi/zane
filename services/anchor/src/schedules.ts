@@ -7,7 +7,7 @@ import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../..
 import { asRecord, isRecord } from "../../../shared/json";
 import type { Handlers } from "./rpc/router";
 import type { Engine } from "./engine";
-import { listProjects, readGrants, writeGrants } from "./rpc/projects";
+import { listProjects, lockGrants, readGrants, writeGrants } from "./rpc/projects";
 import type { Tasks } from "./tasks";
 
 // Scheduled tasks. What runs when lives in the agent's grants file, so it travels with the
@@ -153,7 +153,11 @@ export function createSchedules(
   async function tick(): Promise<void> {
     const now = Date.now();
     for (const agent of await agents()) {
-      for (const schedule of await readSchedules(agent)) {
+      const schedules = await readSchedules(agent).catch((err) => {
+        console.warn(`[anchor] skipped ${agent}'s schedules: ${err instanceof Error ? err.message : err}`);
+        return [];
+      });
+      for (const schedule of schedules) {
         if (schedule.paused) continue;
         const due = nextRun(schedule.repeat, new Date((await runsOf(agent, schedule.id)).from));
         if (due && due.getTime() <= now) {
@@ -172,27 +176,31 @@ export function createSchedules(
     /** Adds a schedule, or replaces the one with its id. Its next run counts from now. */
     "zane.schedules.save": async ({ path, schedule: given }) => {
       const agent = await agentOf(path);
-      const schedules = await readSchedules(agent);
-      const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
-      const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
-      if (!schedule) throw new Error("A schedule needs a name, what to do and when.");
-      const state = await history();
-      await writeSchedules(agent, existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule]);
-      // Edits keep the object a starting run will update. A reused name gets fresh history.
-      const key = `${agent}#${schedule.id}`;
-      if (existing && state[key]) state[key].from = Date.now();
-      else state[key] = { from: Date.now(), runs: [] };
-      await saveState();
-      changed(agent);
-      return { schedule: await view(agent, schedule) };
+      return lockGrants(agent, async () => {
+        const schedules = await readSchedules(agent);
+        const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
+        const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
+        if (!schedule) throw new Error("A schedule needs a name, what to do and when.");
+        const state = await history();
+        await writeSchedules(agent, existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule]);
+        // Edits keep the object a starting run will update. A reused name gets fresh history.
+        const key = `${agent}#${schedule.id}`;
+        if (existing && state[key]) state[key].from = Date.now();
+        else state[key] = { from: Date.now(), runs: [] };
+        await saveState();
+        changed(agent);
+        return { schedule: await view(agent, schedule) };
+      });
     },
     "zane.schedules.delete": async ({ path, id }) => {
       const agent = await agentOf(path);
-      const state = await history();
-      await writeSchedules(agent, (await readSchedules(agent)).filter((s) => s.id !== id));
-      delete state[`${agent}#${id}`];
-      await saveState();
-      changed(agent);
+      await lockGrants(agent, async () => {
+        const state = await history();
+        await writeSchedules(agent, (await readSchedules(agent)).filter((s) => s.id !== id));
+        delete state[`${agent}#${id}`];
+        await saveState();
+        changed(agent);
+      });
     },
     "zane.schedules.run": async ({ path, id }) => {
       const agent = await agentOf(path);
