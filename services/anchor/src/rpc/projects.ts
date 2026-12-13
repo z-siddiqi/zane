@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 
 import type { Agent, Project } from "../../../../shared/api";
 import { isRecord, type JsonObject } from "../../../../shared/json";
-import { getParamString } from "../utils";
+import type { Checked } from "./methods";
 
 /** Project folders from ZANE_PROJECTS (comma separated). Each keeps its brief and agents in `.zane/`. */
 const PROJECT_PATHS = (process.env.ZANE_PROJECTS ?? "")
@@ -93,17 +93,14 @@ export async function listProjects() {
   return { projects: await Promise.all(PROJECT_PATHS.map(readProject)) };
 }
 
-export async function createAgent(params: JsonObject) {
-  const project = resolve(getParamString(params, "project"));
-  const name = getParamString(params, "name");
-  const job = getParamString(params, "job");
+export async function createAgent({ project: given, name, job, tools }: Checked<"zane.agents.create">) {
+  const project = resolve(given);
   if (!PROJECT_PATHS.includes(project)) throw new Error("Unknown project");
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   if (!slug) throw new Error("Pick a name with letters or numbers");
   const path = join(project, ".zane", "agents", slug);
   if (await exists(path)) throw new Error(`There's already an agent called ${name}`);
   await mkdir(path, { recursive: true });
-  const tools = Array.isArray(params?.tools) ? params.tools.filter((tool) => typeof tool === "string") : [];
   await writeFile(join(path, "AGENTS.md"), `# ${name}\n\n${job}\n`);
   await writeGrants(path, { tools });
   return { agent: await readAgent(path) };

@@ -1,7 +1,6 @@
 import type { Tool } from "../../../../shared/api";
-import type { JsonObject } from "../../../../shared/json";
 import { requestAppServer } from "../app-server";
-import { getParamString } from "../utils";
+import type { Checked } from "./methods";
 
 /** OpenAI's curated plugins: tools that sign in through the user's ChatGPT account. */
 const MARKETPLACE = "openai-curated-remote";
@@ -184,8 +183,8 @@ export function toolsList() {
   return listTools();
 }
 
-export async function searchTools(params: JsonObject) {
-  const query = getParamString(params, "query").toLowerCase();
+export async function searchTools(params: Checked<"zane.tools.search">) {
+  const query = params.query.toLowerCase();
   const matches = (await loadCatalogue())
     .filter((p) => !p.installed && (p.interface?.displayName ?? p.name).toLowerCase().includes(query))
     .sort((a, b) =>
@@ -197,8 +196,7 @@ export async function searchTools(params: JsonObject) {
 }
 
 /** Installs a plugin and returns where to sign in, if anywhere. */
-export async function installTool(params: JsonObject) {
-  const name = getParamString(params, "name");
+export async function installTool({ name }: Checked<"zane.tools.install">) {
   // ChatGPT installs remote plugins by their remote id; the short name 404s.
   const { summary } = await readPlugin(name);
   const result = await requestAppServer<{ appsNeedingAuth: { installUrl: string | null }[] }>("plugin/install", {

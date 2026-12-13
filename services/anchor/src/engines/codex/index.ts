@@ -163,7 +163,7 @@ export class CodexEngine implements Engine {
     const [account, limits, usage] = await Promise.all(
       ["account/read", "account/rateLimits/read", "account/usage/read"].map((method) => requestAppServer(method, {}).catch(() => null)),
     );
-    return { account, limits, usage };
+    return { account, limits, usage } as AccountView;
   }
 
   async resetLimits(creditId?: string): Promise<string> {

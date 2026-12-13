@@ -5,7 +5,7 @@ export { describeRepeat, whenLabel, WEEKDAYS, type Repeat, type Schedule, type S
 
 /** An agent's schedules, kept on the Mac in its grants file. */
 export const schedules = {
-  list: (path: string) => socket.request<{ schedules: ScheduleView[] }>("zane.schedules.list", { path }).then((r) => r.schedules),
+  list: (path: string) => socket.request("zane.schedules.list", { path }).then((r) => r.schedules),
   /** Adds a schedule, or replaces the one with its id. */
   save: (path: string, schedule: Omit<Schedule, "id"> & { id?: string }) => socket.request("zane.schedules.save", { path, schedule }),
   remove: (path: string, id: string) => socket.request("zane.schedules.delete", { path, id }),

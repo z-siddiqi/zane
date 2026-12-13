@@ -6,6 +6,7 @@ import { DEFAULT_OPTIONS, EVENTS, type TaskSummary, type TaskView } from "../sha
 import type { TaskSpec } from "../services/anchor/src/engine";
 import { CodexEngine } from "../services/anchor/src/engines/codex";
 import { UPLOADS } from "../services/anchor/src/rpc/images";
+import { createRouter } from "../services/anchor/src/rpc/router";
 import { createTasks } from "../services/anchor/src/tasks";
 
 const task: TaskSummary = { id: "x", title: "Task", cwd: "/w", updatedAt: 0, state: "idle" };
@@ -30,12 +31,14 @@ test("task start rejects empty input, filters attachments and enforces access li
   codex.startTask = start;
   const send = mock(async () => "turn");
   codex.send = send;
-  const launch = handlers["zane.task.start"];
-  await expect(launch({ cwd: task.cwd, images: ["/etc/hosts"] })).rejects.toThrow("Nothing to send");
+  const answer = createRouter(handlers);
+  const launch = async (params: object) => (await answer({ id: 1, method: "zane.task.start", params }))?.error;
+  expect(await launch({ cwd: task.cwd, images: ["/etc/hosts"] })).toMatchObject({ message: "Nothing to send." });
+  expect(await launch({ cwd: task.cwd, text: "hi", options: { sandbox: "danger-full-access" } })).toMatchObject({ code: -32602 });
   expect(start).not.toHaveBeenCalled();
 
   const photo = join(UPLOADS, "a.jpg");
-  await launch({ cwd: task.cwd, images: [photo, "/etc/hosts"], options: { sandbox: "danger-full-access", network: true } });
+  expect(await launch({ cwd: task.cwd, images: [photo, "/etc/hosts"], options: { sandbox: "workspace-write", network: true } })).toBeUndefined();
   expect(start.mock.calls[0][0].options.sandbox).toBe("workspace-write");
   expect(send).toHaveBeenCalledWith(
     task.id,
@@ -54,7 +57,7 @@ test("Codex replaces the pending message and finishes the streamed reply in plac
   };
   const photo = join(UPLOADS, "a.jpg");
   const sending = once(phone, EVENTS.taskUpdated);
-  await handlers["zane.task.start"]({ cwd: task.cwd, text: "hi", images: [photo] });
+  await handlers["zane.task.start"]({ cwd: task.cwd, text: "hi", images: [photo], options: {} });
   const [pending] = await sending;
   expect(pending.messages).toMatchObject([{ id: clientId, text: "hi", sending: true, images: [photo] }]);
 
@@ -133,7 +136,7 @@ test("two phones can load the same history page independently", async () => {
     olderCursor: null,
   });
   for (const view of [await open(), await open()]) {
-    const page = await handlers["zane.task.older"]({ taskId: task.id, cursor: view.olderCursor });
+    const page = await handlers["zane.task.older"]({ taskId: task.id, cursor: view.olderCursor! });
     expect(page).toEqual({ messages: [message], olderCursor: null });
   }
 });

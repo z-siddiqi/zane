@@ -80,7 +80,7 @@
   async function useReset() {
     resetting = true;
     try {
-      const { outcome } = await socket.request<{ outcome: string }>("zane.account.resetLimits");
+      const { outcome } = await socket.request("zane.account.resetLimits");
       await account.refresh();
       resetMessage = resetOutcomes[outcome] ?? outcome;
     } catch (err) {

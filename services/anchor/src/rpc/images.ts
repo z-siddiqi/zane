@@ -3,8 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { requestAppServer } from "../app-server";
-import type { JsonObject } from "../../../../shared/json";
-import { getParamString } from "../utils";
+import type { Checked } from "./methods";
 
 /** Photos sent from the phone; tasks get their path, so history never carries the bytes. */
 export const UPLOADS = join(homedir(), ".local", "share", "zane", "uploads");
@@ -26,8 +25,8 @@ const inside = (path: string, root: string) => path === root || path.startsWith(
 const real = (path: string) => realpath(path).catch(() => null);
 
 /** Saves a photo from the phone (already shrunk there) and returns its path for a localImage input. */
-export async function saveImage(params: JsonObject) {
-  const data = Buffer.from(getParamString(params, "dataBase64"), "base64");
+export async function saveImage({ dataBase64 }: Checked<"zane.images.save">) {
+  const data = Buffer.from(dataBase64, "base64");
   if (!data.length || data.length > MAX_UPLOAD_BYTES) throw new Error("That photo is too large.");
   const jpeg = data[0] === 0xff && data[1] === 0xd8;
   const png = data.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -51,9 +50,8 @@ async function taskFolders(taskId: string): Promise<{ cwd: string; roots: string
 }
 
 /** An image from a task, shrunk on the Mac so the phone gets a small JPEG. */
-export async function readImage(params: JsonObject) {
-  const requested = getParamString(params, "path");
-  const { cwd, roots } = await taskFolders(getParamString(params, "taskId")).catch(() => {
+export async function readImage({ taskId, path: requested }: Checked<"zane.images.read">) {
+  const { cwd, roots } = await taskFolders(taskId).catch(() => {
     throw new Error("Unknown task.");
   });
   const path = await real(isAbsolute(requested) ? requested : resolve(cwd, requested));

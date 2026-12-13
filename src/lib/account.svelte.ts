@@ -1,12 +1,6 @@
 import { EVENTS } from "../../shared/api";
 import { socket } from "./socket.svelte";
-import type { AccountInfo, AccountTokenUsageDailyBucket, RateLimitsResponse } from "./types";
-
-interface AccountResponse {
-  account: { account?: AccountInfo | null; requiresOpenaiAuth?: boolean } | null;
-  limits: RateLimitsResponse | null;
-  usage: { dailyUsageBuckets?: AccountTokenUsageDailyBucket[] | null } | null;
-}
+import type { AccountInfo, AccountTokenUsageDailyBucket, AccountView, RateLimitsResponse } from "./types";
 
 class AccountStore {
   info = $state<AccountInfo | null>(null);
@@ -14,7 +8,7 @@ class AccountStore {
   dailyUsage = $state<AccountTokenUsageDailyBucket[]>([]);
   error = $state<string | null>(null);
 
-  #pending: Promise<AccountResponse> | null = null;
+  #pending: Promise<AccountView> | null = null;
 
   constructor() {
     const offMessage = socket.onMessage((msg) => msg.method === EVENTS.accountChanged && void this.refresh());
@@ -27,7 +21,7 @@ class AccountStore {
 
   async refresh() {
     if (this.#pending || !socket.isHealthy) return;
-    const pending = socket.request<AccountResponse>("zane.account");
+    const pending = socket.request("zane.account");
     this.#pending = pending;
     this.error = null;
     try {

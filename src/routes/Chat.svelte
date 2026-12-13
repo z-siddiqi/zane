@@ -76,7 +76,7 @@
     // Skills belong to the task's folder; refetch when the task or the connection changes.
     if (socket.status !== "connected" || !taskId) return;
     const id = taskId;
-    socket.request<{ skills: Skill[] }>("zane.task.skills", { taskId: id })
+    socket.request("zane.task.skills", { taskId: id })
       .then((result) => { if (taskId === id) skills = result.skills; })
       .catch(() => {});
   });
@@ -89,7 +89,7 @@
   }
 
   async function searchFiles(query: string) {
-    const { files } = await socket.request<{ files: string[] }>("zane.task.files", { taskId, query });
+    const { files } = await socket.request("zane.task.files", { taskId, query });
     return files;
   }
 

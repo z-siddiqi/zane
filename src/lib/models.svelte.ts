@@ -12,7 +12,7 @@ class ModelsStore {
 
   async #fetch() {
     try {
-      const { models } = await socket.request<{ models: ModelOption[] }>("zane.models");
+      const { models } = await socket.request("zane.models");
       this.options = models;
     } catch (err) {
       if (socket.isHealthy) console.warn("Couldn't load models", err);

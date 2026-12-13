@@ -134,6 +134,13 @@ export interface StartTask {
   options: Partial<TaskOptions>;
 }
 
+/** The folders in `current`, for picking where a task runs. */
+export interface FolderList {
+  dirs: string[];
+  parent: string;
+  current: string;
+}
+
 /** An agent: a folder in its project's `.zane/agents/` whose AGENTS.md gives it a role. */
 export interface Agent {
   name: string;
@@ -193,11 +200,48 @@ export interface Skill {
   description?: string;
 }
 
-/** The engine's account, limits and usage, in its own shapes: each is null when it couldn't be read. */
+export interface AccountInfo {
+  type?: string;
+  email?: string | null;
+  name?: string | null;
+  plan?: string;
+  planType?: string | null;
+}
+
+export interface RateLimitWindow {
+  usedPercent: number;
+  windowDurationMins?: number | null;
+  resetsAt?: number | null;
+}
+
+export interface RateLimitSnapshot {
+  limitId?: string | null;
+  limitName?: string | null;
+  primary?: RateLimitWindow | null;
+  secondary?: RateLimitWindow | null;
+  credits?: { unlimited: boolean; balance?: string | null } | null;
+  individualLimit?: { limit: string; used: string } | null;
+  spendControlReached?: boolean | null;
+}
+
+export interface RateLimitsResponse {
+  rateLimits: RateLimitSnapshot;
+  rateLimitsByLimitId?: Record<string, RateLimitSnapshot> | null;
+  rateLimitResetCredits?: {
+    credits?: { status: string; expiresAt?: number | null }[] | null;
+  } | null;
+}
+
+export interface AccountTokenUsageDailyBucket {
+  startDate: string;
+  tokens: number;
+}
+
+/** The account, limits and usage: each is null when it couldn't be read. */
 export interface AccountView {
-  account: unknown;
-  limits: unknown;
-  usage: unknown;
+  account: { account?: AccountInfo | null; requiresOpenaiAuth?: boolean } | null;
+  limits: RateLimitsResponse | null;
+  usage: { dailyUsageBuckets?: AccountTokenUsageDailyBucket[] | null } | null;
 }
 
 export const EVENTS = {

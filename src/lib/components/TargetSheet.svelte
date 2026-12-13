@@ -3,7 +3,7 @@
   import { agentName, taskOwner, type Target } from "../home";
   import { projects } from "../projects.svelte";
   import { socket } from "../socket.svelte";
-  import type { ListDirsResult } from "../types";
+  import type { FolderList } from "../../../shared/api";
   import AgentRow from "./AgentRow.svelte";
 
   interface Props {
@@ -15,12 +15,12 @@
   const { open, onClose, onPick }: Props = $props();
 
   /** "Another folder…" turns the sheet into a folder browser for anything outside the projects. */
-  let folder = $state<ListDirsResult | null>(null);
+  let folder = $state<FolderList | null>(null);
   let folderError = $state<string | null>(null);
 
   async function browse(path = "") {
     try {
-      folder = await socket.request<ListDirsResult>("zane.folders.list", { path });
+      folder = await socket.request("zane.folders.list", { path });
       folderError = null;
     } catch (err) {
       folderError = err instanceof Error ? err.message : "Couldn't list folders.";

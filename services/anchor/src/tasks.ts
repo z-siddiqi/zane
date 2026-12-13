@@ -1,11 +1,9 @@
-import { DEFAULT_OPTIONS, EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary } from "../../../shared/api";
-import { asRecord, isRecord } from "../../../shared/json";
+import { DEFAULT_OPTIONS, EVENTS, type Message, type StartTask, type TaskOptions, type TaskSummary } from "../../../shared/api";
 import type { Engine } from "./engine";
 import { UPLOADS } from "./rpc/images";
 import { taskContext } from "./rpc/projects";
 import type { Handlers } from "./rpc/router";
 import { applyEvent, messages, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
-import { getParamString } from "./utils";
 
 // Zane's side of every task, whatever engine runs it: the rules a task starts under, each open
 // task's state, and the updates phones get. Engines only translate their protocol into events.
@@ -59,45 +57,34 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
 
   // Requests from phones
 
-  const handlers: Handlers = {
-    "zane.tasks.list": async (p) => {
-      const page = await engine.listTasks({ path: string(p.path) || undefined, cursor: string(p.cursor) || null, limit: Number(p.limit) || 50 });
+  const handlers = {
+    "zane.tasks.list": async ({ path, cursor, limit }) => {
+      const page = await engine.listTasks({ path: path || undefined, cursor: cursor || null, limit });
       return { ...page, tasks: page.tasks.map(withRequest) };
     },
-    "zane.task.open": async (p) => view(await load(getParamString(p, "taskId"))),
-    "zane.task.older": (p) => older(getParamString(p, "taskId"), getParamString(p, "cursor")),
-    "zane.task.start": (p) => start({
-      cwd: getParamString(p, "cwd"),
-      text: string(p.text),
-      images: images(p.images),
-      options: safeOptions(p.options, DEFAULT_OPTIONS),
-    }),
-    "zane.task.send": (p) => send(getParamString(p, "taskId"), string(p.text), images(p.images), p.options),
-    "zane.task.stop": (p) => engine.stop(getParamString(p, "taskId")),
+    "zane.task.open": async ({ taskId }) => view(await load(taskId)),
+    "zane.task.older": ({ taskId, cursor }) => older(taskId, cursor),
+    "zane.task.start": ({ cwd, text, images, options }) => start({ cwd, text, images: uploads(images), options }),
+    "zane.task.send": ({ taskId, text, images, options }) => send(taskId, text, uploads(images), options),
+    "zane.task.stop": ({ taskId }) => engine.stop(taskId),
     /** Stops the task if it's running, then deletes it for good. */
-    "zane.task.delete": async (p) => {
-      const taskId = getParamString(p, "taskId");
+    "zane.task.delete": async ({ taskId }) => {
       await engine.stop(taskId);
       await engine.delete(taskId);
-      return {};
     },
-    "zane.task.answer": (p) => engine.answer(
-      getParamString(p, "taskId"),
-      getParamString(p, "requestId"),
-      parseAnswer(p.answer),
-    ),
-    "zane.task.skills": async (p) => {
-      const { task } = await load(getParamString(p, "taskId"));
+    "zane.task.answer": ({ taskId, requestId, answer }) => engine.answer(taskId, requestId, answer),
+    "zane.task.skills": async ({ taskId }) => {
+      const { task } = await load(taskId);
       return { skills: await engine.skills(task.cwd) };
     },
-    "zane.task.files": async (p) => {
-      const { task } = await load(getParamString(p, "taskId"));
-      return { files: await engine.searchFiles(task.cwd, string(p.query)) };
+    "zane.task.files": async ({ taskId, query }) => {
+      const { task } = await load(taskId);
+      return { files: await engine.searchFiles(task.cwd, query) };
     },
     "zane.models": async () => ({ models: await engine.models() }),
     "zane.account": () => engine.account(),
-    "zane.account.resetLimits": async (p) => ({ outcome: await engine.resetLimits(string(p.creditId) || undefined) }),
-  };
+    "zane.account.resetLimits": async ({ creditId }) => ({ outcome: await engine.resetLimits(creditId || undefined) }),
+  } satisfies Handlers;
 
   /** `title` names the task; only Anchor's own tasks (scheduled runs) pass one. */
   async function start(params: StartTask, title?: string): Promise<{ taskId: string }> {
@@ -111,10 +98,10 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     return { taskId: task.id };
   }
 
-  async function send(taskId: string, text: string, photos: string[], options?: unknown): Promise<void> {
+  async function send(taskId: string, text: string, photos: string[], options?: Partial<TaskOptions>): Promise<void> {
     if (!text.trim() && !photos.length) throw new Error("Nothing to send.");
     const task = await load(taskId);
-    if (options) task.options = safeOptions(options, task.options);
+    if (options) task.options = { ...task.options, ...options };
     const message: Message = { id: `sent-${crypto.randomUUID()}`, role: "user", text, ...(photos.length ? { images: photos } : {}), sending: true };
     task.sending.push(message);
     task.changed.add(message.id);
@@ -246,45 +233,7 @@ export type Tasks = ReturnType<typeof createTasks>;
 
 // Rules
 
-/** Only known values, and never full disk access, whatever a phone sends. */
-function safeOptions(value: unknown, base: TaskOptions): TaskOptions {
-  const picked = asRecord(value);
-  if (!picked) return base;
-  const { personality, sandbox } = picked;
-  return {
-    model: typeof picked.model === "string" ? picked.model : base.model,
-    reasoningEffort: typeof picked.reasoningEffort === "string" && picked.reasoningEffort ? picked.reasoningEffort : base.reasoningEffort,
-    serviceTier: typeof picked.serviceTier === "string" && picked.serviceTier ? picked.serviceTier : base.serviceTier,
-    personality: personality === "default" || personality === "friendly" || personality === "pragmatic" || personality === "none"
-      ? personality : base.personality,
-    sandbox: sandbox === "read-only" || sandbox === "workspace-write" ? sandbox : base.sandbox,
-    mode: picked.mode === "plan" || picked.mode === "code" ? picked.mode : base.mode,
-  };
-}
-
-function parseAnswer(value: unknown): Answer {
-  const { decision, answers } = asRecord(value) ?? {};
-  if (decision === "allow" || decision === "allowAlways" || decision === "deny" || decision === "stop") {
-    return { decision };
-  }
-  if (isRecord(answers)) {
-    const entries = Object.entries(answers).map(([id, choices]) => {
-      if (!Array.isArray(choices) || !choices.every((choice) => typeof choice === "string")) {
-        throw new Error("Invalid answer.");
-      }
-      return [id, choices] as const;
-    });
-    return { answers: Object.fromEntries(entries) };
-  }
-  throw new Error("Invalid answer.");
-}
-
-function string(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
 /** Photos the phone saved through Anchor; a path anywhere else would show Codex any image on the Mac. */
-function images(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((path): path is string => typeof path === "string" && path.startsWith(`${UPLOADS}/`) && !path.includes(".."));
+function uploads(paths: string[]): string[] {
+  return paths.filter((path) => path.startsWith(`${UPLOADS}/`) && !path.includes(".."));
 }

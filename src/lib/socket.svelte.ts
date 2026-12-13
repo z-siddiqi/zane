@@ -1,4 +1,5 @@
 import { asRecord, parseJsonMessage, type JsonObject } from "../../shared/json";
+import type { Method, Params, Results } from "../../services/anchor/src/rpc/methods";
 import type { ConnectionStatus } from "./types";
 
 const HEARTBEAT_INTERVAL = 30_000;
@@ -129,16 +130,16 @@ class SocketStore {
     this.error = null;
   }
 
-  /** Send a JSON-RPC request and resolve with its result. */
-  request<T = unknown>(method: string, params: object = {}): Promise<T> {
+  /** Calls a Zane method; its name, params and result are checked against Anchor's at compile time. */
+  request<M extends Method>(method: M, ...[params]: {} extends Params<M> ? [Params<M>?] : [Params<M>]): Promise<Results[M]> {
     const id = `${PAGE_CLIENT_ID ?? "rpc"}:${++this.#rpcIdCounter}`;
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<Results[M]>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.#pendingRpc.delete(id);
         reject(new DeliveryUnknownError(`${method} timed out`));
       }, REQUEST_TIMEOUT);
-      this.#pendingRpc.set(id, { resolve: (value) => resolve(value as T), reject, timeout });
-      if (!this.send({ id, method, params })) {
+      this.#pendingRpc.set(id, { resolve: (value) => resolve(value as Results[M]), reject, timeout });
+      if (!this.send({ id, method, params: params ?? {} })) {
         clearTimeout(timeout);
         this.#pendingRpc.delete(id);
         reject(new Error("Not connected"));

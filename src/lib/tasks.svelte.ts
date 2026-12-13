@@ -1,6 +1,6 @@
 import { SvelteSet } from "svelte/reactivity";
 
-import { EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
+import { EVENTS, type Answer, type StartTask, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
 import { socket } from "./socket.svelte";
 
 /**
@@ -37,7 +37,7 @@ class TasksStore {
   async fetch(): Promise<void> {
     const version = ++this.#listVersion;
     try {
-      const { tasks } = await socket.request<{ tasks: TaskSummary[] }>("zane.tasks.list", { limit: 50 });
+      const { tasks } = await socket.request("zane.tasks.list", { limit: 50 });
       if (version === this.#listVersion) this.list = tasks.filter((task) => !this.deleted.has(task.id));
     } catch (err) {
       if (socket.isHealthy) console.warn("Couldn't load recent tasks", err);
@@ -46,7 +46,7 @@ class TasksStore {
 
   /** One page of a folder's tasks, newest first. */
   page(path: string, cursor: string | null) {
-    return socket.request<{ tasks: TaskSummary[]; nextCursor: string | null }>("zane.tasks.list", { path, cursor, limit: 30 });
+    return socket.request("zane.tasks.list", { path, cursor, limit: 30 });
   }
 
   async open(taskId: string): Promise<void> {
@@ -56,7 +56,7 @@ class TasksStore {
     if (!socket.isHealthy) return;
     socket.send({ type: "orbit.subscribe", threadId: taskId });
     try {
-      const view = await socket.request<TaskView>("zane.task.open", { taskId });
+      const view = await socket.request("zane.task.open", { taskId });
       if (this.#openId === taskId) this.current = view;
     } catch (err) {
       if (this.#openId === taskId) this.error = err instanceof Error ? err.message : "Couldn't load this task.";
@@ -82,7 +82,7 @@ class TasksStore {
     const taskId = this.current?.task.id;
     const cursor = this.current?.olderCursor;
     if (!taskId || !cursor) return;
-    const page = await socket.request<{ messages: Message[]; olderCursor: string | null }>("zane.task.older", { taskId, cursor });
+    const page = await socket.request("zane.task.older", { taskId, cursor });
     const view = this.current;
     if (view?.task.id !== taskId || view.olderCursor !== cursor) return;
     const known = new Set(view.messages.map((message) => message.id));
@@ -91,7 +91,7 @@ class TasksStore {
   }
 
   start(task: StartTask) {
-    return socket.request<{ taskId: string }>("zane.task.start", task);
+    return socket.request("zane.task.start", task);
   }
 
   /** Replies to the open task: a new turn, or more input for the running one. */

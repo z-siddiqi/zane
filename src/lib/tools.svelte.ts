@@ -25,7 +25,7 @@ class ToolsStore {
 
   async fetch(): Promise<void> {
     try {
-      const { tools } = await socket.request<{ tools: Tool[] }>("zane.tools.list");
+      const { tools } = await socket.request("zane.tools.list");
       this.list = tools;
       this.error = null;
     } catch (err) {
@@ -34,7 +34,7 @@ class ToolsStore {
   }
 
   async search(query: string): Promise<Tool[]> {
-    const { tools } = await socket.request<{ tools: Tool[] }>("zane.tools.search", { query });
+    const { tools } = await socket.request("zane.tools.search", { query });
     return tools;
   }
 

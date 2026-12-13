@@ -4,12 +4,11 @@ import { dirname, join, resolve } from "node:path";
 
 import { EVENTS } from "../../../shared/api";
 import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../../shared/schedules";
-import { asRecord, isRecord, type JsonObject } from "../../../shared/json";
+import { asRecord, isRecord } from "../../../shared/json";
 import type { Handlers } from "./rpc/router";
 import type { Engine } from "./engine";
 import { listProjects, readGrants, writeGrants } from "./rpc/projects";
 import type { Tasks } from "./tasks";
-import { getParamString } from "./utils";
 
 // Scheduled tasks. What runs when lives in the agent's grants file, so it travels with the
 // project; when each last ran stays on this Mac. A run is an ordinary task in the agent's folder.
@@ -102,8 +101,8 @@ export function createSchedules(
   }
 
   /** The agent folder a phone named; schedules belong only to agents. */
-  async function agentOf(params: JsonObject): Promise<string> {
-    const path = resolve(getParamString(params, "path"));
+  async function agentOf(given: string): Promise<string> {
+    const path = resolve(given);
     if (!(await agents()).includes(path)) throw new Error("Only agents have schedules.");
     return path;
   }
@@ -165,15 +164,14 @@ export function createSchedules(
     await saveState();
   }
 
-  const handlers: Handlers = {
-    "zane.schedules.list": async (p) => {
-      const agent = await agentOf(p);
+  const handlers = {
+    "zane.schedules.list": async ({ path }) => {
+      const agent = await agentOf(path);
       return { schedules: await Promise.all((await readSchedules(agent)).map((s) => view(agent, s))) };
     },
     /** Adds a schedule, or replaces the one with its id. Its next run counts from now. */
-    "zane.schedules.save": async (p) => {
-      const agent = await agentOf(p);
-      const given = asRecord(p.schedule) ?? {};
+    "zane.schedules.save": async ({ path, schedule: given }) => {
+      const agent = await agentOf(path);
       const schedules = await readSchedules(agent);
       const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
       const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
@@ -188,25 +186,21 @@ export function createSchedules(
       changed(agent);
       return { schedule: await view(agent, schedule) };
     },
-    "zane.schedules.delete": async (p) => {
-      const agent = await agentOf(p);
-      const id = getParamString(p, "id");
+    "zane.schedules.delete": async ({ path, id }) => {
+      const agent = await agentOf(path);
       const state = await history();
       await writeSchedules(agent, (await readSchedules(agent)).filter((s) => s.id !== id));
       delete state[`${agent}#${id}`];
       await saveState();
       changed(agent);
-      return {};
     },
-    "zane.schedules.run": async (p) => {
-      const agent = await agentOf(p);
-      const id = getParamString(p, "id");
+    "zane.schedules.run": async ({ path, id }) => {
+      const agent = await agentOf(path);
       const schedule = (await readSchedules(agent)).find((s) => s.id === id);
       if (!schedule) throw new Error("That schedule is gone.");
       await fire(agent, schedule);
-      return {};
     },
-  };
+  } satisfies Handlers;
 
   return { handlers, tick };
 }
