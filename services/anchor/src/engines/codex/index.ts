@@ -46,15 +46,16 @@ export class CodexEngine implements Engine {
     return { tasks: (page.data ?? []).map((thread) => this.#remember(thread)), nextCursor: page.nextCursor ?? null };
   }
 
-  async openTask(taskId: string) {
+  async openTask(taskId: string, toolsFor: (cwd: string) => Promise<string[] | undefined>) {
+    const { thread } = await requestAppServer<{ thread: Json }>("thread/read", { threadId: taskId, includeTurns: false });
+    const tools = await toolsFor(str(thread.cwd));
     let resumed: Json;
     try {
-      resumed = await resume(taskId);
+      resumed = await resume(taskId, false, tools && toolsOff(tools, await listTools()));
     } catch (err) {
       // A task with no turns yet isn't on disk, so Codex can't resume it; it can still read it.
       if (!(err instanceof Error && /no rollout found/i.test(err.message))) throw err;
-      const read = await requestAppServer<{ thread: Json }>("thread/read", { threadId: taskId, includeTurns: false }).catch(() => Promise.reject(err));
-      return { task: this.#remember(read.thread), options: optionsFrom({}), turns: [], olderCursor: null };
+      return { task: this.#remember(thread), options: optionsFrom({}), turns: [], olderCursor: null };
     }
     const page = await this.#turns(taskId, null);
     const running = page.turns.findLast((turn) => turn.status === "running");
@@ -376,11 +377,14 @@ export class CodexEngine implements Engine {
   }
 }
 
-/** Attaches to live events, retrying while Codex writes the rollout. Request turns for a live snapshot. */
-async function resume(taskId: string, turns = false): Promise<Json> {
+/**
+ * Attaches to live events, retrying while Codex writes the rollout. Request turns for a live snapshot.
+ * `config` only applies if this loads the thread: Codex doesn't store a thread's config with it.
+ */
+async function resume(taskId: string, turns = false, config?: Json): Promise<Json> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await requestAppServer<Json>("thread/resume", { threadId: taskId, excludeTurns: !turns });
+      return await requestAppServer<Json>("thread/resume", { threadId: taskId, excludeTurns: !turns, ...(config ? { config } : {}) });
     } catch (err) {
       const transient = err instanceof Error && /rollout/i.test(err.message) && /empty|failed to read|session metadata/i.test(err.message);
       if (!transient || attempt >= 4) throw err;

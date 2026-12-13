@@ -159,7 +159,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     const backlog: OpenEvent[] = [];
     task.backlog = backlog;
     try {
-      const { task: summary, options, turns, olderCursor } = await engine.openTask(task.task.id);
+      const { task: summary, options, turns, olderCursor } = await engine.openTask(task.task.id, async (cwd) => (await taskContext(cwd)).tools);
       Object.assign(task, { task: summary, options, turns, olderCursor });
     } finally {
       task.backlog = null;

@@ -56,8 +56,11 @@ export type TaskEvent =
 
 export interface Engine {
   listTasks(filter: { path?: string; cursor?: string | null; limit?: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
-  /** Attaches to a task so its events flow, and returns its newest turns. */
-  openTask(taskId: string): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
+  /**
+   * Attaches to a task so its events flow, and returns its newest turns. `toolsFor` gives the tools
+   * a task in that folder may use, reapplied each time since Codex forgets them when it unloads one.
+   */
+  openTask(taskId: string, toolsFor: (cwd: string) => Promise<string[] | undefined>): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
   olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
   /** Starts or steers a turn. The recorded message echoes `clientId` to replace the sending copy. */
