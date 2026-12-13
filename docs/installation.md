@@ -70,6 +70,8 @@ changing `.env`.
 | `zane version` | Print version |
 | `zane help` | Show help |
 
+`doctor` and `version` accept `--json`.
+
 ## Verify
 
 Check that everything is configured correctly:

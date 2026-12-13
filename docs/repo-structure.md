@@ -10,6 +10,7 @@
 ├── services/
 │   ├── anchor/src/               # runs on the Mac
 │   │   ├── index.ts              # picks the engine, starts everything
+│   │   ├── cli/                  # the CLI, run by bin/zane
 │   │   ├── app-server.ts         # connection to the Codex app-server daemon
 │   │   ├── codex-requests.ts     # pending calls and the startup queue
 │   │   ├── engine.ts             # the Engine interface
@@ -35,7 +36,7 @@
 ├── tests/                        # bun test
 ├── migrations/                   # D1 schema
 ├── bin/
-│   ├── zane                      # the CLI
+│   ├── zane                      # CLI launcher and Bun prerequisite check
 │   ├── self-host.sh              # `zane self-host`
 │   └── codex-app-server-smoke.ts # `zane doctor`'s Codex check
 ├── docs/
