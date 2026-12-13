@@ -89,7 +89,7 @@ If your devices are on a trusted private network (e.g., Tailscale, WireGuard, or
 ```
    Phone / Browser
          |
-         | WebSocket (no auth)
+         | WebSocket (shared token)
          ↓
    Anchor (on your Mac)
          |
@@ -101,28 +101,35 @@ If your devices are on a trusted private network (e.g., Tailscale, WireGuard, or
 
 **If you installed via the install script and skipped self-host deployment:**
 
-1. In one terminal, start Anchor:
+1. Let phones on your network connect, with a secret only you know:
+
+   ```bash
+   printf 'ANCHOR_HOST=0.0.0.0\nANCHOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> ~/.zane/.env
+   ```
+
+2. In one terminal, start Anchor:
 
    ```bash
    zane start
    ```
 
-2. In a second terminal, start the web UI:
+3. In a second terminal, start the web UI:
 
    ```bash
    cd ~/.zane && bun dev -- --host 0.0.0.0
    ```
 
-3. Find your Mac's IP address:
+4. Find your Mac's IP address:
 
    ```bash
    ipconfig getifaddr en0
    # or your Tailscale IP: tailscale ip -4
    ```
 
-4. On your phone or tablet, open `http://<your-mac-ip>:5173`.
+5. On your phone or tablet, open `http://<your-mac-ip>:5173`.
 
-5. In Settings, set the Anchor URL to `ws://<your-mac-ip>:8788/ws`.
+6. In Settings, set the Anchor URL to `ws://<your-mac-ip>:8788/ws?token=<ANCHOR_TOKEN>`, using the
+   token from `~/.zane/.env`.
 
 **If you are working from the source repo:**
 
@@ -130,7 +137,7 @@ If your devices are on a trusted private network (e.g., Tailscale, WireGuard, or
 
    ```bash
    cd services/anchor && bun install
-   ANCHOR_ORBIT_URL="" bun run dev
+   ANCHOR_ORBIT_URL="" ANCHOR_HOST=0.0.0.0 ANCHOR_TOKEN=<secret> bun run dev
    ```
 
 2. In a second terminal, start the web UI from the repo root:
@@ -139,7 +146,7 @@ If your devices are on a trusted private network (e.g., Tailscale, WireGuard, or
    bun install && bun dev -- --host 0.0.0.0
    ```
 
-3. Find your IP, then open `http://<your-ip>:5173` on your phone and set the Anchor URL to `ws://<your-ip>:8788/ws` in Settings.
+3. Find your IP, then open `http://<your-ip>:5173` on your phone and set the Anchor URL to `ws://<your-ip>:8788/ws?token=<secret>` in Settings.
 
 Local mode activates automatically when no `AUTH_URL` is configured — no sign-in required.
 
@@ -149,7 +156,7 @@ Local mode activates automatically when no `AUTH_URL` is configured — no sign-
 - **Local development** — testing without Cloudflare deployment
 - **Air-gapped environments** — no external network access
 
-> **Security note:** Local mode has no authentication, and Anchor listens on every network interface. Anyone who can reach port 8788 can start tasks and answer approvals. Only use it on networks you trust (see [security](docs/security.md)).
+> **Security note:** Local mode's only protection is the shared token, sent over plain `ws://`. Anyone who has it can start tasks and answer approvals. Only use it on networks you trust (see [security](docs/security.md)).
 
 ## CLI
 

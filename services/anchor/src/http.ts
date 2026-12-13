@@ -1,15 +1,20 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { hostname } from "node:os";
 
 import { parseJsonMessage } from "../../../shared/json";
 import { codexConnected, connectCodex } from "./app-server";
-import { PORT, ORBIT_URL } from "./config";
+import { HOST, PORT, ORBIT_URL, TOKEN } from "./config";
 import { orbitConnected, sendToOrbit } from "./orbit";
 import type { AnswerClient } from "./rpc/router";
 
 const startedAt = Date.now();
 
+const digest = (text: string) => createHash("sha256").update(text).digest();
+const tokenMatches = (given: string | null) => !!TOKEN && given !== null && timingSafeEqual(digest(given), digest(TOKEN));
+
 export function serveLocal(answerClient: AnswerClient) {
   return Bun.serve({
+    hostname: HOST,
     port: PORT,
     fetch(req, server) {
       const url = new URL(req.url);
@@ -25,7 +30,8 @@ export function serveLocal(answerClient: AnswerClient) {
         });
       }
 
-      if (url.pathname === "/ws/anchor" || url.pathname === "/ws") {
+      if (url.pathname === "/ws") {
+        if (!tokenMatches(url.searchParams.get("token"))) return new Response("Unauthorized", { status: 401 });
         if (server.upgrade(req)) return new Response(null, { status: 101 });
         return new Response("Upgrade required", { status: 426 });
       }

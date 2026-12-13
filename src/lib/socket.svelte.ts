@@ -56,7 +56,7 @@ class SocketStore {
     return this.status === "connected" && this.#socket?.readyState === WebSocket.OPEN;
   }
 
-  /** Same-origin connections to Orbit carry the session cookie; local Anchor needs nothing. */
+  /** Same-origin connections to Orbit carry the session cookie; local Anchor needs `?token=` in the URL. */
   connect(url: string) {
     this.#cleanup();
 

@@ -24,6 +24,8 @@ Requirements:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ANCHOR_PORT` | `8788` | Local HTTP and WebSocket port |
+| `ANCHOR_HOST` | `127.0.0.1` | Where the local server listens; `0.0.0.0` for phones in local mode |
+| `ANCHOR_TOKEN` | _(empty)_ | Local mode's secret, passed as `?token=`. Empty turns the local socket off |
 | `ANCHOR_ORBIT_URL` | _(empty)_ | Orbit's Anchor WebSocket (`wss://…/ws/anchor`). Empty for local mode. |
 | `AUTH_URL` | _(empty)_ | Orbit's URL, for device login |
 | `ZANE_PROJECTS` | _(empty)_ | Project folders, comma separated |
@@ -32,5 +34,5 @@ Requirements:
 
 ## Endpoints
 
-- `ws://localhost:8788/ws`: the Zane API, for phones in local mode
+- `ws://localhost:8788/ws?token=…`: the Zane API, for phones in local mode
 - `GET /health`: `{ status, codex, orbit, uptime, port }`

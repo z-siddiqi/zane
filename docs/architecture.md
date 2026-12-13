@@ -120,5 +120,5 @@ See [api.md](api.md) for every method and event.
 
 ## Local mode
 
-Without Orbit, the web app connects straight to Anchor's WebSocket on port 8788. Use it only on a
-network you trust (see [security.md](security.md)).
+Without Orbit, the web app connects straight to Anchor's WebSocket on port 8788, with
+`ANCHOR_TOKEN` in the URL. Use it only on a network you trust (see [security.md](security.md)).

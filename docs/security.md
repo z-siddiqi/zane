@@ -28,8 +28,11 @@
   settings, not `command/exec`, not config or file-system methods.
 - Anchor decides every task's settings. Approval policy is always `on-request`, and the sandbox is
   at most `workspace-write`. Full disk access is refused whatever a phone asks for.
-- An agent's instructions and tools are read from its folder on disk when a task starts. The phone
-  only says where the task runs.
+- An agent's instructions and tools are read from disk when a task starts. The phone only says
+  where the task runs. Its tools and schedules sit beside its folder, where its tasks can't write.
+- Anchor's local server listens on `127.0.0.1` only, unless `ANCHOR_HOST` says otherwise. Its
+  WebSocket, for local mode, accepts only connections carrying `ANCHOR_TOKEN`, and no one when
+  that isn't set, so neither web pages nor other devices can use it without the token.
 - Photos sent to a task must be files Anchor saved itself (`~/.local/share/zane/uploads`).
 - `zane.images.read` returns images only from the task's folder, Codex's generated images, the
   uploads folder or temporary folders, checked after resolving symlinks.
@@ -53,13 +56,9 @@
 
 ## Known limitations
 
-- **Anchor's local server listens on every network interface, and its WebSocket has no
-  authentication.** `Bun.serve()` is started without a hostname, so port 8788 is reachable from
-  the local network. Anyone who can reach it can use the whole Zane API: list and read tasks,
-  start tasks and answer their approvals, browse folder names, read images in task folders, create
-  agents and add tools. Within the limits above (no full disk access, approvals on request), that
-  is still control of the agent. Use local mode only on networks you trust, and block the port
-  otherwise.
+- Local mode's token is one shared secret, sent in the WebSocket URL over plain `ws://`. Anyone
+  who sees it, or the traffic, can use the whole Zane API. Use local mode only on networks you
+  trust, such as Tailscale.
 - Cloudflare terminates TLS, so Orbit could read the traffic it relays. There's no end-to-end
   encryption between phone and Mac.
 - `~/.zane/credentials.json` holds a 90-day session token in plain text. Anyone who reads it can
@@ -70,7 +69,6 @@
 
 ## Planned
 
-- Bind Anchor to `127.0.0.1` by default, and require a token for local mode.
 - A Settings screen listing signed-in devices, with a way to sign each out.
 - Delete old uploads.
 - Optional end-to-end encryption between phone and Mac.

@@ -270,7 +270,7 @@
         <input
           type="text"
           bind:value={config.url}
-          placeholder={auth.isLocalMode ? "ws://<mac-ip>:8788/ws" : "wss://orbit.example.com/ws/client"}
+          placeholder={auth.isLocalMode ? "ws://<mac-ip>:8788/ws?token=…" : "wss://orbit.example.com/ws/client"}
           disabled={connected || connecting}
           autocomplete="off"
           spellcheck="false"
