@@ -58,12 +58,6 @@ export async function doctor(json: boolean) {
   );
   check(existsSync(join(anchor, "src/index.ts")), "Anchor source");
   check(existsSync(join(anchor, "node_modules/citty")), "Anchor dependencies");
-  const smoke = join(home, "bin/codex-app-server-smoke.ts");
-  if (codex && existsSync(smoke)) {
-    const result = await $`ZANE_SMOKE_TIMEOUT_MS=10000 bun ${smoke}`.quiet().nothrow();
-    check(result.exitCode === 0, "Codex app-server handshake");
-    if (result.exitCode) note(`Run bun ${smoke} for details.`);
-  }
   if (env.ANCHOR_ORBIT_URL) {
     check(true, "ANCHOR_ORBIT_URL configured");
     if (existsSync(credentials)) check(true, "Credentials file");

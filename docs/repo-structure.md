@@ -37,8 +37,7 @@
 ├── migrations/                   # D1 schema
 ├── bin/
 │   ├── zane                      # CLI launcher and Bun prerequisite check
-│   ├── self-host.sh              # `zane self-host`
-│   └── codex-app-server-smoke.ts # `zane doctor`'s Codex check
+│   └── self-host.sh              # `zane self-host`
 ├── docs/
 └── install.sh
 ```
