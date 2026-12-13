@@ -3,7 +3,7 @@ import { socket } from "./socket.svelte";
 
 export { describeRepeat, whenLabel, WEEKDAYS, type Repeat, type Schedule, type ScheduleView, type Weekday } from "../../shared/schedules";
 
-/** An agent's schedules, on the Mac in its schedules.json. */
+/** An agent's schedules, kept on the Mac in its grants file. */
 export const schedules = {
   list: (path: string) => socket.request<{ schedules: ScheduleView[] }>("zane.schedules.list", { path }).then((r) => r.schedules),
   /** Adds a schedule, or replaces the one with its id. */

@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import type { Agent, Project } from "../../../../shared/api";
-import type { JsonObject } from "../../../../shared/json";
+import { isRecord, type JsonObject } from "../../../../shared/json";
 import { getParamString } from "../utils";
 
 /** Project folders from ZANE_PROJECTS (comma separated). Each keeps its brief and agents in `.zane/`. */
@@ -34,13 +34,26 @@ async function subdirs(path: string): Promise<string[]> {
     .sort((a, b) => a.localeCompare(b));
 }
 
-async function readTools(path: string): Promise<string[]> {
+/**
+ * An agent's grants: `<agent>.json` beside its folder, `{ tools, schedules }`. Outside the folder its
+ * tasks may write, so an agent can't change what it's allowed to do.
+ */
+export async function readGrants(agent: string): Promise<JsonObject> {
   try {
-    const tools: unknown = JSON.parse(await readFile(join(path, "tools.json"), "utf8"));
-    return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string") : [];
+    const grants: unknown = JSON.parse(await readFile(`${agent}.json`, "utf8"));
+    return isRecord(grants) ? grants : {};
   } catch {
-    return [];
+    return {};
   }
+}
+
+export async function writeGrants(agent: string, update: Record<string, unknown>): Promise<void> {
+  await writeFile(`${agent}.json`, `${JSON.stringify({ ...(await readGrants(agent)), ...update }, null, 2)}\n`);
+}
+
+async function readTools(path: string): Promise<string[]> {
+  const { tools } = await readGrants(path);
+  return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string") : [];
 }
 
 async function readAgent(path: string): Promise<Agent> {
@@ -92,6 +105,6 @@ export async function createAgent(params: JsonObject) {
   await mkdir(path, { recursive: true });
   const tools = Array.isArray(params?.tools) ? params.tools.filter((tool) => typeof tool === "string") : [];
   await writeFile(join(path, "AGENTS.md"), `# ${name}\n\n${job}\n`);
-  await writeFile(join(path, "tools.json"), `${JSON.stringify(tools)}\n`);
+  await writeGrants(path, { tools });
   return { agent: await readAgent(path) };
 }

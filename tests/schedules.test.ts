@@ -35,7 +35,7 @@ test("a failed history read can be retried without overwriting saved runs", asyn
 
   try {
     const schedule = { id: "daily", name: "Daily", prompt: "Hello", repeat: { type: "daily", time: "09:00" } };
-    await Bun.write(join(path, "schedules.json"), JSON.stringify({ schedules: [schedule] }));
+    await Bun.write(`${path}.json`, JSON.stringify({ schedules: [schedule] }));
     await Bun.write(stateFile, "{");
     const list = () => handlers["zane.schedules.list"]({ path });
     await expect(list()).rejects.toThrow();
@@ -43,6 +43,7 @@ test("a failed history read can be retried without overwriting saved runs", asyn
     expect(await list()).toMatchObject({ schedules: [{ runs: ["saved"] }] });
   } finally {
     await rm(path, { recursive: true });
+    await rm(`${path}.json`, { force: true });
   }
 });
 
@@ -81,5 +82,6 @@ test("edits preserve an in-flight run, but a recreated schedule starts fresh", a
     expect(stopped).toEqual(["run-1"]);
   } finally {
     await rm(path, { recursive: true });
+    await rm(`${path}.json`, { force: true });
   }
 });

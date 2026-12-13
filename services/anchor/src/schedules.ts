@@ -7,11 +7,11 @@ import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../..
 import { asRecord, isRecord, type JsonObject } from "../../../shared/json";
 import type { Handlers } from "./rpc/router";
 import type { Engine } from "./engine";
-import { listProjects } from "./rpc/projects";
+import { listProjects, readGrants, writeGrants } from "./rpc/projects";
 import type { Tasks } from "./tasks";
 import { getParamString } from "./utils";
 
-// Scheduled tasks. What runs when lives in each agent's schedules.json, so it travels with the
+// Scheduled tasks. What runs when lives in the agent's grants file, so it travels with the
 // project; when each last ran stays on this Mac. A run is an ordinary task in the agent's folder.
 
 /** Per schedule: the time its next run is counted from, and its recent runs. */
@@ -39,16 +39,12 @@ function parseSchedule(raw: unknown): Schedule | null {
 }
 
 async function readSchedules(agent: string): Promise<Schedule[]> {
-  try {
-    const file = asRecord(JSON.parse(await readFile(join(agent, "schedules.json"), "utf8")));
-    return (Array.isArray(file?.schedules) ? file.schedules : []).map(parseSchedule).filter((s): s is Schedule => s !== null);
-  } catch {
-    return [];
-  }
+  const { schedules } = await readGrants(agent);
+  return (Array.isArray(schedules) ? schedules : []).map(parseSchedule).filter((s): s is Schedule => s !== null);
 }
 
 async function writeSchedules(agent: string, schedules: Schedule[]): Promise<void> {
-  await writeFile(join(agent, "schedules.json"), `${JSON.stringify({ schedules }, null, 2)}\n`);
+  await writeGrants(agent, { schedules });
 }
 
 async function agentPaths(): Promise<string[]> {

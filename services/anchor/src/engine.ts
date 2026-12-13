@@ -28,7 +28,7 @@ export interface TaskSpec {
   cwd: string;
   /** Project brief plus the agent's role. */
   instructions?: string;
-  /** Names of the only tools the task may use (an agent's tools.json); undefined means every tool. */
+  /** Names of the only tools the task may use (from an agent's grants file); undefined means every tool. */
   tools?: string[];
   /** Names the task, instead of letting the engine title it from the first message. */
   title?: string;

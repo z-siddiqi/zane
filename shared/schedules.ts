@@ -1,4 +1,4 @@
-// Scheduled tasks: an agent's schedules.json, and when each one runs next. The repeat shapes
+// Scheduled tasks: the schedules in an agent's grants file, and when each one runs next. The repeat shapes
 // follow Codex's own ScheduledTaskSchedule, so a schedule reads the same in both.
 
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -10,7 +10,7 @@ export type Repeat =
   | { type: "weekdays"; time: string }
   | { type: "weekly"; days: Weekday[]; time: string };
 
-/** One entry of `<agent>/schedules.json`. */
+/** One schedule in `<agent>.json`. */
 export interface Schedule {
   id: string;
   name: string;

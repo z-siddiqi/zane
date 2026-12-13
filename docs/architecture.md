@@ -66,14 +66,16 @@ project/
 ├── .zane/
 │   ├── PROJECT.md            # brief: its heading names the project; sent to every task in it
 │   └── agents/
-│       └── writer/
-│           ├── AGENTS.md     # heading is the agent's name, first line its job
-│           └── tools.json    # the only tools its tasks may use, e.g. ["gmail", "mac:stripe"]
+│       ├── writer/           # the agent's folder: its tasks work and keep notes here
+│       │   └── AGENTS.md     # heading is the agent's name, first line its job
+│       └── writer.json       # its grants: { "tools": ["gmail", "mac:stripe"], "schedules": [...] }
 └── repo-a/, repo-b/ …        # a project is a repo, or a folder of repos
 ```
 
 A task started in an agent's folder is that agent's task. Anchor reads the brief and tools from
-disk when the task starts, so a phone can't give a task other instructions or tools.
+disk when the task starts, so a phone can't give a task other instructions or tools. Grants sit
+beside the folder rather than in it: an agent's tasks can only write inside its folder, so an
+agent can't give itself more tools, the internet or new schedules.
 
 ## Orbit
 
