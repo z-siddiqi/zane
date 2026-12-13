@@ -33,9 +33,11 @@
 - Anchor's local server listens on `127.0.0.1` only, unless `ANCHOR_HOST` says otherwise. Its
   WebSocket, for local mode, accepts only connections carrying `ANCHOR_TOKEN`, and no one when
   that isn't set, so neither web pages nor other devices can use it without the token.
-- Agents reach Anchor's MCP server with a random token per agent, kept only in memory and in
-  their threads' config, which Codex doesn't write to disk. A call must come from one of that
-  agent's own tasks. Other tasks don't get the server.
+- Agents reach Anchor's MCP server with a random token per agent, held in their threads' config,
+  which Codex doesn't write to disk. Anchor keeps only hashes of each agent's last five tokens
+  (`~/.local/share/zane/agent-tokens.json`), so a turn running across a restart keeps working and
+  an agent that reads the file can't act as another. A call must come from one of that agent's own
+  tasks. Other tasks don't get the server.
 - Photos sent to a task must be files Anchor saved itself (`~/.local/share/zane/uploads`).
 - `zane.images.read` returns images only from the task's folder, Codex's generated images, the
   uploads folder or temporary folders, checked after resolving symlinks.

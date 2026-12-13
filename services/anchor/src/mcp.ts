@@ -1,5 +1,8 @@
-import { randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -7,30 +10,62 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import { EVENTS } from "../../../shared/api";
+import { isRecord } from "../../../shared/json";
 import { PORT } from "./config";
 import type { Engine, ZaneServer } from "./engine";
 
-/**
- * Agents' tokens for Anchor's MCP server, by token. Only in memory: Codex keeps each in its
- * thread's config, which it never writes to disk, so no agent can read another's.
- */
-const agents = new Map<string, string>();
+const TOKENS_FILE = join(homedir(), ".local", "share", "zane", "agent-tokens.json");
+/** Tokens an agent's threads may still hold: a turn running across a restart keeps its old one. */
+const KEEP_TOKENS = 5;
 
-/** Anchor's MCP server as an agent sees it: one token per agent folder. */
-export function zaneServer(agent: string): ZaneServer {
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * Hashes of each agent's recent tokens, by agent folder. Only hashes reach the disk, so an agent
+ * that reads the file can't act as another; the tokens live in threads' config, which Codex keeps
+ * in memory.
+ */
+const saved: Record<string, string[]> = (() => {
+  try {
+    const file: unknown = JSON.parse(readFileSync(TOKENS_FILE, "utf8"));
+    if (!isRecord(file)) return {};
+    return Object.fromEntries(Object.entries(file).map(([agent, hashes]) => [
+      agent, Array.isArray(hashes) ? hashes.filter((h): h is string => typeof h === "string") : [],
+    ]));
+  } catch {
+    return {};
+  }
+})();
+
+/** This run's token for each agent folder. */
+const current = new Map<string, string>();
+
+/** Anchor's MCP server as an agent sees it, with a token for that agent. */
+export async function zaneServer(agent: string): Promise<ZaneServer> {
   const path = resolve(agent);
-  let token = [...agents].find(([, folder]) => folder === path)?.[0];
+  let token = current.get(path);
   if (!token) {
     token = randomBytes(32).toString("hex");
-    agents.set(token, path);
+    current.set(path, token);
+    saved[path] = [hash(token), ...(saved[path] ?? [])].slice(0, KEEP_TOKENS);
+    const temp = `${TOKENS_FILE}.${crypto.randomUUID()}.tmp`;
+    await mkdir(dirname(TOKENS_FILE), { recursive: true });
+    await writeFile(temp, `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 });
+    await rename(temp, TOKENS_FILE);
   }
   return { url: `http://127.0.0.1:${PORT}/mcp`, token };
+}
+
+function agentOf(token: string): string | undefined {
+  const given = hash(token);
+  return Object.keys(saved).find((agent) => saved[agent].includes(given));
 }
 
 /** Answers agents' MCP requests. The token says which agent; Codex says which of its tasks is calling. */
 export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message: unknown) => void) {
   return async (c: Context) => {
-    const agent = agents.get(c.req.header("authorization")?.replace(/^Bearer /, "") ?? "");
+    const token = c.req.header("authorization")?.replace(/^Bearer /, "");
+    const agent = token ? agentOf(token) : undefined;
     if (!agent) return c.json({ error: "Unknown agent" }, 401);
 
     /** The task making a call, which must be one of this agent's. */

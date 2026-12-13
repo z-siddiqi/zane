@@ -120,7 +120,7 @@ export async function taskContext(cwd: string): Promise<{ instructions?: string;
     .filter(Boolean)
     .join("\n\n");
   const agent = project.agents.find((candidate) => candidate.path === path);
-  return { instructions, ...(agent ? { tools: agent.tools, network: agent.tools.includes(INTERNET), zane: zaneServer(path) } : {}) };
+  return { instructions, ...(agent ? { tools: agent.tools, network: agent.tools.includes(INTERNET), zane: await zaneServer(path) } : {}) };
 }
 
 export async function listProjects() {
