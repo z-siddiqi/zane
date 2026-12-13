@@ -1,7 +1,7 @@
 import { ORBIT_URL, FORCE_LOGIN } from "./config";
 import { loadSessionToken } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
-import { connectOrbit, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
+import { connectOrbit, orbitConnected, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
 import { connectCodex, onAppServerMessage } from "./app-server";
 import { CodexEngine } from "./engines/codex";
 import { serveLocal } from "./http";
@@ -21,7 +21,10 @@ const engine = new CodexEngine();
 const tasks = createTasks(engine, broadcast);
 const schedules = createSchedules(tasks, engine, broadcast);
 const answerClient = createRouter({ ...tasks.handlers, ...schedules.handlers });
-const server = serveLocal(answerClient, createMcp(engine, broadcast));
+// Pushes go through Orbit; without it the phone would never hear.
+const cantPush = () => (!ORBIT_URL ? "this Mac runs Zane in local mode, without push"
+  : orbitConnected() ? null : "Anchor isn't connected to Orbit right now");
+const server = serveLocal(answerClient, createMcp(engine, broadcast, cantPush));
 
 if (ORBIT_URL) {
   onAppServerMessage((message) => {

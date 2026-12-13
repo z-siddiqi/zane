@@ -62,7 +62,8 @@ function agentOf(token: string): string | undefined {
 }
 
 /** Answers agents' MCP requests. The token says which agent; Codex says which of its tasks is calling. */
-export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message: unknown) => void) {
+/** `cantPush` says why the phone can't get a push right now, if it can't. */
+export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message: unknown) => void, cantPush: () => string | null) {
   return async (c: Context) => {
     const token = c.req.header("authorization")?.replace(/^Bearer /, "");
     const agent = token ? agentOf(token) : undefined;
@@ -85,6 +86,8 @@ export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message:
       },
     }, async ({ title, text }, extra) => {
       const task = await caller(extra._meta);
+      const why = cantPush();
+      if (why) return { isError: true, content: [{ type: "text", text: `Not sent: ${why}.` }] };
       broadcast({ method: EVENTS.notify, params: { taskId: task.id, title, text } });
       return { content: [{ type: "text", text: "Sent." }] };
     });
