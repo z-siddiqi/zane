@@ -181,7 +181,8 @@ export class OrbitRelay extends DurableObject<Env> {
       return;
     }
     const method = extractMethod(message);
-    if (method === EVENTS.taskWaiting) this.ctx.waitUntil(this.#pushWaiting(asRecord(message.params) ?? {}));
+    if (method === EVENTS.taskWaiting) this.ctx.waitUntil(this.#pushTask("waiting", asRecord(message.params) ?? {}));
+    if (method === EVENTS.notify) this.ctx.waitUntil(this.#pushTask("notify", asRecord(message.params) ?? {}));
     // A task's updates go to the phones that have it open; everything else is for every phone.
     const taskId = method === EVENTS.taskUpdated ? extractTaskId(message) : null;
     if (taskId) this.#sendMany(this.#threadClients.get(taskId), data);
@@ -333,13 +334,13 @@ export class OrbitRelay extends DurableObject<Env> {
     return null;
   }
 
-  /** Tells the user's devices a task is waiting on them. */
-  #pushWaiting(params: Record<string, unknown>): Promise<void> {
+  /** Tells the user's devices about a task: it's waiting on them, or its agent has news. */
+  #pushTask(type: "waiting" | "notify", params: Record<string, unknown>): Promise<void> {
     const taskId = typeof params.taskId === "string" ? params.taskId : "";
     return this.#push({
-      type: "waiting",
-      title: typeof params.title === "string" && params.title ? params.title : "Waiting on you",
-      body: typeof params.text === "string" && params.text ? params.text : "A task needs your answer",
+      type,
+      title: typeof params.title === "string" && params.title ? params.title : type === "waiting" ? "Waiting on you" : "Zane",
+      body: typeof params.text === "string" && params.text ? params.text : type === "waiting" ? "A task needs your answer" : "",
       threadId: taskId,
       actionUrl: taskId ? `/thread/${taskId}` : "/app",
     });

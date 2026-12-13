@@ -1,8 +1,9 @@
 # Zane API
 
 Everything a phone and Anchor say to each other. Phones speak only this API; Codex's own protocol
-stays inside Anchor. The types live in [`shared/api.ts`](../shared/api.ts), which is the source of
-truth if this page and the code ever disagree.
+stays inside Anchor. The types live in [`shared/api.ts`](../shared/api.ts), and each method's params and
+result in [`methods.ts`](../services/anchor/src/rpc/methods.ts) as Zod schemas, which the web app's
+calls are typed from. Those files are the source of truth if this page and the code ever disagree.
 
 ## Wire format
 
@@ -18,8 +19,9 @@ JSON over WebSocket, JSON-RPC style:
 { "method": "zane.task.updated", "params": { … } }
 ```
 
-Any method that isn't listed here gets error `-32601` ("… isn't a Zane method"). A failing method
-returns code `-1` with a message fit to show the user.
+Any method that isn't listed here gets error `-32601` ("… isn't a Zane method"). Params that don't
+match the method's schema get `-32602`, naming the field. A failing method returns code `-1` with
+a message fit to show the user.
 
 ## Tasks
 
@@ -70,6 +72,7 @@ returns code `-1` with a message fit to show the user.
 | `zane.tasks.changed` | `{ task: TaskSummary }` | Every phone |
 | `zane.task.waiting` | `{ taskId, title, text }` | Every phone; Orbit sends a push for it |
 | `zane.account.changed` | | Every phone; read `zane.account` again |
+| `zane.notify` | `{ taskId, title, text }`, from an agent's `notify_user` | Every phone; Orbit sends a push for it |
 
 How a phone applies `zane.task.updated`: replace each message with a matching `id`, append new
 ones at the end, drop the ids in `removed`, and take `state`, `startedAt` and `requests` as given.

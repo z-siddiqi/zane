@@ -33,8 +33,9 @@ Anchor runs on the Mac and is the only part that does work. From the bottom up:
 | Engine | `engine.ts`, `engines/codex/` | The `Engine` interface, and `CodexEngine`, which maps Codex's protocol to Zane's: tasks, messages, requests, answers, plus models, skills, file search and the account. `items.ts` holds the pure translators. |
 | Tasks | `tasks.ts`, `task-state.ts` | The Zane API. Keeps each open task's turns, messages and waiting requests, applies the engine's events, and sends phones batched `zane.task.updated` changes. Enforces policy: no full disk access, photos only from Anchor's uploads folder, and an agent's tools and instructions read from disk. |
 | Local features | `rpc/projects.ts`, `rpc/tools.ts`, `rpc/images.ts`, `rpc/fs.ts` | Projects and agents on disk, ChatGPT tools, photos, folder browsing. |
-| Router | `rpc/router.ts` | The one entry point for phones. Each `zane.*` method maps to a function; anything else is refused, so a phone can never reach Codex directly. |
-| Connections | `http.ts`, `orbit.ts`, `config.ts`, `auth/` | Phones connect directly (`http.ts`, local mode) or through Orbit (`orbit.ts`). `broadcast()` sends an event to both. `auth/` handles device login to Orbit. |
+| Router | `rpc/router.ts`, `rpc/methods.ts` | The one entry point for phones. Each `zane.*` method has a Zod schema for its params and maps to a function that gets them checked; anything else is refused, so a phone can never reach Codex directly. |
+| MCP | `mcp.ts` | Anchor's MCP server for agents, on the official MCP SDK: `notify_user` sends a push. |
+| Connections | `http.ts`, `orbit.ts`, `config.ts`, `auth/` | `http.ts` is a Hono app: `/ws` for phones in local mode, `/mcp` for agents, `/health`. Phones also connect through Orbit (`orbit.ts`). `broadcast()` sends an event to both. `auth/` handles device login to Orbit. |
 
 `index.ts` builds the task and schedule handlers and passes one router to both transports.
 The Codex connection keeps unsent payloads with their pending requests. A timeout or disconnect
@@ -76,6 +77,11 @@ A task started in an agent's folder is that agent's task. Anchor reads the brief
 disk when the task starts, so a phone can't give a task other instructions or tools. Grants sit
 beside the folder rather than in it: an agent's tasks can only write inside its folder, so an
 agent can't give itself more tools, the internet or new schedules.
+
+Agents' tasks also get Anchor's MCP server (`http://127.0.0.1:8788/mcp`) in their thread config,
+with a token for that agent and its tools approved. Anchor checks each call's token against the
+calling thread (`_meta.threadId`), so an agent can act only for its own tasks. Codex keeps thread
+config in memory and drops it when a thread unloads, so Anchor sends it again on every resume.
 
 ## Orbit
 

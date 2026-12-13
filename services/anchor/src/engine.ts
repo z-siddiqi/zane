@@ -30,10 +30,20 @@ export interface TaskSpec {
   instructions?: string;
   /** Names of the only tools the task may use (from an agent's grants file); undefined means every tool. */
   tools?: string[];
+  /** Anchor's MCP server, for agents: where it is and the agent's token. */
+  zane?: ZaneServer;
   /** Names the task, instead of letting the engine title it from the first message. */
   title?: string;
   options: TaskOptions;
 }
+
+export interface ZaneServer {
+  url: string;
+  token: string;
+}
+
+/** What an agent's folder decides about its tasks. */
+export type AgentAccess = Pick<TaskSpec, "tools" | "zane">;
 
 /** A turn's options, plus what only the task's folder decides. */
 export type TurnOptions = TaskOptions & { network: boolean };
@@ -60,7 +70,8 @@ export interface Engine {
    * Attaches to a task so its events flow, and returns its newest turns. `toolsFor` gives the tools
    * a task in that folder may use, reapplied each time since Codex forgets them when it unloads one.
    */
-  openTask(taskId: string, toolsFor: (cwd: string) => Promise<string[] | undefined>): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
+  readTask(taskId: string): Promise<TaskSummary>;
+  openTask(taskId: string, agentFor: (cwd: string) => Promise<AgentAccess>): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
   olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
   /** Starts or steers a turn. The recorded message echoes `clientId` to replace the sending copy. */

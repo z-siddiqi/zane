@@ -23,8 +23,8 @@
 
 ### What a phone can do (Anchor)
 
-- Phones speak only the Zane API. `rpc/router.ts` maps each `zane.*` method to a function and
-  refuses everything else, so no phone can call Codex directly: not `thread/start` with its own
+- Phones speak only the Zane API. `rpc/router.ts` checks each `zane.*` call's params against its
+  schema, maps it to a function and refuses everything else, so no phone can call Codex directly: not `thread/start` with its own
   settings, not `command/exec`, not config or file-system methods.
 - Anchor decides every task's settings. Approval policy is always `on-request`, and the sandbox is
   at most `workspace-write`. Full disk access is refused whatever a phone asks for.
@@ -33,6 +33,9 @@
 - Anchor's local server listens on `127.0.0.1` only, unless `ANCHOR_HOST` says otherwise. Its
   WebSocket, for local mode, accepts only connections carrying `ANCHOR_TOKEN`, and no one when
   that isn't set, so neither web pages nor other devices can use it without the token.
+- Agents reach Anchor's MCP server with a random token per agent, kept only in memory and in
+  their threads' config, which Codex doesn't write to disk. A call must come from one of that
+  agent's own tasks. Other tasks don't get the server.
 - Photos sent to a task must be files Anchor saved itself (`~/.local/share/zane/uploads`).
 - `zane.images.read` returns images only from the task's folder, Codex's generated images, the
   uploads folder or temporary folders, checked after resolving symlinks.

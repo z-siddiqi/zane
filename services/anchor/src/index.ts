@@ -5,6 +5,7 @@ import { connectOrbit, preflightOrbitConnection, sendToOrbit, subscribeToThread 
 import { connectCodex, onAppServerMessage } from "./app-server";
 import { CodexEngine } from "./engines/codex";
 import { serveLocal } from "./http";
+import { createMcp } from "./mcp";
 import { createRouter } from "./rpc/router";
 import { createSchedules, startTicker } from "./schedules";
 import { createTasks } from "./tasks";
@@ -20,7 +21,7 @@ const engine = new CodexEngine();
 const tasks = createTasks(engine, broadcast);
 const schedules = createSchedules(tasks, engine, broadcast);
 const answerClient = createRouter({ ...tasks.handlers, ...schedules.handlers });
-const server = serveLocal(answerClient);
+const server = serveLocal(answerClient, createMcp(engine, broadcast));
 
 if (ORBIT_URL) {
   onAppServerMessage((message) => {

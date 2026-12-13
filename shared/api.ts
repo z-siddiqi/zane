@@ -257,4 +257,6 @@ export const EVENTS = {
   taskDeleted: "zane.task.deleted",
   /** { path }: an agent's schedules or their runs changed; phones showing it read them again. */
   schedulesChanged: "zane.schedules.changed",
+  /** { taskId, title, text }: an agent asked to tell the user something; Orbit sends a push. */
+  notify: "zane.notify",
 } as const;

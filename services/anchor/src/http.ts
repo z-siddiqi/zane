@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { hostname } from "node:os";
 
+import { Hono, type Handler } from "hono";
+import { upgradeWebSocket, websocket } from "hono/bun";
+
 import { parseJsonMessage } from "../../../shared/json";
 import { codexConnected, connectCodex } from "./app-server";
 import { HOST, PORT, ORBIT_URL, TOKEN } from "./config";
@@ -12,35 +15,24 @@ const startedAt = Date.now();
 const digest = (text: string) => createHash("sha256").update(text).digest();
 const tokenMatches = (given: string | null) => !!TOKEN && given !== null && timingSafeEqual(digest(given), digest(TOKEN));
 
-export function serveLocal(answerClient: AnswerClient) {
-  return Bun.serve({
-    hostname: HOST,
+/** Phones on the Mac or the LAN (with the token), agents' MCP calls, and a health check. */
+export function serveLocal(answerClient: AnswerClient, mcp: Handler) {
+  const app = new Hono();
+
+  app.get("/health", (c) => c.json({
+    status: "ok",
+    codex: codexConnected(),
+    orbit: !ORBIT_URL ? "disabled" : orbitConnected() ? "connected" : "disconnected",
+    uptime: Math.floor((Date.now() - startedAt) / 1000),
     port: PORT,
-    fetch(req, server) {
-      const url = new URL(req.url);
+  }));
 
-      if (req.method === "GET" && url.pathname === "/health") {
-        const orbitStatus = !ORBIT_URL ? "disabled" : orbitConnected() ? "connected" : "disconnected";
-        return Response.json({
-          status: "ok",
-          codex: codexConnected(),
-          orbit: orbitStatus,
-          uptime: Math.floor((Date.now() - startedAt) / 1000),
-          port: PORT,
-        });
-      }
-
-      if (url.pathname === "/ws") {
-        if (!tokenMatches(url.searchParams.get("token"))) return new Response("Unauthorized", { status: 401 });
-        if (server.upgrade(req)) return new Response(null, { status: 101 });
-        return new Response("Upgrade required", { status: 426 });
-      }
-
-      return new Response("Not found", { status: 404 });
-    },
-    websocket: {
-      open(ws) {
-        ws.subscribe("phones");
+  app.get(
+    "/ws",
+    (c, next) => (tokenMatches(c.req.query("token") ?? null) ? next() : c.text("Unauthorized", 401)),
+    upgradeWebSocket(() => ({
+      onOpen(_, ws) {
+        ws.raw?.subscribe("phones");
         connectCodex();
         ws.send(JSON.stringify({
           type: "anchor.hello",
@@ -49,9 +41,8 @@ export function serveLocal(answerClient: AnswerClient) {
           platform: process.platform,
         }));
       },
-      message(ws, message) {
-        const text = typeof message === "string" ? message : new TextDecoder().decode(message);
-
+      onMessage({ data }, ws) {
+        const text = typeof data === "string" ? data : new TextDecoder().decode(data as ArrayBuffer);
         const parsed = parseJsonMessage(text);
         if (!parsed) return;
         if (parsed.type === "ping") {
@@ -66,6 +57,10 @@ export function serveLocal(answerClient: AnswerClient) {
           if (reply && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(reply));
         });
       },
-    },
-  });
+    })),
+  );
+
+  app.all("/mcp", mcp);
+
+  return Bun.serve({ hostname: HOST, port: PORT, fetch: app.fetch, websocket });
 }

@@ -14,7 +14,10 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@hono/mcp": "^0.4.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "citty": "^0.2.2",
+    "hono": "^4.13.23",
     "zod": "^4.6.7"
   }
 }

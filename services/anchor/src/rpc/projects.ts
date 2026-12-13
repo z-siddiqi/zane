@@ -3,6 +3,8 @@ import { basename, join, resolve } from "node:path";
 
 import type { Agent, Project } from "../../../../shared/api";
 import { isRecord, type JsonObject } from "../../../../shared/json";
+import type { ZaneServer } from "../engine";
+import { zaneServer } from "../mcp";
 import type { Checked } from "./methods";
 
 /** Project folders from ZANE_PROJECTS (comma separated). Each keeps its brief and agents in `.zane/`. */
@@ -74,9 +76,10 @@ async function readProject(path: string): Promise<Project> {
 
 /**
  * What a task started in `cwd` gets: its project's brief, and if `cwd` is an agent's folder, only
- * that agent's tools. Read from disk, so the phone can't hand a task other instructions or tools.
+ * that agent's tools plus Anchor's MCP server. Read from disk, so the phone can't hand a task other
+ * instructions or tools.
  */
-export async function taskContext(cwd: string): Promise<{ instructions?: string; tools?: string[]; network?: boolean }> {
+export async function taskContext(cwd: string): Promise<{ instructions?: string; tools?: string[]; network?: boolean; zane?: ZaneServer }> {
   const path = resolve(cwd);
   const root = PROJECT_PATHS.find((project) => path === project || path.startsWith(`${project}/`));
   if (!root) return {};
@@ -86,7 +89,7 @@ export async function taskContext(cwd: string): Promise<{ instructions?: string;
     .filter(Boolean)
     .join("\n\n");
   const agent = project.agents.find((candidate) => candidate.path === path);
-  return { instructions, ...(agent ? { tools: agent.tools, network: agent.tools.includes(INTERNET) } : {}) };
+  return { instructions, ...(agent ? { tools: agent.tools, network: agent.tools.includes(INTERNET), zane: zaneServer(path) } : {}) };
 }
 
 export async function listProjects() {

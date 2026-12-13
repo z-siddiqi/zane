@@ -35,4 +35,5 @@ Requirements:
 ## Endpoints
 
 - `ws://localhost:8788/ws?token=…`: the Zane API, for phones in local mode
+- `POST /mcp`: Anchor's MCP server, for agents' tasks only (each with its own token)
 - `GET /health`: `{ status, codex, orbit, uptime, port }`

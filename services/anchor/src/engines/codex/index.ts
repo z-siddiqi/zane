@@ -12,7 +12,7 @@ import {
 } from "../../../../../shared/api";
 import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
 import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
-import type { Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
+import type { AgentAccess, Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
 import { listTools } from "../../rpc/tools";
 import { answerResult, errorNotice, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
 
@@ -46,16 +46,20 @@ export class CodexEngine implements Engine {
     return { tasks: (page.data ?? []).map((thread) => this.#remember(thread)), nextCursor: page.nextCursor ?? null };
   }
 
-  async openTask(taskId: string, toolsFor: (cwd: string) => Promise<string[] | undefined>) {
+  async readTask(taskId: string) {
     const { thread } = await requestAppServer<{ thread: Json }>("thread/read", { threadId: taskId, includeTurns: false });
-    const tools = await toolsFor(str(thread.cwd));
+    return this.#remember(thread);
+  }
+
+  async openTask(taskId: string, agentFor: (cwd: string) => Promise<AgentAccess>) {
+    const task = await this.readTask(taskId);
     let resumed: Json;
     try {
-      resumed = await resume(taskId, false, tools && toolsOff(tools, await listTools()));
+      resumed = await resume(taskId, false, await agentConfig(await agentFor(task.cwd)));
     } catch (err) {
       // A task with no turns yet isn't on disk, so Codex can't resume it; it can still read it.
       if (!(err instanceof Error && /no rollout found/i.test(err.message))) throw err;
-      return { task: this.#remember(thread), options: optionsFrom({}), turns: [], olderCursor: null };
+      return { task, options: optionsFrom({}), turns: [], olderCursor: null };
     }
     const page = await this.#turns(taskId, null);
     const running = page.turns.findLast((turn) => turn.status === "running");
@@ -84,7 +88,7 @@ export class CodexEngine implements Engine {
       ...(spec.instructions ? { developerInstructions: spec.instructions } : {}),
       ...(options.serviceTier !== "default" ? { serviceTier: options.serviceTier } : {}),
       ...(options.personality !== "default" ? { personality: options.personality } : {}),
-      ...(spec.tools ? { config: toolsOff(spec.tools, await listTools()) } : {}),
+      config: await agentConfig(spec),
     });
     const thread = isRecord(started.thread) ? started.thread : {};
     if (spec.title) await requestAppServer("thread/name/set", { threadId: thread.id, name: spec.title });
@@ -391,6 +395,18 @@ async function resume(taskId: string, turns = false, config?: Json): Promise<Jso
       await Bun.sleep(100 * 2 ** attempt);
     }
   }
+}
+
+/**
+ * An agent's thread config: every installed app and Mac MCP server it wasn't given is off, and
+ * Anchor's own MCP server is on. Other tasks get none.
+ */
+async function agentConfig({ tools, zane }: AgentAccess): Promise<Json | undefined> {
+  if (!tools) return undefined;
+  const off = toolsOff(tools, await listTools());
+  if (!zane) return off;
+  const server = { url: zane.url, http_headers: { Authorization: `Bearer ${zane.token}` }, default_tools_approval_mode: "approve" };
+  return { ...off, mcp_servers: { ...(off.mcp_servers as Json), zane: server } };
 }
 
 /** Thread config that switches off every installed app and Mac MCP server an agent wasn't given. */

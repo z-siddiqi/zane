@@ -18,8 +18,9 @@
 │   │   ├── tasks.ts              # task API, policy and batched updates
 │   │   ├── task-state.ts         # applying events and building task views
 │   │   ├── schedules.ts          # recurring tasks and run history
-│   │   ├── rpc/                  # router, projects and agents, tools, photos, folders
-│   │   ├── http.ts               # local HTTP and WebSocket server (local mode)
+│   │   ├── rpc/                  # router, method schemas, projects and agents, tools, photos, folders
+│   │   ├── mcp.ts                # MCP server for agents
+│   │   ├── http.ts               # local server (Hono): phone WebSocket, MCP, health
 │   │   ├── orbit.ts              # outbound connection to Orbit
 │   │   └── auth/                 # device login and saved credentials
 │   └── orbit/src/                # Cloudflare Worker
