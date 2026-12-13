@@ -1,5 +1,5 @@
-import { ORBIT_URL, FORCE_LOGIN, sessionToken, setSessionToken } from "./config";
-import { loadCredentials } from "./auth/credentials";
+import { ORBIT_URL, FORCE_LOGIN } from "./config";
+import { loadSessionToken } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
 import { connectOrbit, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
 import { connectCodex, onAppServerMessage } from "./app-server";
@@ -31,49 +31,30 @@ if (ORBIT_URL) {
 startTicker(schedules.tick);
 connectCodex();
 
-async function startup() {
-  const saved = await loadCredentials();
-  if (saved) setSessionToken(saved.sessionToken);
+console.log(`\nZane Anchor`);
+console.log(`  Local:     http://localhost:${server.port}`);
+console.log(`  WebSocket: ws://localhost:${server.port}/ws`);
+if (ORBIT_URL) void startOrbit();
+else console.log("  Orbit:     disabled (local-only mode)\n");
 
-  const needsLogin = ORBIT_URL && (!sessionToken || FORCE_LOGIN);
-
-  console.log(`\nZane Anchor`);
-  console.log(`  Local:     http://localhost:${server.port}`);
-  console.log(`  WebSocket: ws://localhost:${server.port}/ws`);
-
-  if (needsLogin) {
-    const ok = await deviceLogin();
-    if (!ok) {
-      console.log(`  Orbit:     not connected (login required)`);
-      console.log();
-      return;
-    }
+async function startOrbit() {
+  const saved = FORCE_LOGIN ? null : await loadSessionToken();
+  const token = saved || await deviceLogin();
+  if (!token) {
+    console.log("  Orbit:     not connected (login required)\n");
+    return;
   }
 
-  if (ORBIT_URL) {
-    const preflight = await preflightOrbitConnection();
-    if (!preflight.ok) {
-      if (preflight.kind === "auth") {
-        console.error(`[anchor] Orbit authentication failed: ${preflight.detail}`);
-        console.error("[anchor] Run 'zane login' and then retry 'zane start'.");
-        process.exit(1);
-      }
-      if (preflight.kind === "config") {
-        console.error(`[anchor] Orbit configuration failed: ${preflight.detail}`);
-        console.error("[anchor] Check ANCHOR_ORBIT_URL/AUTH_URL in your .env.");
-        process.exit(1);
-      }
-      console.warn(`[anchor] Orbit preflight warning: ${preflight.detail}`);
-      console.warn("[anchor] Continuing startup; Orbit may reconnect automatically.");
-    }
-
-    console.log(`  Orbit:     ${ORBIT_URL}`);
-  } else {
-    console.log(`  Orbit:     disabled (local-only mode)`);
+  const headers = { authorization: `Bearer ${token}` };
+  const issue = await preflightOrbitConnection(headers);
+  // Exiting here makes launchd restart a healthy local Anchor with the same bad settings.
+  if (issue && issue.kind !== "network") {
+    const fix = issue.kind === "auth" ? "Run 'zane login'" : "Check ANCHOR_ORBIT_URL and AUTH_URL in .env";
+    console.error(`[anchor] Orbit ${issue.kind} failed: ${issue.detail}. ${fix}, then restart Anchor. Local access stays available.`);
+    return;
   }
-  console.log();
+  if (issue) console.warn(`[anchor] Orbit preflight warning: ${issue.detail}. Continuing with automatic reconnect.`);
 
-  connectOrbit(answerClient);
+  console.log(`  Orbit:     ${ORBIT_URL}\n`);
+  connectOrbit(answerClient, headers);
 }
-
-void startup();

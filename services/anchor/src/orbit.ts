@@ -1,24 +1,19 @@
 import { hostname } from "node:os";
 
 import { parseJsonMessage } from "../../../shared/json";
-import { ORBIT_URL, orbitAuthHeaders } from "./config";
+import { ORBIT_URL } from "./config";
 import type { AnswerClient } from "./rpc/router";
-import type { OrbitPreflightResult } from "./types";
 import { extractThreadId } from "./utils";
 
 const anchorInstanceId = crypto.randomUUID();
 const MAX_SUBSCRIBED_THREADS = 1000;
 const subscribedThreads = new Set<string>();
 let orbitSocket: WebSocket | null = null;
-let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
-let heartbeatTimeout: ReturnType<typeof setTimeout> | null = null;
 
-const ORBIT_RECONNECT_BASE_DELAY_MS = 2_000;
-const ORBIT_RECONNECT_MAX_DELAY_MS = 30_000;
-const ORBIT_RECONNECT_JITTER_RATIO = 0.2;
-
-let orbitReconnectAttempts = 0;
-let orbitReconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+interface PreflightIssue {
+  kind: "auth" | "config" | "network";
+  detail: string;
+}
 
 export function orbitConnected(): boolean {
   return orbitSocket?.readyState === WebSocket.OPEN;
@@ -47,97 +42,57 @@ export function subscribeToThread(threadId: string): void {
   sendToOrbit(JSON.stringify({ type: "orbit.subscribe", threadId }));
 }
 
-function startHeartbeat(ws: WebSocket): void {
-  heartbeatInterval = setInterval(() => {
-    if (ws.readyState !== WebSocket.OPEN) return;
-    sendToOrbit(JSON.stringify({ type: "ping" }));
-    heartbeatTimeout = setTimeout(() => ws.close(), 10_000);
-  }, 30_000);
-}
-
-function clearOrbitReconnectTimeout(): void {
-  if (orbitReconnectTimeout) {
-    clearTimeout(orbitReconnectTimeout);
-    orbitReconnectTimeout = null;
-  }
-}
-
-function scheduleOrbitReconnect(reason: string, answerClient: AnswerClient): void {
-  if (orbitReconnectTimeout) return;
-
-  const cappedDelay = Math.min(
-    ORBIT_RECONNECT_BASE_DELAY_MS * 2 ** orbitReconnectAttempts,
-    ORBIT_RECONNECT_MAX_DELAY_MS,
-  );
-  const jitter = Math.floor(cappedDelay * ORBIT_RECONNECT_JITTER_RATIO * Math.random());
-  const delay = cappedDelay + jitter;
-  const attempt = orbitReconnectAttempts + 1;
-  orbitReconnectAttempts = attempt;
-
-  console.warn(`[anchor] reconnecting to orbit in ${delay}ms (${reason}; attempt ${attempt})`);
-  orbitReconnectTimeout = setTimeout(() => {
-    orbitReconnectTimeout = null;
-    connectOrbit(answerClient);
-  }, delay);
-}
-
 function describeCloseEvent(event: CloseEvent): string {
   const reason = event.reason ? ` reason="${event.reason}"` : "";
   return `code=${event.code}${reason} clean=${event.wasClean}`;
 }
 
-export async function preflightOrbitConnection(): Promise<OrbitPreflightResult> {
-  if (!ORBIT_URL) return { ok: true };
-
-  if (!URL.canParse(ORBIT_URL)) {
-    return { ok: false, kind: "config", detail: "invalid ANCHOR_ORBIT_URL" };
+export async function preflightOrbitConnection(headers: Record<string, string>): Promise<PreflightIssue | null> {
+  const url = URL.parse(ORBIT_URL);
+  if (!url || !["ws:", "wss:"].includes(url.protocol) || url.hash || url.username || url.password) {
+    return { kind: "config", detail: "invalid ANCHOR_ORBIT_URL" };
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
-    const res = await fetch(ORBIT_URL.replace(/^ws/, "http"), {
-      headers: orbitAuthHeaders(),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (res.status === 426) return { ok: true };
+    url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(8_000) });
+    if (res.status === 426) return null;
 
     const body = (await res.text().catch(() => "")).trim();
     const detail = body || `HTTP ${res.status}`;
     if (res.status === 401 || res.status === 403) {
-      return { ok: false, kind: "auth", detail };
+      return { kind: "auth", detail };
+    }
+    if (res.status === 408 || res.status === 429) {
+      return { kind: "network", detail };
     }
     if (res.status >= 400 && res.status < 500) {
-      return { ok: false, kind: "config", detail };
+      return { kind: "config", detail };
     }
-    return { ok: false, kind: "network", detail };
+    return { kind: "network", detail };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    return { ok: false, kind: "network", detail };
+    return { kind: "network", detail };
   }
 }
 
-export function connectOrbit(answerClient: AnswerClient): void {
-  if (!ORBIT_URL || orbitSocket) return;
+export function connectOrbit(answerClient: AnswerClient, headers: Record<string, string>, attempt = 0): void {
+  if (orbitSocket) return;
   // Bun's WebSocket can send headers, which keeps the token out of the URL.
-  const ws = new WebSocket(ORBIT_URL, { headers: orbitAuthHeaders() });
+  let ws: WebSocket;
+  try {
+    ws = new WebSocket(ORBIT_URL, { headers });
+  } catch (err) {
+    console.error("[anchor] Cannot open Orbit socket. Check the configuration and restart Anchor.", err);
+    return;
+  }
   orbitSocket = ws;
-  let opened = false;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let heartbeatTimeout: ReturnType<typeof setTimeout> | undefined;
 
   ws.addEventListener("open", () => {
-    if (orbitSocket !== ws) {
-      try {
-        ws.close(1000, "Superseded by newer connection");
-      } catch {
-        // ignore
-      }
-      return;
-    }
-    opened = true;
-    orbitReconnectAttempts = 0;
-    clearOrbitReconnectTimeout();
+    if (orbitSocket !== ws) return ws.close();
+    attempt = 0;
     sendToOrbit(JSON.stringify({
       type: "anchor.hello",
       id: anchorInstanceId,
@@ -146,7 +101,11 @@ export function connectOrbit(answerClient: AnswerClient): void {
       platform: process.platform,
     }));
     console.log("[anchor] connected to orbit");
-    startHeartbeat(ws);
+    heartbeat = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      sendToOrbit(JSON.stringify({ type: "ping" }));
+      heartbeatTimeout = setTimeout(() => ws.close(), 10_000);
+    }, 30_000);
     for (const threadId of subscribedThreads) {
       sendToOrbit(JSON.stringify({ type: "orbit.subscribe", threadId }));
     }
@@ -156,8 +115,7 @@ export function connectOrbit(answerClient: AnswerClient): void {
     if (orbitSocket !== ws) return;
     const text = typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data as ArrayBuffer);
     if (text === '{"type":"pong"}') {
-      if (heartbeatTimeout) clearTimeout(heartbeatTimeout);
-      heartbeatTimeout = null;
+      clearTimeout(heartbeatTimeout);
       return;
     }
 
@@ -173,11 +131,13 @@ export function connectOrbit(answerClient: AnswerClient): void {
   function disconnected(reason: string) {
     if (orbitSocket !== ws) return;
     orbitSocket = null;
-    if (heartbeatInterval) clearInterval(heartbeatInterval);
-    if (heartbeatTimeout) clearTimeout(heartbeatTimeout);
-    heartbeatInterval = null;
-    heartbeatTimeout = null;
-    scheduleOrbitReconnect(opened ? reason : `before handshake: ${reason}`, answerClient);
+    clearInterval(heartbeat);
+    clearTimeout(heartbeatTimeout);
+
+    const backoff = Math.min(2_000 * 2 ** attempt, 30_000);
+    const delay = backoff + Math.floor(backoff * 0.2 * Math.random());
+    console.warn(`[anchor] reconnecting to orbit in ${delay}ms (${reason}; attempt ${attempt + 1})`);
+    setTimeout(() => connectOrbit(answerClient, headers, attempt + 1), delay);
   }
 
   ws.addEventListener("close", (event) => disconnected(describeCloseEvent(event)));

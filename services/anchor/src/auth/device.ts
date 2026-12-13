@@ -1,5 +1,5 @@
-import { AUTH_URL, setSessionToken } from "../config";
-import { saveCredentials } from "./credentials";
+import { AUTH_URL } from "../config";
+import { saveSessionToken } from "./credentials";
 
 // Must match ANCHOR_CLIENT_ID in Orbit.
 const CLIENT_ID = "zane-anchor";
@@ -8,7 +8,6 @@ const GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 interface DeviceCodeResponse {
   device_code: string;
   user_code: string;
-  verification_uri: string;
   verification_uri_complete: string;
   expires_in: number;
   interval: number;
@@ -16,15 +15,15 @@ interface DeviceCodeResponse {
 
 interface TokenResponse {
   access_token?: string;
-  error?: "authorization_pending" | "slow_down" | "expired_token" | "access_denied" | string;
+  error?: string;
   error_description?: string;
 }
 
 /** Device login (RFC 8628): the user approves a code on their phone, and Anchor gets a session. */
-export async function deviceLogin(): Promise<boolean> {
+export async function deviceLogin(): Promise<string | null> {
   if (!AUTH_URL) {
     console.error("[anchor] AUTH_URL is required for device login");
-    return false;
+    return null;
   }
 
   const post = (path: string, body: Record<string, string>) =>
@@ -40,7 +39,7 @@ export async function deviceLogin(): Promise<boolean> {
     const codeRes = await post("/device/code", { client_id: CLIENT_ID });
     if (!codeRes.ok) {
       console.error(`[anchor] failed to request device code (${codeRes.status})`);
-      return false;
+      return null;
     }
     const code = (await codeRes.json()) as DeviceCodeResponse;
 
@@ -63,10 +62,10 @@ export async function deviceLogin(): Promise<boolean> {
       const data = (await res.json().catch(() => ({}))) as TokenResponse;
 
       if (data.access_token) {
-        setSessionToken(data.access_token);
-        await saveCredentials({ sessionToken: data.access_token });
-        console.log("  \x1b[32mApproved!\x1b[0m Credentials saved.\n");
-        return true;
+        const saved = await saveSessionToken(data.access_token);
+        if (!saved && import.meta.main) return null;
+        console.log(saved ? "  Approved! Credentials saved." : "  Approved for this session only.");
+        return data.access_token;
       }
       if (data.error === "authorization_pending") continue;
       if (data.error === "slow_down") {
@@ -74,13 +73,19 @@ export async function deviceLogin(): Promise<boolean> {
         continue;
       }
       console.error(`  ${data.error_description ?? data.error ?? `Login failed (${res.status}).`} Run 'zane login' to try again.`);
-      return false;
+      return null;
     }
 
     console.error("  Timed out. Run 'zane login' to try again.");
-    return false;
+    return null;
   } catch (err) {
     console.error("[anchor] device login failed", err);
-    return false;
+    return null;
   }
+}
+
+// A running Anchor already owns the local port. Login only updates its credentials.
+if (import.meta.main) {
+  if (await deviceLogin()) console.log("Restart Anchor to use the new credentials.");
+  else process.exitCode = 1;
 }

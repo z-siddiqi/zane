@@ -1,25 +1,21 @@
-import type { Credentials } from "../types";
+import { chmod } from "node:fs/promises";
+
 import { CREDENTIALS_FILE } from "../config";
 
-export async function loadCredentials(): Promise<Credentials | null> {
+export async function loadSessionToken(): Promise<string | null> {
   if (!CREDENTIALS_FILE) return null;
-  try {
-    const text = await Bun.file(CREDENTIALS_FILE).text();
-    const data = JSON.parse(text) as Partial<Credentials>;
-    if (data.sessionToken) return { sessionToken: data.sessionToken };
-  } catch {
-    // File doesn't exist or is invalid
-  }
-  return null;
+  const saved = await Bun.file(CREDENTIALS_FILE).json().catch(() => null);
+  return typeof saved?.sessionToken === "string" ? saved.sessionToken : null;
 }
 
-export async function saveCredentials(creds: Credentials): Promise<void> {
-  if (!CREDENTIALS_FILE) return;
+export async function saveSessionToken(sessionToken: string): Promise<boolean> {
+  if (!CREDENTIALS_FILE) return false;
   try {
-    await Bun.write(CREDENTIALS_FILE, JSON.stringify(creds, null, 2) + "\n");
-    const { chmod } = await import("node:fs/promises");
+    await Bun.write(CREDENTIALS_FILE, JSON.stringify({ sessionToken }, null, 2) + "\n");
     await chmod(CREDENTIALS_FILE, 0o600);
+    return true;
   } catch (err) {
     console.warn("[anchor] could not save credentials", err);
+    return false;
   }
 }

@@ -59,7 +59,8 @@ resolve_origin_branch() {
 
 # ── Commands ────────────────────────────────────
 
-cmd_start() {
+cmd_anchor() {
+  local entry="$ANCHOR_DIR/src/$1"
   if ! command -v bun &>/dev/null; then
     echo "Error: bun is not installed. Run 'zane doctor' for details."
     exit 1
@@ -70,31 +71,12 @@ cmd_start() {
     exit 1
   fi
 
-  if [[ ! -f "$ANCHOR_DIR/src/index.ts" ]]; then
+  if [[ ! -f "$entry" ]]; then
     echo "Error: Anchor service not found at $ANCHOR_DIR"
     exit 1
   fi
 
-  ZANE_CREDENTIALS_FILE="$CREDENTIALS_FILE" exec bun --env-file "$ENV_FILE" "$ANCHOR_DIR/src/index.ts"
-}
-
-cmd_login() {
-  if ! command -v bun &>/dev/null; then
-    echo "Error: bun is not installed. Run 'zane doctor' for details."
-    exit 1
-  fi
-
-  if [[ ! -f "$ENV_FILE" ]]; then
-    echo "Error: $ENV_FILE not found. Run the install script first."
-    exit 1
-  fi
-
-  if [[ ! -f "$ANCHOR_DIR/src/index.ts" ]]; then
-    echo "Error: Anchor service not found at $ANCHOR_DIR"
-    exit 1
-  fi
-
-  ZANE_FORCE_LOGIN=1 ZANE_CREDENTIALS_FILE="$CREDENTIALS_FILE" exec bun --env-file "$ENV_FILE" "$ANCHOR_DIR/src/index.ts"
+  ZANE_CREDENTIALS_FILE="$CREDENTIALS_FILE" exec bun --env-file "$ENV_FILE" "$entry"
 }
 
 cmd_doctor() {
@@ -370,7 +352,7 @@ cmd_help() {
   echo ""
   echo "Commands:"
   echo "  start       Start the anchor service"
-  echo "  login       Re-authenticate with the web app"
+  echo "  login       Refresh credentials, then restart Anchor to use them"
   echo "  doctor      Check prerequisites and configuration"
   echo "  config      Open .env in your editor"
   echo "  update      Pull latest code and reinstall dependencies"
@@ -384,8 +366,8 @@ cmd_help() {
 # ── Main ────────────────────────────────────────
 
 case "${1:-help}" in
-  start)      cmd_start ;;
-  login)      cmd_login ;;
+  start)      cmd_anchor index.ts ;;
+  login)      cmd_anchor auth/device.ts ;;
   doctor)     cmd_doctor ;;
   config)     cmd_config ;;
   update)     cmd_update ;;

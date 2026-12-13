@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 
 import { parseJsonMessage } from "../../../shared/json";
-import { codexStatus, connectCodex } from "./app-server";
+import { codexConnected, connectCodex } from "./app-server";
 import { PORT, ORBIT_URL } from "./config";
 import { orbitConnected, sendToOrbit } from "./orbit";
 import type { AnswerClient } from "./rpc/router";
@@ -18,7 +18,7 @@ export function serveLocal(answerClient: AnswerClient) {
         const orbitStatus = !ORBIT_URL ? "disabled" : orbitConnected() ? "connected" : "disconnected";
         return Response.json({
           status: "ok",
-          codex: codexStatus().connected,
+          codex: codexConnected(),
           orbit: orbitStatus,
           uptime: Math.floor((Date.now() - startedAt) / 1000),
           port: PORT,

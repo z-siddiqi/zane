@@ -26,8 +26,8 @@ export function onAppServerMessage(listener: Listener): void {
   listeners.push(listener);
 }
 
-export function codexStatus(): { connected: boolean } {
-  return { connected: ready };
+export function codexConnected(): boolean {
+  return ready;
 }
 
 export function requestAppServer<T>(method: string, params: unknown = {}): Promise<T> {
