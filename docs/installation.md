@@ -89,6 +89,17 @@ zane update
 
 This discards local changes in `~/.zane`, pulls the latest code, reinstalls dependencies, and redeploys Orbit when self-host settings are present. Restart `zane start` afterwards.
 
+**From before v1.1.0:** an agent's tools and schedules moved out of its folder, where its tasks could
+change them. For each agent, move `tools.json` and `schedules.json` from
+`<project>/.zane/agents/<agent>/` into one file beside the folder, `<project>/.zane/agents/<agent>.json`:
+
+```json
+{ "tools": ["internet"], "schedules": [] }
+```
+
+Until then the agent has no tools or schedules. Local mode also needs `ANCHOR_TOKEN` now, and listens
+only on `127.0.0.1` unless `ANCHOR_HOST` is set; see [local mode](../README.md#local-mode-no-cloudflare).
+
 ## Self-hosting
 
 To deploy the entire stack to your own Cloudflare account:
