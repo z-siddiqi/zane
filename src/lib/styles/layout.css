@@ -18,3 +18,61 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Pill buttons, inputs and alerts for the pages outside the app. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 52px;
+  padding: 0 var(--space-xl);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button.secondary {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.button.small {
+  min-height: var(--touch);
+  padding: 0 18px;
+  font-size: var(--text-base);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.field {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--space-md);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+}
+
+.field:focus {
+  border-color: var(--muted);
+}
+
+.alert {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--red-surface);
+  color: var(--red);
+  font-size: var(--text-md);
+}

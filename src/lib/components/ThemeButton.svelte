@@ -10,12 +10,15 @@
 
 <style>
   button {
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-xs) var(--space-sm);
+    width: var(--touch);
+    height: var(--touch);
+    flex-shrink: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--surface);
     color: var(--text);
-    font: var(--text-md)/1 var(--font-mono);
+    font-size: var(--text-xl);
+    line-height: 1;
     cursor: pointer;
   }
 </style>

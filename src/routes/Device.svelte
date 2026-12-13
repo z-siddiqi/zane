@@ -1,151 +1,73 @@
 <script lang="ts">
   import { auth } from "../lib/auth.svelte";
+  import AuthShell from "../lib/components/AuthShell.svelte";
 
-  let userCode = $state(formatInput(new URLSearchParams(location.search).get("user_code") ?? ""));
+  /** XXXX-XXXX, as `zane start` prints it. */
+  const format = (value: string) => value.replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 8).replace(/^(.{4})(?=.)/, "$1-");
+
+  let userCode = $state(format(new URLSearchParams(location.search).get("user_code") ?? ""));
   let success = $state(false);
 
-  async function handleAuthorise(e: SubmitEvent) {
-    e.preventDefault();
+  async function connect(event: SubmitEvent) {
+    event.preventDefault();
     if (await auth.approveDevice(userCode)) {
       success = true;
       setTimeout(() => (window.location.href = "/app"), 1500);
     }
   }
-
-  function formatInput(value: string): string {
-    const clean = value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 8);
-    if (clean.length > 4) {
-      return `${clean.slice(0, 4)}-${clean.slice(4)}`;
-    }
-    return clean;
-  }
-
-  function handleInput(e: Event) {
-    const input = e.target as HTMLInputElement;
-    userCode = formatInput(input.value);
-    input.value = userCode;
-  }
 </script>
 
-<div class="device-shell stack">
-  <div class="device-card stack">
-    {#if success}
-      <div class="check">✓</div>
-      <div class="title">Device authorised</div>
-      <div class="subtitle">Your anchor is now connected. You can close this page.</div>
-    {:else}
-      <div class="title">Connect anchor</div>
-      <div class="subtitle">Enter the code shown in your terminal.</div>
+<svelte:head>
+  <title>Connect your Mac — Zane</title>
+</svelte:head>
 
+<AuthShell>
+  {#if success}
+    <hgroup>
+      <h1>Mac connected</h1>
+      <p>Opening Zane…</p>
+    </hgroup>
+  {:else}
+    <hgroup>
+      <h1>Connect your Mac</h1>
+      <p>Enter the code <code>zane start</code> shows in your terminal.</p>
+    </hgroup>
+    <form class="stack" onsubmit={connect}>
       {#if auth.error}
-        <div class="error">{auth.error}</div>
+        <div class="alert" role="alert">{auth.error}</div>
       {/if}
-
-      <form class="form stack" onsubmit={handleAuthorise}>
-        <input
-          type="text"
-          class="code-input"
-          placeholder="XXXX-XXXX"
-          value={userCode}
-          oninput={handleInput}
-          maxlength="9"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <button
-          type="submit"
-          class="primary"
-          disabled={auth.busy || userCode.replace(/-/g, "").length !== 8}
-        >
-          {auth.busy ? "Authorising..." : "Authorise"}
-        </button>
-      </form>
-    {/if}
-  </div>
-</div>
+      <input
+        class="field"
+        placeholder="XXXX-XXXX"
+        aria-label="Code"
+        bind:value={() => userCode, (value) => (userCode = format(value))}
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button class="button" type="submit" disabled={auth.busy || userCode.length !== 9}>
+        {auth.busy ? "Connecting..." : "Connect"}
+      </button>
+    </form>
+  {/if}
+</AuthShell>
 
 <style>
-  .device-shell {
-    min-height: 100vh;
-    background: var(--bg);
+  form {
+    --stack-gap: 10px;
+  }
+
+  code {
     color: var(--text);
     font-family: var(--font-mono);
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-xl) var(--space-md);
-    --stack-gap: 0;
+    font-size: 0.9em;
   }
 
-  .device-card {
-    width: 100%;
-    max-width: 400px;
-    padding: var(--space-lg);
-    --stack-gap: var(--space-md);
-    text-align: center;
-  }
-
-  .check {
-    font-size: 2rem;
-    color: var(--green);
-  }
-
-  .title {
-    font-size: var(--text-xl);
-    font-weight: 600;
-  }
-
-  .subtitle {
-    color: var(--muted);
-    font-size: var(--text-md);
-  }
-
-  .error {
-    padding: var(--space-sm);
-    border-radius: var(--radius-sm);
-    background: var(--red-surface);
-    color: var(--red);
-    font-size: var(--text-md);
-  }
-
-  .form {
-    --stack-gap: var(--space-md);
-  }
-
-  .code-input {
-    padding: var(--space-md);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    color: var(--text);
+  .field {
+    min-height: 64px;
     font-family: var(--font-mono);
-    font-size: var(--text-xl);
+    font-size: 1.75rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
     text-align: center;
-    letter-spacing: 0.15em;
-    outline: none;
-  }
-
-  .code-input:focus {
-    border-color: var(--green);
-  }
-
-  .code-input::placeholder {
-    color: var(--muted);
-    letter-spacing: 0.15em;
-  }
-
-  button.primary {
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--green);
-    color: var(--bg);
-    font-family: var(--font-mono);
-    font-size: var(--text-md);
-    cursor: pointer;
-  }
-
-  button.primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 </style>
