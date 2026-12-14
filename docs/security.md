@@ -30,6 +30,8 @@
   at most `workspace-write`. Full disk access is refused whatever a phone asks for.
 - An agent's instructions and tools are read from disk when a task starts. The phone only says
   where the task runs. Its tools and schedules sit beside its folder, where its tasks can't write.
+- An agent without the Internet tool has no network in its sandbox and Codex's web search off,
+  since that search runs on OpenAI's side rather than in the sandbox.
 - Anchor's local server listens on `127.0.0.1` only, unless `ANCHOR_HOST` says otherwise. Its
   WebSocket, for local mode, accepts only connections carrying `ANCHOR_TOKEN`, and no one when
   that isn't set, so neither web pages nor other devices can use it without the token.

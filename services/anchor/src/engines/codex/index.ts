@@ -13,6 +13,7 @@ import {
 import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
 import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
 import type { AgentAccess, Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
+import { INTERNET } from "../../rpc/projects";
 import { listTools } from "../../rpc/tools";
 import { answerResult, errorNotice, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
 
@@ -403,7 +404,8 @@ async function resume(taskId: string, turns = false, config?: Json): Promise<Jso
  */
 async function agentConfig({ tools, zane }: AgentAccess): Promise<Json | undefined> {
   if (!tools) return undefined;
-  const off = toolsOff(tools, await listTools());
+  // Codex's web search runs on OpenAI's side, past the sandbox, so the Internet tool must gate it too.
+  const off: Json = { ...toolsOff(tools, await listTools()), ...(tools.includes(INTERNET) ? {} : { web_search: "disabled" }) };
   if (!zane) return off;
   // Long enough for delegate_task's wait, which ends before this.
   const server = { url: zane.url, http_headers: { Authorization: `Bearer ${zane.token}` }, default_tools_approval_mode: "approve", tool_timeout_sec: 900 };
