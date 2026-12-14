@@ -67,7 +67,10 @@ function macTool(server: McpServerStatus): InstalledTool {
   return {
     name: `mac:${server.name}`,
     displayName: title,
-    description: signIn ? `Sign in: ${signIn}` : server.toolsError ? "Couldn't start" : `${count} tool${count === 1 ? "" : "s"}`,
+    description: signIn ? `Sign in: ${signIn}`
+      : server.toolsError ? "Couldn't start"
+      : !server.serverInfo ? "Off until granted"
+      : `${count} tool${count === 1 ? "" : "s"}`,
     logoUrl: null,
     installed: true,
     ready: !signIn && !server.toolsError && count > 0,
