@@ -34,6 +34,6 @@ test("an agent's task gets only its tools", () => {
   const tools = [tool("gmail", ["app_gmail"]), tool("stripe", ["app_stripe"]), tool("mac:stripe", [], "stripe"), tool("mac:paper", [], "paper")];
   expect(toolsOff(["gmail", "mac:stripe"], { tools, appIds: ["app_gmail", "app_stripe", "app_sites"] })).toEqual({
     apps: { app_stripe: { enabled: false }, app_sites: { enabled: false } },
-    mcp_servers: { paper: { enabled: false } },
+    mcp_servers: { paper: { enabled: false }, stripe: { enabled: true } },
   });
 });

@@ -405,21 +405,27 @@ async function resume(taskId: string, turns = false, config?: Json): Promise<Jso
 async function agentConfig({ tools, zane }: AgentAccess): Promise<Json | undefined> {
   if (!tools) return undefined;
   // Codex's web search runs on OpenAI's side, past the sandbox, so the Internet tool must gate it too.
-  const off: Json = { ...toolsOff(tools, await listTools()), ...(tools.includes(INTERNET) ? {} : { web_search: "disabled" }) };
+  const off: Json = { ...toolsOff(tools, await listTools()), web_search: tools.includes(INTERNET) ? "cached" : "disabled" };
   if (!zane) return off;
   // Long enough for delegate_task's wait, which ends before this.
   const server = { url: zane.url, http_headers: { Authorization: `Bearer ${zane.token}` }, default_tools_approval_mode: "approve", tool_timeout_sec: 900 };
   return { ...off, mcp_servers: { ...(off.mcp_servers as Json), zane: server } };
 }
 
-/** Thread config that switches off every installed app and Mac MCP server an agent wasn't given. */
+/**
+ * Thread config that switches off every installed app and Mac MCP server an agent wasn't given, and
+ * on the Mac servers it was: they're off in Codex's config, so other tasks never get them.
+ */
 export function toolsOff(allowed: string[], { tools, appIds }: Awaited<ReturnType<typeof listTools>>): Json {
   const given = tools.filter((tool) => allowed.includes(tool.name));
   const keep = new Set(given.flatMap((tool) => tool.appIds));
   const off = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { enabled: false }]));
   return {
     apps: off(appIds.filter((id) => !keep.has(id))),
-    mcp_servers: off(tools.flatMap((tool) => (tool.mcpServer && !given.includes(tool) ? [tool.mcpServer] : []))),
+    mcp_servers: {
+      ...off(tools.flatMap((tool) => (tool.mcpServer && !given.includes(tool) ? [tool.mcpServer] : []))),
+      ...Object.fromEntries(allowed.filter((name) => name.startsWith("mac:")).map((name) => [name.slice(4), { enabled: true }])),
+    },
   };
 }
 
