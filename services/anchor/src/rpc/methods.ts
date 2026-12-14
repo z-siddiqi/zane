@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AccountView, Agent, FolderList, Message, ModelOption, Project, Skill, TaskSummary, TaskView, Tool, Wakeup } from "../../../../shared/api";
+import type { AccountView, Agent, Delegations, FolderList, Message, ModelOption, Project, Skill, TaskSummary, TaskView, Tool, Wakeup } from "../../../../shared/api";
 import type { ScheduleView } from "../../../../shared/schedules";
 
 // The Zane API: each method's params, checked before any handler runs, and what it returns. The
@@ -48,6 +48,7 @@ export const methods = {
   "zane.schedules.run": agent.extend({ id: text }),
   "zane.wakeups.list": taskId,
   "zane.wakeups.cancel": taskId.extend({ id: text }),
+  "zane.delegations.get": taskId,
   "zane.folders.list": z.object({ path: z.string().trim().optional() }),
   "zane.projects.list": z.object({}),
   "zane.agents.create": z.object({ project: text, name: text, job: text, tools: z.array(z.string()).default([]) }),
@@ -78,6 +79,7 @@ export interface Results {
   "zane.schedules.run": void;
   "zane.wakeups.list": { wakeups: Wakeup[] };
   "zane.wakeups.cancel": void;
+  "zane.delegations.get": Delegations;
   "zane.folders.list": FolderList;
   "zane.projects.list": { projects: Project[] };
   "zane.agents.create": { agent: Agent };

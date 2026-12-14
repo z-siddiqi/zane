@@ -118,6 +118,11 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     }
   }
 
+  async function lastReply(taskId: string): Promise<string> {
+    const { turns } = await load(taskId);
+    return turns.flatMap((turn) => turn.messages).findLast((m) => m.role === "assistant" && !m.kind)?.text ?? "";
+  }
+
   async function older(taskId: string, cursor: string): Promise<{ messages: Message[]; olderCursor: string | null }> {
     // Each phone pages independently. Only the live window belongs in the shared cache.
     const page = await engine.olderTurns(taskId, cursor);
@@ -226,7 +231,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     }, FLUSH_MS);
   }
 
-  return { handlers, start, send };
+  return { handlers, start, send, lastReply };
 }
 
 export type Tasks = ReturnType<typeof createTasks>;

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { hostname } from "node:os";
 
+import type { Server } from "bun";
 import { Hono, type Handler } from "hono";
 import { upgradeWebSocket, websocket } from "hono/bun";
 
@@ -60,7 +61,11 @@ export function serveLocal(answerClient: AnswerClient, mcp: Handler) {
     })),
   );
 
-  app.all("/mcp", mcp);
+  // A delegated task can take minutes; Bun would close the quiet request after 10 seconds.
+  app.all("/mcp", (c, next) => {
+    (c.env as Server<undefined> | undefined)?.timeout(c.req.raw, 0);
+    return mcp(c, next);
+  });
 
   return Bun.serve({ hostname: HOST, port: PORT, fetch: app.fetch, websocket });
 }

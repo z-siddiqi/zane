@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -10,6 +10,7 @@ import { EVENTS } from "../../../shared/api";
 import { whenLabel } from "../../../shared/schedules";
 import { PORT } from "./config";
 import { zaneDb } from "./db";
+import type { Delegation } from "./delegation";
 import type { Engine, ZaneServer } from "./engine";
 import { readZaneTools } from "./rpc/projects";
 import type { Wakeups } from "./wakeups";
@@ -48,12 +49,13 @@ interface McpDeps {
   /** Why the phone can't get a push right now, if it can't. */
   cantPush: () => string | null;
   wakeups: Pick<Wakeups, "add" | "list" | "cancel">;
+  delegation: Delegation;
 }
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 
 /** Answers agents' MCP requests. The token says which agent; Codex says which of its tasks is calling. */
-export function createMcp({ engine, broadcast, cantPush, wakeups }: McpDeps) {
+export function createMcp({ engine, broadcast, cantPush, wakeups, delegation }: McpDeps) {
   return async (c: Context) => {
     const token = c.req.header("authorization")?.replace(/^Bearer /, "");
     const agent = token ? agentOf(token) : undefined;
@@ -116,6 +118,33 @@ export function createMcp({ engine, broadcast, cantPush, wakeups }: McpDeps) {
         const task = await caller(extra._meta);
         await wakeups.cancel(task.id, id);
         return text("Cancelled.");
+      });
+    }
+
+    const delegates = await delegation.delegatesOf(agent);
+    if (delegates.length) {
+      server.registerTool("list_agents", {
+        description: "The agents you can hand work to with delegate_task.",
+      }, async () => text(delegates.map((a) => `${basename(a.path)}: ${a.name}, ${a.job}`).join("\n")));
+
+      server.registerTool("delegate_task", {
+        description: "Hand work to another agent, which does it in its own task with its own tools, and wait for its "
+          + "reply. The user sees that task too. If it takes long, you're told to call wait_for_task.",
+        inputSchema: {
+          agent: z.string().trim().min(1).describe("Its id from list_agents."),
+          prompt: z.string().trim().min(1).max(4_000).describe("What to do, with everything it needs to know."),
+        },
+      }, async ({ agent: to, prompt }, extra) => {
+        const task = await caller(extra._meta);
+        return text(await delegation.delegate({ agent, taskId: task.id }, to, prompt, extra.signal));
+      });
+
+      server.registerTool("wait_for_task", {
+        description: "Keep waiting for a task you delegated, and get its reply when it's done.",
+        inputSchema: { taskId: z.string().trim().min(1) },
+      }, async ({ taskId }, extra) => {
+        await caller(extra._meta);
+        return text(await delegation.waitFor(agent, taskId, extra.signal));
       });
     }
 

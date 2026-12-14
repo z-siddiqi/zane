@@ -135,6 +135,19 @@ export interface StartTask {
 }
 
 /** A task's agent asked to continue it later: at `at`, `note` arrives in it as a new message. */
+/** A task linked to this one by delegation, and the agent it belongs to. */
+export interface LinkedTask {
+  taskId: string;
+  agent: string;
+}
+
+export interface Delegations {
+  /** The task that delegated this one. */
+  from: LinkedTask | null;
+  /** Tasks this one delegated that are still working or waiting on the user. */
+  active: (LinkedTask & { state: TaskState })[];
+}
+
 export interface Wakeup {
   id: string;
   /** Unix ms. */
@@ -269,4 +282,6 @@ export const EVENTS = {
   notify: "zane.notify",
   /** { taskId }: a task's wake-ups changed; phones showing it read them again. */
   wakeupsChanged: "zane.wakeups.changed",
+  /** { taskId }: the task delegated something; phones showing it read its delegations again. */
+  delegationsChanged: "zane.delegations.changed",
 } as const;

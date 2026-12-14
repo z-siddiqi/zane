@@ -38,6 +38,7 @@ a message fit to show the user.
 | `zane.task.files` | `{ taskId, query }` | `{ files: string[] }`: paths in the task's folder matching `query`. |
 | `zane.wakeups.list` | `{ taskId }` | `{ wakeups: Wakeup[] }`: `{ id, at, note }`, soonest first. When the task's agent will continue it. |
 | `zane.wakeups.cancel` | `{ taskId, id }` | `{}` |
+| `zane.delegations.get` | `{ taskId }` | `{ from, active }`: the task that delegated this one (`{ taskId, agent }` or null), and the tasks it delegated that are still working or waiting (`{ taskId, agent, state }`). |
 
 `images` are paths returned by `zane.images.save`. Anchor accepts only paths in its uploads folder.
 
@@ -76,6 +77,7 @@ a message fit to show the user.
 | `zane.account.changed` | | Every phone; read `zane.account` again |
 | `zane.notify` | `{ taskId, title, text }`, from an agent's `notify_user` | Every phone; Orbit sends a push for it |
 | `zane.wakeups.changed` | `{ taskId }` | Every phone; read `zane.wakeups.list` again |
+| `zane.delegations.changed` | `{ taskId }` | Every phone; the task delegated something, read `zane.delegations.get` again |
 
 How a phone applies `zane.task.updated`: replace each message with a matching `id`, append new
 ones at the end, drop the ids in `removed`, and take `state`, `startedAt` and `requests` as given.

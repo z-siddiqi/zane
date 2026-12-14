@@ -12,7 +12,7 @@
   import { whenLabel } from "../lib/schedules";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
-  import type { Answer, Skill, TaskOptions, Wakeup } from "../lib/types";
+  import type { Answer, Delegations, Skill, TaskOptions, TaskSummary, Wakeup } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ApprovalCard from "../lib/components/ApprovalCard.svelte";
@@ -30,6 +30,7 @@
   let skills = $state<Skill[]>([]);
   /** When the task's agent will continue it. */
   let wakeups = $state<Wakeup[]>([]);
+  let delegations = $state<Delegations>({ from: null, active: [] });
   let error = $state<string | null>(null);
   let loadingOlder = $state(false);
   /** Options changed here, sent with the next message. */
@@ -71,6 +72,7 @@
     error = null;
     skills = [];
     wakeups = [];
+    delegations = { from: null, active: [] };
     const id = taskId;
     if (id) untrack(() => void tasks.open(id));
     return () => tasks.close();
@@ -96,6 +98,22 @@
       if (message.method === EVENTS.wakeupsChanged && (message.params as { taskId?: string })?.taskId === id) void load();
     });
   });
+
+  $effect(() => {
+    if (socket.status !== "connected" || !taskId) return;
+    const id = taskId;
+    const load = () => socket.request("zane.delegations.get", { taskId: id })
+      .then((result) => { if (taskId === id) delegations = result; })
+      .catch(() => {});
+    void load();
+    return socket.onMessage(({ method, params }) => {
+      if (method === EVENTS.delegationsChanged && (params as { taskId?: string })?.taskId === id) void load();
+      // A delegated task finishing or needing the user changes what's shown.
+      if (method === EVENTS.tasksChanged && delegations.active.some((d) => d.taskId === (params as { task: TaskSummary }).task.id)) void load();
+    });
+  });
+
+  const openTask = (id: string) => navigate("/thread/:id", { params: { id } });
 
   // Keep the newest message in view as the transcript grows.
   function autoscroll(node: HTMLElement) {
@@ -163,6 +181,13 @@
       </button>
     {/if}
 
+    {#if delegations.from}
+      <p class="wakeup">
+        From {delegations.from.agent} ·
+        <button class="quiet" type="button" onclick={() => openTask(delegations.from!.taskId)}>Open</button>
+      </p>
+    {/if}
+
     {#if !blocks.length}
       <p class="empty">
         {#if tasks.error}
@@ -201,6 +226,16 @@
         </p>
         <p class="note">{wakeup.note}</p>
       </div>
+    {/each}
+
+    {#each delegations.active as delegated (delegated.taskId)}
+      <p class="working">
+        <ShimmerDot />
+        <span>
+          {delegated.agent} {delegated.state === "waiting" ? "needs you" : "is working"} ·
+          <button class="quiet" type="button" onclick={() => openTask(delegated.taskId)}>Open</button>
+        </span>
+      </p>
     {/each}
 
     {#if request?.approval}

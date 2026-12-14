@@ -28,6 +28,12 @@ const SCHEMA = `
     task_id TEXT NOT NULL,
     started INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS delegations (
+    task_id TEXT PRIMARY KEY,
+    parent_task_id TEXT NOT NULL,
+    from_agent TEXT NOT NULL,
+    agent_name TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS agent_tokens (
     hash TEXT PRIMARY KEY,
     agent TEXT NOT NULL,

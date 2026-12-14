@@ -405,7 +405,8 @@ async function agentConfig({ tools, zane }: AgentAccess): Promise<Json | undefin
   if (!tools) return undefined;
   const off = toolsOff(tools, await listTools());
   if (!zane) return off;
-  const server = { url: zane.url, http_headers: { Authorization: `Bearer ${zane.token}` }, default_tools_approval_mode: "approve" };
+  // Long enough for delegate_task's wait, which ends before this.
+  const server = { url: zane.url, http_headers: { Authorization: `Bearer ${zane.token}` }, default_tools_approval_mode: "approve", tool_timeout_sec: 900 };
   return { ...off, mcp_servers: { ...(off.mcp_servers as Json), zane: server } };
 }
 
