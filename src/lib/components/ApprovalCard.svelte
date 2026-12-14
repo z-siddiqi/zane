@@ -61,9 +61,6 @@
   }
 
   .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-full);
     background: var(--amber);
   }
 

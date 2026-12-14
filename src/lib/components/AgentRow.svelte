@@ -18,9 +18,9 @@
 
 <button type="button" class="row" {onclick}>
   {#if folder}<FolderIcon size={36} />{:else}<AgentGlyph name={title} size={36} />{/if}
-  <span class="text">
-    <span class="title">{title}</span>
-    {#if children}<span class="detail">{@render children()}</span>{/if}
+  <span class="lines">
+    <span class="title truncate">{title}</span>
+    {#if children}<span class="muted truncate">{@render children()}</span>{/if}
   </span>
 </button>
 
@@ -39,19 +39,7 @@
     cursor: pointer;
   }
 
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
 
-  .title,
-  .detail {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
 
   .title {
     font-size: var(--text-md);
@@ -59,9 +47,4 @@
     line-height: 20px;
   }
 
-  .detail {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: 18px;
-  }
 </style>

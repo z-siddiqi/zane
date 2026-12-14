@@ -122,6 +122,6 @@ Plain frames handled by Orbit, not part of the API:
 | `orbit.subscribe` / `orbit.unsubscribe` `{ threadId }` | Receive a task's `zane.task.updated` events |
 | `orbit.list-anchors` → `orbit.anchors` | Connected Macs |
 | `orbit.anchor-connected` / `orbit.anchor-disconnected` | A Mac came or went |
-| `orbit.push-subscribe` / `orbit.push-unsubscribe` / `orbit.push-test` | Web push |
+| `orbit.push-subscribe` / `orbit.push-unsubscribe` | Web push |
 | `anchor.hello` | Sent by Anchor with its hostname and platform |
 | `ping` / `pong` | Keepalive |

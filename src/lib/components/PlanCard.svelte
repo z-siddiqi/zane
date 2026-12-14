@@ -133,7 +133,6 @@
     color: var(--on-green);
     font-size: var(--text-base);
     font-weight: 600;
-    cursor: pointer;
   }
 
   button:disabled {

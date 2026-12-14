@@ -59,7 +59,7 @@ export function inScope(task: Place, scope: Scope, projects: Project[]): boolean
 }
 
 /** The loudest state among some tasks: waiting beats working beats idle. */
-export function loudest(tasks: TaskSummary[]): TaskSummary["state"] {
+function loudest(tasks: TaskSummary[]): TaskSummary["state"] {
   if (tasks.some((t) => t.state === "waiting")) return "waiting";
   return tasks.some((t) => t.state === "working") ? "working" : "idle";
 }

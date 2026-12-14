@@ -22,7 +22,6 @@
   import Message from "../lib/components/Message.svelte";
   import PlanCard from "../lib/components/PlanCard.svelte";
   import QuestionCard from "../lib/components/QuestionCard.svelte";
-  import ShimmerDot from "../lib/components/ShimmerDot.svelte";
   import Steps from "../lib/components/Steps.svelte";
   import TopBar from "../lib/components/TopBar.svelte";
 
@@ -165,11 +164,8 @@
       {#if owner?.agent}<AgentGlyph name={agent} size={40} />{:else}<FolderIcon size={40} />{/if}
     {/snippet}
     {#snippet trailing()}
-      <span class="status">
-        <span class={["dot", request ? "waiting" : working && "running"]}></span>{request ? "Waiting" : working ? "Working" : "Idle"}
-      </span>
       <button class="bin" type="button" aria-label="Delete task" disabled={!task} onclick={confirmDelete}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 20 7" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 20 7" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
       </button>
     {/snippet}
   </TopBar>
@@ -230,7 +226,7 @@
 
     {#each delegations.active as delegated (delegated.taskId)}
       <p class="working">
-        <ShimmerDot />
+        <span class="shimmer" aria-hidden="true">●</span>
         <span>
           {delegated.agent} {delegated.state === "waiting" ? "needs you" : "is working"} ·
           <button class="quiet" type="button" onclick={() => openTask(delegated.taskId)}>Open</button>
@@ -250,7 +246,7 @@
         <QuestionCard request={{ questions: request.questions }} onAnswer={(answers) => answer({ answers })} />
       {/key}
     {:else if working}
-      <p class="working"><ShimmerDot /> {latestThought(messages) ?? "Working…"}</p>
+      <p class="working"><span class="shimmer" aria-hidden="true">●</span> {latestThought(messages) ?? "Working…"}</p>
     {/if}
 
     {#if error || socket.status === "reconnecting" || socket.status === "error"}
@@ -355,39 +351,6 @@
   .bin svg {
     width: 18px;
     height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .status {
-    height: 36px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 12px;
-    border-radius: var(--radius-full);
-    background: var(--surface);
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-full);
-    background: var(--faint);
-  }
-
-  .dot.running {
-    background: var(--green);
-  }
-
-  .dot.waiting {
-    background: var(--amber);
   }
 
   .quiet {
@@ -399,5 +362,17 @@
     font-weight: 600;
     text-decoration: underline;
     cursor: pointer;
+  }
+
+  .shimmer {
+    color: var(--green);
+    animation: shimmer 2s ease-in-out infinite;
+  }
+
+  @keyframes shimmer {
+    50% {
+      opacity: 0.6;
+      filter: brightness(1.5);
+    }
   }
 </style>

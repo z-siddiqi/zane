@@ -130,10 +130,6 @@ export class OrbitRelay extends DurableObject<Env> {
       await this.#removePushSubscription(message);
       return true;
     }
-    if (message.type === "orbit.push-test" && attachment.role === "client") {
-      await this.#push({ type: "test", title: "Zane", body: "Notifications work.", threadId: "", actionUrl: "/app" });
-      return true;
-    }
     if (attachment.role !== "anchor" || message.type !== "anchor.hello") return false;
 
     const meta: AnchorMeta = {

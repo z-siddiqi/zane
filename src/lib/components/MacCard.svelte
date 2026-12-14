@@ -13,7 +13,7 @@
 <section class="card" aria-label="Your Mac">
   <div class="mac">
     <span class="icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></svg>
+      <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></svg>
     </span>
     <span class="text">
       <span class="name">{name ?? "Your Mac"}</span>
@@ -59,11 +59,7 @@
   .icon svg {
     width: 22px;
     height: 22px;
-    fill: none;
     stroke: var(--text);
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .text {
@@ -86,12 +82,6 @@
     line-height: 20px;
   }
 
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-full);
-    background: var(--faint);
-  }
 
   .dot.online {
     background: var(--green);

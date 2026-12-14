@@ -1,6 +1,5 @@
 <script lang="ts">
   import { auth } from "../lib/auth.svelte";
-  import ThemeButton from "../lib/components/ThemeButton.svelte";
   import { config } from "../lib/config.svelte";
   import { pwa } from "../lib/pwa.svelte";
 
@@ -25,7 +24,6 @@
     {:else}
       <a class="button small secondary" href="/login">Sign in</a>
     {/if}
-    <ThemeButton />
   </header>
 
   <main>
@@ -52,15 +50,15 @@
 
     <ul class="features">
       <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></svg>
         <div><strong>Anchor</strong><span>Runs on your Mac and drives Codex. Your code never leaves it.</span></div>
       </li>
       <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" /></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" /></svg>
         <div><strong>Orbit</strong><span>Relays between your phone and Mac. No port forwarding or VPN.</span></div>
       </li>
       <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5" /><path d="M11 18h2" /></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5" /><path d="M11 18h2" /></svg>
         <div><strong>Your phone</strong><span>Approve changes, review diffs and steer tasks from anywhere.</span></div>
       </li>
     </ul>
@@ -154,12 +152,7 @@
   svg {
     width: 22px;
     height: 22px;
-    flex-shrink: 0;
-    fill: none;
     stroke: var(--muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   strong {

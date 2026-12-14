@@ -3,7 +3,6 @@
 
   interface Props {
     back: string;
-    backLabel?: string;
     title: string;
     subtitle?: string;
     /** Shown before the title, such as the agent's glyph. */
@@ -12,15 +11,15 @@
     divider?: boolean;
   }
 
-  const { back, backLabel = "Back", title, subtitle, lead, trailing, divider = false }: Props = $props();
+  const { back, title, subtitle, lead, trailing, divider = false }: Props = $props();
 </script>
 
 <header class={{ divider }}>
-  <a class="back" href={back} aria-label={backLabel}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 6 9 12 15 18" /></svg>
+  <a class="back" href={back} aria-label="Back">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 6 9 12 15 18" /></svg>
   </a>
   {@render lead?.()}
-  <div class="titles">
+  <div class="lines">
     <h1>{title}</h1>
     {#if subtitle}<span class="subtitle">{subtitle}</span>{/if}
   </div>
@@ -48,23 +47,6 @@
     border-radius: var(--radius-full);
     background: var(--surface);
     color: var(--text);
-  }
-
-  svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .titles {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
   }
 
   h1 {

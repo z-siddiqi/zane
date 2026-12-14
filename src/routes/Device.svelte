@@ -21,7 +21,7 @@
   <title>Connect your Mac — Zane</title>
 </svelte:head>
 
-<AuthShell>
+<AuthShell back="/app">
   {#if success}
     <hgroup>
       <h1>Mac connected</h1>

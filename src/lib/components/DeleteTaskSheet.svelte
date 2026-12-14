@@ -43,36 +43,12 @@
 </dialog>
 
 <style>
-  dialog {
-    width: min(100%, var(--app-max-width));
-    max-width: 100%;
-    margin: auto auto 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  dialog:focus {
-    outline: none;
-  }
-
-  dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
 
   .body {
     display: flex;
     flex-direction: column;
     gap: 10px;
     padding: var(--space-lg) var(--space-md) calc(var(--space-md) + env(safe-area-inset-bottom));
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 600;
   }
 
   p {
@@ -82,18 +58,11 @@
     overflow-wrap: anywhere;
   }
 
-  .error {
-    color: var(--red);
-    font-size: var(--text-md);
-  }
-
   button {
     height: 48px;
     border: 0;
     border-radius: var(--radius-full);
-    font: inherit;
     font-size: 16px;
-    cursor: pointer;
   }
 
   button:disabled {

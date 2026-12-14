@@ -13,7 +13,6 @@
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ScheduleSheet from "../lib/components/ScheduleSheet.svelte";
   import SwipeRow from "../lib/components/SwipeRow.svelte";
-  import ShimmerDot from "../lib/components/ShimmerDot.svelte";
   import TopBar from "../lib/components/TopBar.svelte";
 
   const path = $derived(decodeURIComponent(route.params.path ?? ""));
@@ -123,7 +122,7 @@
         </button>
       {/each}
       <button class="add" type="button" onclick={() => editSchedule(null)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
         Add a schedule
       </button>
     </section>
@@ -136,10 +135,8 @@
         <a class="task" href="/thread/{task.id}">
           {#if runs.has(task.id)}<span class="run-mark" role="img" aria-label="Scheduled run">{@render clock()}</span>{/if}
           <span class="title">{taskTitle(task)}</span>
-          {#if task.state === "waiting"}
-            <span class="waiting">Waiting</span>
-          {:else if task.state === "working"}
-            <ShimmerDot />
+          {#if task.state !== "idle"}
+            <span class={["dot", task.state]} role="img" aria-label={task.state === "waiting" ? "Waiting on you" : "Working"}></span>
           {:else}
             <span class="muted date">{taskDate(task)}</span>
           {/if}
@@ -155,7 +152,7 @@
     {/if}
   </section>
 
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
   <div class="composer">
     <NewTaskComposer
@@ -166,7 +163,7 @@
 </div>
 
 {#snippet clock()}
-  <svg class="clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+  <svg class="icon clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
 {/snippet}
 
 <ScheduleSheet open={sheetOpen} {path} schedule={editing} onClose={() => (sheetOpen = false)} />
@@ -201,12 +198,6 @@
   .job {
     font-size: var(--text-base);
     line-height: 21px;
-  }
-
-  .muted {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: 18px;
   }
 
   section {
@@ -277,11 +268,6 @@
   .clock {
     width: 18px;
     height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .badge {
@@ -293,13 +279,6 @@
     border: 2px solid var(--bg);
     border-radius: var(--radius-full);
     background: var(--amber);
-  }
-
-  .lines {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
   }
 
   .schedule .title {
@@ -336,10 +315,6 @@
   .add svg {
     width: 16px;
     height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
   }
 
   .run-mark {
@@ -353,10 +328,12 @@
     text-transform: uppercase;
   }
 
-  .waiting {
-    flex-shrink: 0;
-    color: var(--amber);
-    font-size: var(--text-sm);
+  .dot.working {
+    background: var(--green);
+  }
+
+  .dot.waiting {
+    background: var(--amber);
   }
 
   .more {
@@ -371,13 +348,6 @@
     cursor: pointer;
   }
 
-  .error {
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-lg);
-    background: var(--red-surface);
-    color: var(--red);
-    font-size: var(--text-md);
-  }
 
   .composer {
     position: sticky;

@@ -71,24 +71,6 @@
 </dialog>
 
 <style>
-  dialog {
-    width: min(100%, var(--app-max-width));
-    max-width: 100%;
-    margin: auto auto 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  dialog:focus {
-    outline: none;
-  }
-
-  dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
 
   .body {
     display: flex;
@@ -132,7 +114,6 @@
     background: transparent;
     color: var(--muted);
     font-size: var(--text-md);
-    cursor: pointer;
   }
 
   .segments button {

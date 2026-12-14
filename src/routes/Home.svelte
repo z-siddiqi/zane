@@ -62,16 +62,16 @@
     <!-- The title is the switcher: Everything, or one project. -->
     <button class="scope" type="button" aria-label="Showing {scopeName}. Change" onclick={() => (scopeOpen = true)}>
       {scopeName}
-      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
       {#if waitingElsewhere}<span class="elsewhere" role="img" aria-label="Something elsewhere is waiting on you"></span>{/if}
     </button>
     <a class="round" href="/settings" aria-label="Settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
     </a>
   </header>
 
   {#if socket.status === "error" || socket.status === "disconnected"}
-    <p class="error" role="alert">
+    <p class="alert" role="alert">
       {socket.error ?? "Not connected."}
       <button type="button" onclick={() => socket.connect(config.url)}>Reconnect</button>
     </p>
@@ -105,7 +105,7 @@
     >
       {#snippet chip()}
         <button class="to" type="button" onclick={() => (targetsOpen = true)}>
-          <span class="muted">To</span>
+          <span class="prefix">To</span>
           {#if target?.agent}
             <AgentGlyph name={target.name} size={22} ground="bg" />
           {:else if target}
@@ -114,7 +114,7 @@
           <span class="name">
             {target ? [target.name, target.agent && target.project?.name].filter(Boolean).join(" · ") : "Pick an agent or folder"}
           </span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
         </button>
       {/snippet}
     </NewTaskComposer>
@@ -210,26 +210,8 @@
     color: var(--text);
   }
 
-  svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
 
-  .error {
-    margin: 0;
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-lg);
-    background: var(--red-surface);
-    color: var(--red);
-    font-size: var(--text-md);
-  }
-
-  .error button {
+  .alert button {
     margin-left: var(--space-sm);
     padding: 0;
     border: 0;
@@ -278,7 +260,7 @@
     cursor: pointer;
   }
 
-  .to .muted {
+  .to .prefix {
     color: var(--muted);
   }
 

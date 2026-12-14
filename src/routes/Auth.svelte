@@ -34,7 +34,7 @@
       <input class="field" placeholder="Username" aria-label="Username" autocomplete="username" bind:value={username} />
     {/if}
     <button class="button" type="submit" disabled={auth.busy || (registering && !username.trim())}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3m-4 4 3 3m-1-5 2 2" /></svg>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3m-4 4 3 3m-1-5 2 2" /></svg>
       {auth.busy ? "Working..." : registering ? "Create passkey" : "Sign in with passkey"}
     </button>
     <a class="switch" href={registering ? "/login" : "/register"}>
@@ -52,11 +52,6 @@
   svg {
     width: 18px;
     height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .switch {

@@ -84,18 +84,18 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20" /></svg>Run now
         </button>
       {:else}
-        <button class="cancel" type="button" onclick={onClose}>Cancel</button>
+        <button class="ghost" type="button" onclick={onClose}>Cancel</button>
       {/if}
     </div>
 
     <label>
       <span>Name</span>
-      <input bind:value={name} required autocomplete="off" placeholder="Sync prayer times" />
+      <input class="input" bind:value={name} required autocomplete="off" placeholder="Sync prayer times" />
     </label>
 
     <label>
       <span>What to do</span>
-      <textarea bind:value={prompt} rows="3" required placeholder="Follow RUNBOOK.md for the next 7 days."></textarea>
+      <textarea class="input" bind:value={prompt} rows="3" required placeholder="Follow RUNBOOK.md for the next 7 days."></textarea>
     </label>
 
     <fieldset>
@@ -141,25 +141,6 @@
 </dialog>
 
 <style>
-  dialog {
-    width: min(100%, var(--app-max-width));
-    max-width: 100%;
-    max-height: 92vh;
-    margin: auto auto 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  dialog:focus {
-    outline: none;
-  }
-
-  dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
 
   form {
     display: flex;
@@ -174,29 +155,9 @@
     justify-content: space-between;
   }
 
-  h1 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 600;
-  }
-
-  button {
-    font: inherit;
-    cursor: pointer;
-  }
-
   button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-
-  .cancel {
-    height: 36px;
-    padding: 0 12px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--text-md);
   }
 
   .run {
@@ -243,30 +204,6 @@
 
   legend {
     padding-bottom: 8px;
-  }
-
-  input,
-  textarea,
-  select {
-    box-sizing: border-box;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
-    font-size: 16px;
-    outline: none;
-  }
-
-  input {
-    height: 44px;
-    padding: 0 14px;
-  }
-
-  textarea {
-    padding: 12px 14px;
-    line-height: 22px;
-    resize: none;
   }
 
   .kinds {
@@ -334,7 +271,12 @@
   .row select {
     height: 40px;
     padding: 0 8px;
+    border: 0;
+    outline: none;
     background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
     font-family: var(--font-mono, inherit);
     text-align: right;
   }
@@ -344,12 +286,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
     line-height: 18px;
-  }
-
-  .error {
-    margin: 0;
-    color: var(--red);
-    font-size: var(--text-md);
   }
 
   .actions {

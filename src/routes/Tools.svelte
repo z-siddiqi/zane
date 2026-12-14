@@ -59,16 +59,16 @@
   <div class="row">
     {#if tool.mcpServer}
       <span class="logo mac" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
+        <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
       </span>
     {:else if tool.logoUrl}
       <img class="logo" src={tool.logoUrl} alt="" />
     {:else}
       <span class="logo letter" aria-hidden="true">{tool.displayName[0]}</span>
     {/if}
-    <span class="text">
+    <span class="lines">
       <span class="name">{tool.displayName}</span>
-      <span class="about">{tool.description}</span>
+      <span class="muted truncate">{tool.description}</span>
     </span>
     {#if !tool.installed}
       <button class="add" type="button" disabled={!!adding || socket.status !== "connected"} onclick={() => add(tool)}>
@@ -90,13 +90,13 @@
   <TopBar back="/settings" title="Tools" />
 
   <label class="search">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" /></svg>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" /></svg>
     <span class="visually-hidden">Search tools</span>
     <input type="search" bind:value={query} placeholder="Search tools" autocomplete="off" />
   </label>
 
   {#if error || tools.error}
-    <p class="error" role="alert">{error ?? tools.error}</p>
+    <p class="alert" role="alert">{error ?? tools.error}</p>
   {/if}
 
   {#if results}
@@ -167,11 +167,6 @@
   .search svg {
     width: 18px;
     height: 18px;
-    flex-shrink: 0;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
   }
 
   .search input {
@@ -220,13 +215,7 @@
   }
 
   .mac svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
     stroke: var(--muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .hint {
@@ -257,30 +246,13 @@
     font-weight: 700;
   }
 
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
   .name {
     font-size: var(--text-md);
     font-weight: 500;
     line-height: 20px;
   }
 
-  .about,
-  .muted {
-    overflow: hidden;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: 18px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .muted {
+  p.muted {
     margin: 0;
     padding: 0 var(--space-xs);
     white-space: normal;
@@ -324,12 +296,4 @@
     font-weight: 500;
   }
 
-  .error {
-    margin: 0;
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-lg);
-    background: var(--red-surface);
-    color: var(--red);
-    font-size: var(--text-md);
-  }
 </style>

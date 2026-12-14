@@ -49,11 +49,15 @@ select {
   font-size: 1rem;
 }
 
-button,
 input,
 textarea,
 select {
   font-family: inherit;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
 }
 
 /* Scrollbar styling */

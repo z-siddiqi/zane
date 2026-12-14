@@ -21,12 +21,12 @@
   <span class={["icon", task.state]}>
     {#if owner.agent}<AgentGlyph name={owner.name} size={36} />{:else}<FolderIcon size={36} />{/if}
   </span>
-  <span class="text">
-    <span class="title">{taskTitle(task)}</span>
-    <span class="place">{place}</span>
+  <span class="lines">
+    <span class="title truncate">{taskTitle(task)}</span>
+    <span class="muted truncate">{place}</span>
   </span>
   {#if task.state === "idle"}
-    <span class="date">{taskDate(task)}</span>
+    <span class="muted date">{taskDate(task)}</span>
   {:else}
     <span class="visually-hidden">{STATE_LABELS[task.state]}</span>
   {/if}
@@ -67,19 +67,7 @@
     background: var(--amber);
   }
 
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
 
-  .title,
-  .place {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
 
   .title {
     font-size: var(--text-md);
@@ -87,12 +75,6 @@
     line-height: 20px;
   }
 
-  .place,
-  .date {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: 18px;
-  }
 
   .date {
     flex-shrink: 0;

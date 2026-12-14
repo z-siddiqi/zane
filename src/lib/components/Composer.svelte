@@ -150,7 +150,7 @@
 
   {#snippet options()}
     <button type="button" class="round quiet" aria-label="Task options" onclick={onOptions}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
     </button>
   {/snippet}
 
@@ -174,7 +174,7 @@
     <div class="row">
       <label class="round quiet attach" aria-label="Add photos">
         <input type="file" accept="image/*" multiple onchange={pick} />
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><polyline points="21 16 15.5 11 6 19" /></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><polyline points="21 16 15.5 11 6 19" /></svg>
       </label>
       <label class="visually-hidden" for="composer-input">{label}</label>
       <textarea
@@ -192,7 +192,7 @@
         <button type="button" class="round stop" aria-label="Stop" onclick={onStop}><span></span></button>
       {:else}
         <button type="submit" class="round send" aria-label="Send" disabled={!canSend}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="6 11 12 5 18 11" /></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="6 11 12 5 18 11" /></svg>
         </button>
       {/if}
     </div>
@@ -262,16 +262,6 @@
     border: 0;
     border-radius: var(--radius-full);
     cursor: pointer;
-  }
-
-  .round svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .quiet {

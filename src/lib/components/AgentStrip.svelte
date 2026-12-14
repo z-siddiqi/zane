@@ -29,7 +29,7 @@
   {/each}
   <button class="agent" type="button" onclick={onNew}>
     <span class="face new" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+      <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
     </span>
     <span class="name">New</span>
   </button>
@@ -94,15 +94,6 @@
     box-sizing: border-box;
     border: 1.5px dashed var(--faint);
     color: var(--muted);
-  }
-
-  .new svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
   }
 
   .name {

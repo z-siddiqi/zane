@@ -52,14 +52,14 @@
   <form onsubmit={create}>
     <div class="top">
       <h1 id="new-agent-title">New agent</h1>
-      <button class="cancel" type="button" onclick={onClose}>Cancel</button>
+      <button class="ghost" type="button" onclick={onClose}>Cancel</button>
     </div>
 
     <div class="name">
       <AgentGlyph name={name.trim() || "agent"} size={56} ground="bg" />
       <label>
         <span>Name</span>
-        <input bind:value={name} required autocomplete="off" />
+        <input class="input" bind:value={name} required autocomplete="off" />
       </label>
     </div>
 
@@ -88,7 +88,7 @@
             >
               <span class="check" aria-hidden="true">{on ? "✓" : ""}</span>{tool.displayName}
               {#if tool.mcpServer}
-                <svg class="mac" viewBox="0 0 24 24" aria-label="On this Mac"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
+                <svg class="icon mac" viewBox="0 0 24 24" aria-label="On this Mac"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
               {/if}
             </button>
           {/each}
@@ -98,7 +98,7 @@
 
     <label>
       <span>What's its job?</span>
-      <textarea bind:value={job} rows="4" required></textarea>
+      <textarea class="input" bind:value={job} rows="4" required></textarea>
       <small>Saved as AGENTS.md in the agent's folder. The project's brief and repos come with it.</small>
     </label>
 
@@ -111,24 +111,6 @@
 </dialog>
 
 <style>
-  dialog {
-    width: min(100%, var(--app-max-width));
-    max-width: 100%;
-    margin: auto auto 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  dialog:focus {
-    outline: none;
-  }
-
-  dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
 
   form {
     display: flex;
@@ -143,21 +125,7 @@
     justify-content: space-between;
   }
 
-  h1 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 600;
-  }
 
-  .cancel {
-    height: 36px;
-    padding: 0 12px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--text-md);
-    cursor: pointer;
-  }
 
   .name {
     display: flex;
@@ -210,11 +178,6 @@
   .mac {
     width: 15px;
     height: 15px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     opacity: 0.7;
   }
 
@@ -245,40 +208,12 @@
     padding: 0 0 6px;
   }
 
-  input,
-  textarea {
-    box-sizing: border-box;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
-    font-size: 16px;
-    outline: none;
-  }
-
-  input {
-    height: 44px;
-    padding: 0 14px;
-  }
-
-  textarea {
-    padding: 12px 14px;
-    line-height: 22px;
-    resize: none;
-  }
-
   small {
     color: var(--muted);
     font-size: var(--text-sm);
     line-height: 18px;
   }
 
-  .error {
-    margin: 0;
-    color: var(--red);
-    font-size: var(--text-md);
-  }
 
   .create {
     height: 48px;

@@ -1,21 +1,16 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import ThemeButton from "./ThemeButton.svelte";
-
-  const { back, children }: { back?: string; children: Snippet } = $props();
+  const { back, children }: { back: string; children: Snippet } = $props();
 </script>
 
 <div class="shell">
   <div class="side">
     <div class="column">
       <header>
-        {#if back}
-          <a class="back" href={back} aria-label="Back">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 6 9 12 15 18" /></svg>
-          </a>
-        {/if}
-        <ThemeButton />
+        <a class="back" href={back} aria-label="Back">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 6 9 12 15 18" /></svg>
+        </a>
       </header>
       <main>{@render children()}</main>
       <a class="github" href="https://github.com/z-siddiqi/zane" target="_blank" rel="noopener">GitHub</a>
@@ -52,28 +47,16 @@
 
   header {
     display: flex;
-    justify-content: flex-end;
   }
 
   .back {
     width: var(--touch);
     height: var(--touch);
-    margin-right: auto;
     display: grid;
     place-items: center;
     border-radius: var(--radius-full);
     background: var(--surface);
     color: var(--text);
-  }
-
-  svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   main {

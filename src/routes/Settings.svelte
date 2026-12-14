@@ -113,7 +113,7 @@
 </svelte:head>
 
 {#snippet chevron()}
-  <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
+  <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
 {/snippet}
 
 <div class="settings">
@@ -122,13 +122,13 @@
   {#if info}
     <div class="account">
       <span class="avatar" aria-hidden="true">{(info.email ?? info.name ?? "?")[0].toUpperCase()}</span>
-      <span class="text">
+      <span class="lines">
         <span class="name">{info.email ?? info.name ?? "Signed in"}</span>
-        {#if plan}<span class="sub">{plan}</span>{/if}
+        {#if plan}<span class="muted truncate">{plan}</span>{/if}
       </span>
     </div>
   {:else if account.error}
-    <p class="error">{account.error}</p>
+    <p class="alert">{account.error}</p>
   {/if}
 
   {#if limits.length || credits.length}
@@ -142,41 +142,41 @@
               <div class="limit">
                 <div class="limit-top">
                   <span class="label">{windowName(window, i ? "Secondary limit" : "Limit")}</span>
-                  {#if window.resetsAt}<span class="sub">Resets {when(window.resetsAt)}</span>{/if}
+                  {#if window.resetsAt}<span class="muted truncate">Resets {when(window.resetsAt)}</span>{/if}
                 </div>
                 <div class="bar"><span class={{ full: window.usedPercent >= 90 }} style:width="{Math.min(100, window.usedPercent)}%"></span></div>
-                <span class="sub">{Math.round(window.usedPercent)}% used</span>
+                <span class="muted truncate">{Math.round(window.usedPercent)}% used</span>
               </div>
             {/if}
           {/each}
           {#if limit.individualLimit}
-            <p class="sub">Spend control: {limit.individualLimit.used} of {limit.individualLimit.limit} used</p>
+            <p class="muted truncate">Spend control: {limit.individualLimit.used} of {limit.individualLimit.limit} used</p>
           {/if}
           {#if limit.spendControlReached}<p class="warning">Spend control reached</p>{/if}
           {#if limit.credits && (limit.credits.unlimited || Number(limit.credits.balance ?? 0) > 0)}
-            <p class="sub">Credits: {limit.credits.unlimited ? "unlimited" : limit.credits.balance}</p>
+            <p class="muted truncate">Credits: {limit.credits.unlimited ? "unlimited" : limit.credits.balance}</p>
           {/if}
         {/each}
 
         {#if credits.length}
           <div class="row tight">
-            <span class="text">
+            <span class="lines">
               <span class="label">
                 {confirmingReset ? "Reset your limits now?" : `${credits.length} free reset${credits.length === 1 ? "" : "s"}`}
               </span>
               {#if Number.isFinite(firstExpiry)}
-                <span class="sub">{credits.length > 1 ? "First expires" : "Expires"} {when(firstExpiry)}</span>
+                <span class="muted truncate">{credits.length > 1 ? "First expires" : "Expires"} {when(firstExpiry)}</span>
               {/if}
             </span>
             {#if confirmingReset}
-              <button class="quiet" type="button" disabled={resetting} onclick={() => (confirmingReset = false)}>Cancel</button>
+              <button class="ghost" type="button" disabled={resetting} onclick={() => (confirmingReset = false)}>Cancel</button>
               <button class="pill" type="button" disabled={resetting} onclick={useReset}>{resetting ? "Resetting…" : "Reset"}</button>
             {:else}
               <button class="pill" type="button" onclick={() => ((confirmingReset = true), (resetMessage = null))}>Use one</button>
             {/if}
           </div>
         {/if}
-        {#if resetMessage}<p class="sub">{resetMessage}</p>{/if}
+        {#if resetMessage}<p class="muted truncate">{resetMessage}</p>{/if}
       </div>
     </section>
   {/if}
@@ -186,9 +186,9 @@
     <div class="card">
       <a class="row" href="/tools">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" /></svg>
-        <span class="text">
+        <span class="lines">
           <span class="label">Tools</span>
-          <span class="sub">{tools.added.length ? tools.added.map((t) => t.displayName).join(", ") : "Gmail, Stripe and more"}</span>
+          <span class="muted truncate">{tools.added.length ? tools.added.map((t) => t.displayName).join(", ") : "Gmail, Stripe and more"}</span>
         </span>
         {@render chevron()}
       </a>
@@ -196,9 +196,9 @@
         {#each anchors.list as anchor (anchor.id)}
           <div class="row">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
-            <span class="text">
+            <span class="lines">
               <span class="label">{anchor.hostname}</span>
-              <span class="sub">{platformLabels[anchor.platform] ?? anchor.platform} · online since {since(anchor.connectedAt)}</span>
+              <span class="muted truncate">{platformLabels[anchor.platform] ?? anchor.platform} · online since {since(anchor.connectedAt)}</span>
             </span>
             <span class="dot" aria-label="Online"></span>
           </div>
@@ -216,13 +216,10 @@
         <p class="note">Notifications require an Orbit connection.</p>
       {:else if notifications.pushAvailable}
         <div class="row">
-          <span class="text">
+          <span class="lines">
             <span class="label" id="push-label">Notifications</span>
-            <span class="sub">When an agent needs your OK</span>
+            <span class="muted truncate">When an agent needs your OK</span>
           </span>
-          {#if notifications.pushSubscribed}
-            <button class="quiet" type="button" onclick={() => notifications.sendTestPush()}>Test</button>
-          {/if}
           <button
             class={["switch", { on: notifications.pushSubscribed }]}
             type="button"
@@ -240,7 +237,7 @@
         </p>
       {/if}
       <div class="row">
-        <span class="text"><span class="label">Theme</span></span>
+        <span class="lines"><span class="label">Theme</span></span>
         <div class="segments" role="radiogroup" aria-label="Theme">
           {#each themes as option (option.value)}
             <button
@@ -265,25 +262,28 @@
           <button type="button" role="radio" aria-checked={auth.isLocalMode} class={{ on: auth.isLocalMode }} onclick={() => setMode(true)}>Direct to Mac</button>
         </div>
       {/if}
-      <label class="url">
-        <span class="visually-hidden">{auth.isLocalMode ? "Anchor URL" : "Orbit URL"}</span>
-        <input
-          type="text"
-          bind:value={config.url}
-          placeholder={auth.isLocalMode ? "ws://<mac-ip>:8788/ws?token=…" : "wss://orbit.example.com/ws/client"}
-          disabled={connected || connecting}
-          autocomplete="off"
-          spellcheck="false"
-        />
-      </label>
-      <div class="status">
-        <span class={["dot", { off: !connected, busy: connecting }]} aria-hidden="true"></span>
-        <span class="sub">{connected ? "Connected" : connecting ? "Connecting…" : "Not connected"}</span>
-        <button class="pill dark" type="button" onclick={toggleConnection}>
-          {connected ? "Disconnect" : connecting ? "Cancel" : "Connect"}
-        </button>
-      </div>
-      {#if socket.error}<p class="error">{socket.error}</p>{/if}
+      {#if auth.isLocalMode}
+        <label class="url">
+          <span class="visually-hidden">Anchor URL</span>
+          <input
+            class="input"
+            type="text"
+            bind:value={config.url}
+            placeholder="ws://<mac-ip>:8788/ws?token=…"
+            disabled={connected || connecting}
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <div class="status">
+          <span class={["dot", { off: !connected, busy: connecting }]} aria-hidden="true"></span>
+          <span class="muted truncate">{connected ? "Connected" : connecting ? "Connecting…" : "Not connected"}</span>
+          <button class="pill dark" type="button" onclick={toggleConnection}>
+            {connected ? "Disconnect" : connecting ? "Cancel" : "Connect"}
+          </button>
+        </div>
+      {/if}
+      {#if socket.error}<p class="alert">{socket.error}</p>{/if}
     </div>
   </section>
 
@@ -385,28 +385,12 @@
     padding: 0;
   }
 
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
   .label,
   .name {
     overflow: hidden;
     font-size: var(--text-base);
     font-weight: 500;
     line-height: 20px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .sub {
-    overflow: hidden;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: 18px;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -424,12 +408,7 @@
 
   .icon,
   .chevron {
-    flex-shrink: 0;
-    fill: none;
     stroke: var(--muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .icon {
@@ -478,19 +457,7 @@
     font-size: var(--text-sm);
   }
 
-  .error {
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-md);
-    background: var(--red-surface);
-    color: var(--red);
-    font-size: var(--text-md);
-  }
-
   .dot {
-    width: 8px;
-    height: 8px;
-    flex-shrink: 0;
-    border-radius: 50%;
     background: var(--green);
   }
 
@@ -500,11 +467,6 @@
 
   .dot.busy {
     background: var(--amber);
-  }
-
-  button {
-    font: inherit;
-    cursor: pointer;
   }
 
   button:disabled {
@@ -528,16 +490,6 @@
     background: var(--bg);
     color: var(--text);
     font-weight: 500;
-  }
-
-  .quiet {
-    flex-shrink: 0;
-    height: 36px;
-    padding: 0 8px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--text-md);
   }
 
   .switch {
@@ -602,17 +554,7 @@
   }
 
   .url input {
-    width: 100%;
-    height: var(--touch);
-    box-sizing: border-box;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-md);
-    outline: none;
-    background: var(--bg);
-    color: var(--text);
     font-family: var(--font-mono);
-    font-size: 16px;
   }
 
   .url input:disabled {
@@ -625,7 +567,7 @@
     gap: 8px;
   }
 
-  .status .sub {
+  .status .muted {
     flex: 1;
   }
 

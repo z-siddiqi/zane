@@ -57,12 +57,6 @@ class NotificationsStore {
     await sub.unsubscribe().catch((err) => console.warn("Push unsubscribe failed", err));
   }
 
-  sendTestPush() {
-    if (socket.isHealthy) {
-      socket.send({ type: "orbit.push-test" });
-    }
-  }
-
   async #checkExistingPushSubscription(): Promise<void> {
     if (!("serviceWorker" in navigator)) return;
 

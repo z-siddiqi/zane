@@ -41,6 +41,7 @@
         </div>
       {:else}
         <input
+          class="input"
           type={question.isSecret ? "password" : "text"}
           aria-label={question.question}
           placeholder="Your answer"
@@ -72,9 +73,6 @@
   }
 
   .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-full);
     background: var(--amber);
   }
 
@@ -130,13 +128,6 @@
     opacity: 0.8;
   }
 
-  input {
-    padding: 10px 14px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text);
-  }
 
   .send {
     height: var(--touch);

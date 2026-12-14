@@ -74,25 +74,6 @@
 </dialog>
 
 <style>
-  dialog {
-    width: min(100%, var(--app-max-width));
-    max-width: 100%;
-    max-height: 80vh;
-    margin: auto auto 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  dialog:focus {
-    outline: none;
-  }
-
-  dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
 
   .body {
     display: flex;
@@ -123,11 +104,6 @@
     text-align: left;
   }
 
-  .error {
-    margin: 0;
-    color: var(--red);
-    font-size: var(--text-sm);
-  }
 
   .other {
     height: 44px;
