@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
-import type { Agent, Project } from "../../../../shared/api";
+import type { Agent, Project, TaskOptions } from "../../../../shared/api";
 import { isRecord, type JsonObject } from "../../../../shared/json";
 import type { ZaneServer } from "../engine";
 import { zaneServer } from "../mcp";
@@ -55,6 +55,15 @@ export async function readGrants(agent: string): Promise<JsonObject> {
   // Writing over a file Anchor can't read would lose whatever it held.
   if (!isRecord(grants)) throw new Error(`${basename(file)} isn't valid JSON; fix or remove it.`);
   return grants;
+}
+
+/** The model and effort for an agent's own runs (schedules, delegated tasks); Codex's defaults if unset. */
+export async function runOptions(agent: string): Promise<Partial<TaskOptions>> {
+  const { model, effort } = await readGrants(agent).catch(() => ({}) as JsonObject);
+  return {
+    ...(typeof model === "string" && model ? { model } : {}),
+    ...(typeof effort === "string" && effort ? { reasoningEffort: effort } : {}),
+  };
 }
 
 /** Merges `update` into the grants, replacing the file in one step. Call inside `lockGrants`. */

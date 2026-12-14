@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { EVENTS, type Agent, type Delegations } from "../../../shared/api";
 import { zaneDb } from "./db";
 import type { Engine, TurnStatus } from "./engine";
-import { listProjects, readGrants } from "./rpc/projects";
+import { listProjects, readGrants, runOptions } from "./rpc/projects";
 import type { Handlers } from "./rpc/router";
 import type { Tasks } from "./tasks";
 
@@ -69,7 +69,7 @@ export function createDelegation(
     }
     const target = (await delegatesOf(from.agent)).find((a) => basename(a.path) === to);
     if (!target) throw new Error(`You can't delegate to ${to}; list_agents shows who you can.`);
-    const { taskId } = await tasks.start({ cwd: target.path, text: prompt, images: [], options: {} });
+    const { taskId } = await tasks.start({ cwd: target.path, text: prompt, images: [], options: await runOptions(target.path) });
     db.run("INSERT INTO delegations (task_id, parent_task_id, from_agent, agent_name) VALUES (?, ?, ?, ?)",
       [taskId, from.taskId, from.agent, target.name]);
     broadcast({ method: EVENTS.delegationsChanged, params: { taskId: from.taskId } });

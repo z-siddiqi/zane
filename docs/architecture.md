@@ -70,7 +70,7 @@ project/
 │   └── agents/
 │       ├── writer/           # the agent's folder: its tasks work and keep notes here
 │       │   └── AGENTS.md     # heading is the agent's name, first line its job
-│       └── writer.json       # its grants: { "tools": ["gmail", "mac:stripe"], "zane": [...], "delegates": ["editor"], "schedules": [...] }
+│       └── writer.json       # its grants: { "tools": ["gmail", "mac:stripe"], "zane": [...], "delegates": ["editor"], "schedules": [...], "model": "…", "effort": "…" }
 └── repo-a/, repo-b/ …        # a project is a repo, or a folder of repos
 ```
 
@@ -79,7 +79,8 @@ disk when the task starts, so a phone can't give a task other instructions or to
 beside the folder rather than in it: an agent's tasks can only write inside its folder, so an
 agent can't give itself more tools, the internet or new schedules.
 
-Schedules belong to an agent and start fresh tasks. Wake-ups belong to one task: the note arrives
+Schedules belong to an agent and start fresh tasks. Scheduled and delegated runs use the agent's
+`model` and `effort` if its grants set them, and Codex's defaults otherwise. Wake-ups belong to one task: the note arrives
 in that task as a new message, once the task isn't busy or waiting on the user. Anchor checks both
 once a minute. A scheduled run is recorded only once its task has started, so one that fails to
 start stays due. A wake-up stays in the database until Codex accepts its message, so a crash

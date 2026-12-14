@@ -7,7 +7,7 @@ import { asRecord } from "../../../shared/json";
 import { zaneDb } from "./db";
 import type { Engine } from "./engine";
 import type { Handlers } from "./rpc/router";
-import { listProjects, lockGrants, readGrants, writeGrants } from "./rpc/projects";
+import { listProjects, lockGrants, readGrants, runOptions, writeGrants } from "./rpc/projects";
 import type { Tasks } from "./tasks";
 
 // Scheduled tasks. What runs when lives in the agent's grants file, so it travels with the
@@ -114,7 +114,7 @@ export function createSchedules(
       // Stopping a run that already finished does nothing; one that won't stop mustn't block the next.
       const previous = runsOf(agent, schedule.id)[0];
       if (previous) await engine.stop(previous).catch((err) => console.warn(`[anchor] couldn't stop scheduled run ${previous}`, err));
-      const { taskId } = await tasks.start({ cwd: agent, text: schedule.prompt, images: [], options: {} }, schedule.name);
+      const { taskId } = await tasks.start({ cwd: agent, text: schedule.prompt, images: [], options: await runOptions(agent) }, schedule.name);
       // Recorded only once started, and not for a schedule deleted meanwhile.
       await lockGrants(agent, async () => {
         if ((await readSchedules(agent)).some((s) => s.id === schedule.id)) record(agent, schedule.id, taskId);
