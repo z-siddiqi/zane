@@ -1,30 +1,24 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import type { Database } from "bun:sqlite";
+import { resolve } from "node:path";
 
 import { EVENTS } from "../../../shared/api";
 import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../../shared/schedules";
-import { asRecord, isRecord } from "../../../shared/json";
-import type { Handlers } from "./rpc/router";
+import { asRecord } from "../../../shared/json";
+import { zaneDb } from "./db";
 import type { Engine } from "./engine";
+import type { Handlers } from "./rpc/router";
 import { listProjects, lockGrants, readGrants, writeGrants } from "./rpc/projects";
 import type { Tasks } from "./tasks";
 
 // Scheduled tasks. What runs when lives in the agent's grants file, so it travels with the
 // project; when each last ran stays on this Mac. A run is an ordinary task in the agent's folder.
 
-/** Per schedule: the time its next run is counted from, and its recent runs. */
-const STATE_FILE = join(homedir(), ".local", "share", "zane", "schedules.json");
-const TICK_MS = 60_000;
-/** Gives the engine time to connect before the first run. */
-const FIRST_TICK_MS = 30_000;
 const KEEP_RUNS = 20;
 const ID = /^[a-z0-9-]+$/;
 
-interface Runs {
-  /** Unix ms. */
-  from: number;
-  runs: string[];
+interface ScheduleOptions {
+  db?: Database;
+  agents?: () => Promise<string[]>;
 }
 
 function parseSchedule(raw: unknown): Schedule | null {
@@ -54,46 +48,38 @@ export function createSchedules(
   tasks: Pick<Tasks, "start">,
   engine: Pick<Engine, "onEvent" | "stop">,
   broadcast: (message: unknown) => void,
-  { stateFile = STATE_FILE, agents = agentPaths } = {},
+  { db = zaneDb(), agents = agentPaths }: ScheduleOptions = {},
 ) {
-  let loading: Promise<Record<string, Runs>> | undefined;
-
-  function history() {
-    loading ??= readFile(stateFile, "utf8")
-      .then((text) => {
-        const state = JSON.parse(text);
-        if (!isRecord(state)) throw new Error("Invalid schedule history.");
-        return state as Record<string, Runs>;
-      })
-      .catch((error) => {
-        if (error.code === "ENOENT") return {};
-        // Retry on the next operation without overwriting unreadable history.
-        loading = undefined;
-        throw error;
-      });
-    return loading;
+  function countsFrom(agent: string, id: string): number {
+    const row = db.query<{ at: number }, [string, string]>("SELECT counts_from AS at FROM schedules WHERE agent = ? AND id = ?").get(agent, id);
+    return row?.at ?? Date.now();
   }
 
-  async function runsOf(agent: string, id: string): Promise<Runs> {
-    const state = await history();
-    return (state[`${agent}#${id}`] ??= { from: Date.now(), runs: [] });
+  function countFrom(agent: string, id: string, at: number): void {
+    db.run("INSERT INTO schedules (agent, id, counts_from) VALUES (?, ?, ?) ON CONFLICT (agent, id) DO UPDATE SET counts_from = excluded.counts_from", [agent, id, at]);
   }
 
-  let saving = Promise.resolve();
-  function saveState(): Promise<void> {
-    if (!loading) return saving;
-    saving = saving.catch(() => {}).then(async () => {
-      const state = await history();
-      await mkdir(dirname(stateFile), { recursive: true });
-      await writeFile(stateFile, `${JSON.stringify(state, null, 2)}\n`);
-    });
-    return saving;
+  function runsOf(agent: string, id: string): string[] {
+    return db.query<{ taskId: string }, [string, string]>("SELECT task_id AS taskId FROM schedule_runs WHERE agent = ? AND id = ? ORDER BY started DESC")
+      .all(agent, id).map((run) => run.taskId);
   }
 
-  async function view(agent: string, schedule: Schedule): Promise<ScheduleView> {
-    const runs = await runsOf(agent, schedule.id);
-    const next = schedule.paused ? null : nextRun(schedule.repeat, new Date(runs.from));
-    return { ...schedule, nextRunAt: next?.getTime() ?? null, runs: runs.runs };
+  const forget = db.transaction((agent: string, id: string) => {
+    db.run("DELETE FROM schedules WHERE agent = ? AND id = ?", [agent, id]);
+    db.run("DELETE FROM schedule_runs WHERE agent = ? AND id = ?", [agent, id]);
+  });
+
+  const record = db.transaction((agent: string, id: string, taskId: string) => {
+    const now = Date.now();
+    countFrom(agent, id, now);
+    db.run("INSERT INTO schedule_runs (agent, id, task_id, started) VALUES (?, ?, ?, ?)", [agent, id, taskId, now]);
+    db.run(`DELETE FROM schedule_runs WHERE agent = ? AND id = ? AND rowid NOT IN
+      (SELECT rowid FROM schedule_runs WHERE agent = ? AND id = ? ORDER BY started DESC LIMIT ?)`, [agent, id, agent, id, KEEP_RUNS]);
+  });
+
+  function view(agent: string, schedule: Schedule): ScheduleView {
+    const next = schedule.paused ? null : nextRun(schedule.repeat, new Date(countsFrom(agent, schedule.id)));
+    return { ...schedule, nextRunAt: next?.getTime() ?? null, runs: runsOf(agent, schedule.id) };
   }
 
   function changed(agent: string): void {
@@ -112,18 +98,9 @@ export function createSchedules(
   // A deleted run leaves its schedule's history.
   engine.onEvent((event) => {
     if (event.type !== "deleted") return;
-    void forgetRun(event.taskId).catch((err) => console.warn("[anchor] couldn't save schedule runs", err));
+    const agents = db.query<{ agent: string }, [string]>("DELETE FROM schedule_runs WHERE task_id = ? RETURNING agent").all(event.taskId);
+    for (const agent of new Set(agents.map((row) => row.agent))) changed(agent);
   });
-
-  async function forgetRun(taskId: string) {
-    const state = await history();
-    const touched = Object.entries(state).filter(([, runs]) => runs.runs.includes(taskId));
-    for (const [key, runs] of touched) {
-      runs.runs = runs.runs.filter((id) => id !== taskId);
-      changed(key.slice(0, key.lastIndexOf("#")));
-    }
-    if (touched.length) await saveState();
-  }
 
   /**
    * Starts a run. A previous run that's still going is stopped first: a run stuck waiting on
@@ -134,15 +111,14 @@ export function createSchedules(
     if (firing.has(key)) return;
     firing.add(key);
     try {
-      const runs = await runsOf(agent, schedule.id);
       // Stopping a run that already finished does nothing; one that won't stop mustn't block the next.
-      const previous = runs.runs[0];
+      const previous = runsOf(agent, schedule.id)[0];
       if (previous) await engine.stop(previous).catch((err) => console.warn(`[anchor] couldn't stop scheduled run ${previous}`, err));
-      runs.from = Date.now();
-      await saveState();
       const { taskId } = await tasks.start({ cwd: agent, text: schedule.prompt, images: [], options: {} }, schedule.name);
-      runs.runs = [taskId, ...runs.runs].slice(0, KEEP_RUNS);
-      await saveState();
+      // Recorded only once started, and not for a schedule deleted meanwhile.
+      await lockGrants(agent, async () => {
+        if ((await readSchedules(agent)).some((s) => s.id === schedule.id)) record(agent, schedule.id, taskId);
+      });
       changed(agent);
     } finally {
       firing.delete(key);
@@ -159,19 +135,19 @@ export function createSchedules(
       });
       for (const schedule of schedules) {
         if (schedule.paused) continue;
-        const due = nextRun(schedule.repeat, new Date((await runsOf(agent, schedule.id)).from));
+        db.run("INSERT OR IGNORE INTO schedules (agent, id, counts_from) VALUES (?, ?, ?)", [agent, schedule.id, now]);
+        const due = nextRun(schedule.repeat, new Date(countsFrom(agent, schedule.id)));
         if (due && due.getTime() <= now) {
           await fire(agent, schedule).catch((err) => console.warn(`[anchor] scheduled run ${schedule.id} in ${agent} failed`, err));
         }
       }
     }
-    await saveState();
   }
 
   const handlers = {
     "zane.schedules.list": async ({ path }) => {
       const agent = await agentOf(path);
-      return { schedules: await Promise.all((await readSchedules(agent)).map((s) => view(agent, s))) };
+      return { schedules: (await readSchedules(agent)).map((s) => view(agent, s)) };
     },
     /** Adds a schedule, or replaces the one with its id. Its next run counts from now. */
     "zane.schedules.save": async ({ path, schedule: given }) => {
@@ -181,24 +157,19 @@ export function createSchedules(
         const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
         const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
         if (!schedule) throw new Error("A schedule needs a name, what to do and when.");
-        const state = await history();
         await writeSchedules(agent, existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule]);
-        // Edits keep the object a starting run will update. A reused name gets fresh history.
-        const key = `${agent}#${schedule.id}`;
-        if (existing && state[key]) state[key].from = Date.now();
-        else state[key] = { from: Date.now(), runs: [] };
-        await saveState();
+        // An edit keeps its runs; a reused name gets fresh history. Either way the next run counts from now.
+        if (!existing) forget(agent, schedule.id);
+        countFrom(agent, schedule.id, Date.now());
         changed(agent);
-        return { schedule: await view(agent, schedule) };
+        return { schedule: view(agent, schedule) };
       });
     },
     "zane.schedules.delete": async ({ path, id }) => {
       const agent = await agentOf(path);
       await lockGrants(agent, async () => {
-        const state = await history();
         await writeSchedules(agent, (await readSchedules(agent)).filter((s) => s.id !== id));
-        delete state[`${agent}#${id}`];
-        await saveState();
+        forget(agent, id);
         changed(agent);
       });
     },
@@ -221,10 +192,11 @@ function freeId(name: string, schedules: Schedule[]): string {
   return id;
 }
 
+/** Every minute, runs what's due. The first check waits for the engine to connect. */
 export function startTicker(check: () => Promise<void>): void {
   const tick = () => void check().catch((err) => console.warn("[anchor] schedule check failed", err));
   setTimeout(() => {
     tick();
-    setInterval(tick, TICK_MS);
-  }, FIRST_TICK_MS);
+    setInterval(tick, 60_000);
+  }, 30_000);
 }

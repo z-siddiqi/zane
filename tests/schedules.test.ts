@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { openDb } from "../services/anchor/src/db";
 import { createSchedules } from "../services/anchor/src/schedules";
 import { nextRun, parseRepeat } from "../shared/schedules";
 
@@ -23,33 +24,9 @@ test("invalid schedules cannot run", () => {
   expect(parseRepeat({ type: "hourly", intervalHours: 0 })).toBeNull();
 });
 
-test("a failed history read can be retried without overwriting saved runs", async () => {
-  const path = await mkdtemp(join(tmpdir(), "zane-history-"));
-  const stateFile = join(path, "history.json");
-  const { handlers } = createSchedules(
-    { start: async () => ({ taskId: "unused" }) },
-    { onEvent() {}, stop: async () => {} },
-    () => {},
-    { stateFile, agents: async () => [path] },
-  );
-
-  try {
-    const schedule = { id: "daily", name: "Daily", prompt: "Hello", repeat: { type: "daily", time: "09:00" } };
-    await Bun.write(`${path}.json`, JSON.stringify({ schedules: [schedule] }));
-    await Bun.write(stateFile, "{");
-    const list = () => handlers["zane.schedules.list"]({ path });
-    await expect(list()).rejects.toThrow();
-    await Bun.write(stateFile, JSON.stringify({ [`${path}#daily`]: { from: Date.now(), runs: ["saved"] } }));
-    expect(await list()).toMatchObject({ schedules: [{ runs: ["saved"] }] });
-  } finally {
-    await rm(path, { recursive: true });
-    await rm(`${path}.json`, { force: true });
-  }
-});
-
 test("edits preserve an in-flight run, but a recreated schedule starts fresh", async () => {
   const path = await mkdtemp(join(tmpdir(), "zane-schedule-"));
-  const stateFile = join(path, "history.json");
+  const db = openDb(join(path, "zane.db"));
   const stopped: string[] = [];
   const schedule = { name: "Daily", prompt: "Hello", repeat: { type: "daily", time: "09:00" } };
   const params = { path, id: "daily" };
@@ -64,7 +41,7 @@ test("edits preserve an in-flight run, but a recreated schedule starts fresh", a
     } },
     { onEvent() {}, stop: async (taskId) => { stopped.push(taskId); } },
     () => {},
-    { stateFile, agents: async () => [path] },
+    { db, agents: async () => [path] },
   ).handlers;
 
   const handlers = load();
@@ -81,6 +58,34 @@ test("edits preserve an in-flight run, but a recreated schedule starts fresh", a
     await restarted["zane.schedules.run"](params);
     expect(stopped).toEqual(["run-1"]);
   } finally {
+    db.close();
+    await rm(path, { recursive: true });
+    await rm(`${path}.json`, { force: true });
+  }
+});
+
+test("a run that fails to start stays due", async () => {
+  const path = await mkdtemp(join(tmpdir(), "zane-schedule-"));
+  const db = openDb(join(path, "zane.db"));
+  let away = true;
+  const { tick } = createSchedules(
+    { start: async () => {
+      if (away) throw new Error("Codex is away");
+      return { taskId: "run-1" };
+    } },
+    { onEvent() {}, stop: async () => {} },
+    () => {},
+    { db, agents: async () => [path] },
+  );
+  try {
+    await Bun.write(`${path}.json`, JSON.stringify({ schedules: [{ id: "daily", name: "Daily", prompt: "Hi", repeat: { type: "daily", time: "09:00" } }] }));
+    db.run("INSERT INTO schedules (agent, id, counts_from) VALUES (?, 'daily', ?)", [path, Date.now() - 2 * 86_400_000]);
+    await tick();
+    away = false;
+    await tick();
+    expect(db.query("SELECT task_id AS taskId FROM schedule_runs").all()).toEqual([{ taskId: "run-1" }]);
+  } finally {
+    db.close();
     await rm(path, { recursive: true });
     await rm(`${path}.json`, { force: true });
   }
@@ -92,7 +97,7 @@ test("grants are never overwritten when unreadable, and concurrent saves all per
     { start: async () => ({ taskId: "unused" }) },
     { onEvent() {}, stop: async () => {} },
     () => {},
-    { stateFile: join(path, "history.json"), agents: async () => [path] },
+    { db: openDb(join(path, "zane.db")), agents: async () => [path] },
   );
   const repeat = { type: "daily", time: "09:00" };
   const save = (name: string) => handlers["zane.schedules.save"]({ path, schedule: { name, prompt: "Hi", repeat } });

@@ -1,8 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -10,32 +7,14 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import { EVENTS } from "../../../shared/api";
-import { isRecord } from "../../../shared/json";
 import { PORT } from "./config";
+import { zaneDb } from "./db";
 import type { Engine, ZaneServer } from "./engine";
 
-const TOKENS_FILE = join(homedir(), ".local", "share", "zane", "agent-tokens.json");
 /** Tokens an agent's threads may still hold: a turn running across a restart keeps its old one. */
 const KEEP_TOKENS = 5;
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-
-/**
- * Hashes of each agent's recent tokens, by agent folder. Only hashes reach the disk, so an agent
- * that reads the file can't act as another; the tokens live in threads' config, which Codex keeps
- * in memory.
- */
-const saved: Record<string, string[]> = (() => {
-  try {
-    const file: unknown = JSON.parse(readFileSync(TOKENS_FILE, "utf8"));
-    if (!isRecord(file)) return {};
-    return Object.fromEntries(Object.entries(file).map(([agent, hashes]) => [
-      agent, Array.isArray(hashes) ? hashes.filter((h): h is string => typeof h === "string") : [],
-    ]));
-  } catch {
-    return {};
-  }
-})();
 
 /** This run's token for each agent folder. */
 const current = new Map<string, string>();
@@ -46,19 +25,18 @@ export async function zaneServer(agent: string): Promise<ZaneServer> {
   let token = current.get(path);
   if (!token) {
     token = randomBytes(32).toString("hex");
+    // Only hashes are kept, so an agent that reads the database can't act as another.
+    const db = zaneDb();
+    db.run("INSERT INTO agent_tokens (hash, agent, created) VALUES (?, ?, ?)", [hash(token), path, Date.now()]);
+    db.run(`DELETE FROM agent_tokens WHERE agent = ? AND hash NOT IN
+      (SELECT hash FROM agent_tokens WHERE agent = ? ORDER BY created DESC LIMIT ?)`, [path, path, KEEP_TOKENS]);
     current.set(path, token);
-    saved[path] = [hash(token), ...(saved[path] ?? [])].slice(0, KEEP_TOKENS);
-    const temp = `${TOKENS_FILE}.${crypto.randomUUID()}.tmp`;
-    await mkdir(dirname(TOKENS_FILE), { recursive: true });
-    await writeFile(temp, `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 });
-    await rename(temp, TOKENS_FILE);
   }
   return { url: `http://127.0.0.1:${PORT}/mcp`, token };
 }
 
 function agentOf(token: string): string | undefined {
-  const given = hash(token);
-  return Object.keys(saved).find((agent) => saved[agent].includes(given));
+  return zaneDb().query<{ agent: string }, [string]>("SELECT agent FROM agent_tokens WHERE hash = ?").get(hash(token))?.agent;
 }
 
 /** Answers agents' MCP requests. The token says which agent; Codex says which of its tasks is calling. */
