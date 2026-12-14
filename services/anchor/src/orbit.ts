@@ -104,8 +104,8 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
     heartbeat = setInterval(() => {
       if (ws.readyState !== WebSocket.OPEN) return;
       sendToOrbit(JSON.stringify({ type: "ping" }));
-      heartbeatTimeout = setTimeout(() => ws.close(), 10_000);
-    }, 30_000);
+      heartbeatTimeout = setTimeout(() => ws.close(), 5_000);
+    }, 5_000);
     for (const threadId of subscribedThreads) {
       sendToOrbit(JSON.stringify({ type: "orbit.subscribe", threadId }));
     }
@@ -134,7 +134,7 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
     clearInterval(heartbeat);
     clearTimeout(heartbeatTimeout);
 
-    const backoff = Math.min(2_000 * 2 ** attempt, 30_000);
+    const backoff = Math.min(1_000 * 2 ** attempt, 30_000);
     const delay = backoff + Math.floor(backoff * 0.2 * Math.random());
     console.warn(`[anchor] reconnecting to orbit in ${delay}ms (${reason}; attempt ${attempt + 1})`);
     setTimeout(() => connectOrbit(answerClient, headers, attempt + 1), delay);
