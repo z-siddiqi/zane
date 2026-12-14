@@ -7,9 +7,12 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import { EVENTS } from "../../../shared/api";
+import { whenLabel } from "../../../shared/schedules";
 import { PORT } from "./config";
 import { zaneDb } from "./db";
 import type { Engine, ZaneServer } from "./engine";
+import { readZaneTools } from "./rpc/projects";
+import type { Wakeups } from "./wakeups";
 
 /** Tokens an agent's threads may still hold: a turn running across a restart keeps its old one. */
 const KEEP_TOKENS = 5;
@@ -39,9 +42,18 @@ function agentOf(token: string): string | undefined {
   return zaneDb().query<{ agent: string }, [string]>("SELECT agent FROM agent_tokens WHERE hash = ?").get(hash(token))?.agent;
 }
 
+interface McpDeps {
+  engine: Pick<Engine, "readTask">;
+  broadcast: (message: unknown) => void;
+  /** Why the phone can't get a push right now, if it can't. */
+  cantPush: () => string | null;
+  wakeups: Pick<Wakeups, "add" | "list" | "cancel">;
+}
+
+const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
+
 /** Answers agents' MCP requests. The token says which agent; Codex says which of its tasks is calling. */
-/** `cantPush` says why the phone can't get a push right now, if it can't. */
-export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message: unknown) => void, cantPush: () => string | null) {
+export function createMcp({ engine, broadcast, cantPush, wakeups }: McpDeps) {
   return async (c: Context) => {
     const token = c.req.header("authorization")?.replace(/^Bearer /, "");
     const agent = token ? agentOf(token) : undefined;
@@ -55,8 +67,10 @@ export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message:
       return task;
     }
 
+    // Only the tools the agent's grants allow exist for it, checked on every request.
+    const allowed = await readZaneTools(agent);
     const server = new McpServer({ name: "zane", version: "1.0.0" });
-    server.registerTool("notify_user", {
+    if (allowed.includes("notify_user")) server.registerTool("notify_user", {
       description: "Push a notification to the user's phone, for something they'd want to know now. Keep it terse.",
       inputSchema: {
         title: z.string().trim().min(1).max(40).describe("A few words."),
@@ -69,6 +83,41 @@ export function createMcp(engine: Pick<Engine, "readTask">, broadcast: (message:
       broadcast({ method: EVENTS.notify, params: { taskId: task.id, title, text } });
       return { content: [{ type: "text", text: "Sent." }] };
     });
+
+    if (allowed.includes("wakeups")) {
+      server.registerTool("schedule_wakeup", {
+        description: "Continue this task later: at that time your note arrives here as a new message, and you pick up "
+          + "where you left off. For checking back on something, not recurring work. The user sees pending wake-ups.",
+        inputSchema: {
+          minutes: z.number().int().min(1).max(43_200).optional().describe("How long from now. Give this or `at`."),
+          at: z.string().optional().describe("When, as an ISO date and time, e.g. 2026-01-05T09:00 (local time)."),
+          note: z.string().trim().min(1).max(300).describe("What to do then, written to your future self."),
+        },
+      }, async ({ minutes, at, note }, extra) => {
+        const task = await caller(extra._meta);
+        const time = minutes ? Date.now() + minutes * 60_000 : at ? Date.parse(at) : Number.NaN;
+        if (Number.isNaN(time)) throw new Error("Give `minutes`, or `at` as an ISO date and time.");
+        const wakeup = await wakeups.add(task.id, time, note);
+        return text(`Scheduled ${wakeup.id} for ${whenLabel(wakeup.at)}.`);
+      });
+
+      server.registerTool("list_wakeups", {
+        description: "This task's pending wake-ups.",
+      }, async (extra) => {
+        const task = await caller(extra._meta);
+        const pending = await wakeups.list(task.id);
+        return text(pending.length ? pending.map((w) => `${w.id}: ${whenLabel(w.at)}, ${w.note}`).join("\n") : "None.");
+      });
+
+      server.registerTool("cancel_wakeup", {
+        description: "Cancel one of this task's pending wake-ups.",
+        inputSchema: { id: z.string().trim().min(1) },
+      }, async ({ id }, extra) => {
+        const task = await caller(extra._meta);
+        await wakeups.cancel(task.id, id);
+        return text("Cancelled.");
+      });
+    }
 
     const transport = new StreamableHTTPTransport();
     await server.connect(transport);

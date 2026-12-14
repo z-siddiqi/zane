@@ -226,7 +226,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     }, FLUSH_MS);
   }
 
-  return { handlers, start };
+  return { handlers, start, send };
 }
 
 export type Tasks = ReturnType<typeof createTasks>;

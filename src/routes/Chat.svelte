@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { DEFAULT_OPTIONS } from "../../shared/api";
+  import { DEFAULT_OPTIONS, EVENTS } from "../../shared/api";
   import { config } from "../lib/config.svelte";
   import { navigate, route } from "../router";
   import { taskOwner } from "../lib/home";
@@ -9,9 +9,10 @@
   import { chatBlocks, latestThought } from "../lib/labels";
   import { models } from "../lib/models.svelte";
   import { replyOptions } from "../lib/runtime-controls";
+  import { whenLabel } from "../lib/schedules";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
-  import type { Answer, Skill, TaskOptions } from "../lib/types";
+  import type { Answer, Skill, TaskOptions, Wakeup } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ApprovalCard from "../lib/components/ApprovalCard.svelte";
@@ -27,6 +28,8 @@
 
   let optionsOpen = $state(false);
   let skills = $state<Skill[]>([]);
+  /** When the task's agent will continue it. */
+  let wakeups = $state<Wakeup[]>([]);
   let error = $state<string | null>(null);
   let loadingOlder = $state(false);
   /** Options changed here, sent with the next message. */
@@ -67,6 +70,7 @@
     picks = {};
     error = null;
     skills = [];
+    wakeups = [];
     const id = taskId;
     if (id) untrack(() => void tasks.open(id));
     return () => tasks.close();
@@ -79,6 +83,18 @@
     socket.request("zane.task.skills", { taskId: id })
       .then((result) => { if (taskId === id) skills = result.skills; })
       .catch(() => {});
+  });
+
+  $effect(() => {
+    if (socket.status !== "connected" || !taskId) return;
+    const id = taskId;
+    const load = () => socket.request("zane.wakeups.list", { taskId: id })
+      .then((result) => { if (taskId === id) wakeups = result.wakeups; })
+      .catch(() => {});
+    void load();
+    return socket.onMessage((message) => {
+      if (message.method === EVENTS.wakeupsChanged && (message.params as { taskId?: string })?.taskId === id) void load();
+    });
   });
 
   // Keep the newest message in view as the transcript grows.
@@ -176,6 +192,17 @@
       {/if}
     {/each}
 
+    <!-- Why an agent will come back matters as much as when, so the note is always shown. -->
+    {#each wakeups as wakeup (wakeup.id)}
+      <div class="wakeup">
+        <p>
+          Continues {whenLabel(wakeup.at)} ·
+          <button class="quiet" type="button" onclick={() => attempt(socket.request("zane.wakeups.cancel", { taskId, id: wakeup.id }), "Couldn't cancel.")}>Cancel</button>
+        </p>
+        <p class="note">{wakeup.note}</p>
+      </div>
+    {/each}
+
     {#if request?.approval}
       <ApprovalCard
         approval={request.approval}
@@ -252,6 +279,7 @@
 
   .empty,
   .working,
+  .wakeup,
   .failed {
     margin: 0;
     color: var(--muted);
@@ -265,6 +293,15 @@
   .working {
     display: flex;
     gap: var(--space-sm);
+  }
+
+  .wakeup p {
+    margin: 0;
+  }
+
+  .note {
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 
   .bin {

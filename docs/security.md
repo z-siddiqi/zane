@@ -37,7 +37,7 @@
   which Codex doesn't write to disk. Anchor keeps only hashes of each agent's last five tokens
   (in `~/.local/share/zane/zane.db`), so a turn running across a restart keeps working and an
   agent that reads the database can't act as another. A call must come from one of that agent's own
-  tasks. Other tasks don't get the server.
+  tasks, and only the tools its grants list (`zane`) exist for it. Other tasks don't get the server.
 - Photos sent to a task must be files Anchor saved itself (`~/.local/share/zane/uploads`).
 - `zane.images.read` returns images only from the task's folder, Codex's generated images, the
   uploads folder or temporary folders, checked after resolving symlinks.

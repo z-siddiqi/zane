@@ -21,6 +21,7 @@
 │   │   ├── db.ts                 # Anchor's SQLite database
 │   │   ├── rpc/                  # router, method schemas, projects and agents, tools, photos, folders
 │   │   ├── mcp.ts                # MCP server for agents
+│   │   ├── wakeups.ts            # tasks continuing themselves later
 │   │   ├── http.ts               # local server (Hono): phone WebSocket, MCP, health
 │   │   ├── orbit.ts              # outbound connection to Orbit
 │   │   └── auth/                 # device login and saved credentials

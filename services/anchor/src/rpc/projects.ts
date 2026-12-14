@@ -80,6 +80,25 @@ export function lockGrants<T>(agent: string, change: () => Promise<T>): Promise<
   return run;
 }
 
+/** Anchor's own tools an agent may use: `zane` in its grants. Agents from before the list get notifications only. */
+export const ZANE_TOOLS = ["notify_user", "wakeups"] as const;
+export type ZaneTool = (typeof ZANE_TOOLS)[number];
+
+export async function readZaneTools(agent: string): Promise<ZaneTool[]> {
+  let grants: JsonObject;
+  try {
+    grants = await readGrants(agent);
+  } catch (err) {
+    // Grants Anchor can't read give nothing: the legacy default is only for valid files.
+    console.warn(`[anchor] ${err instanceof Error ? err.message : err}`);
+    return [];
+  }
+  const { zane } = grants;
+  if (zane === undefined) return ["notify_user"];
+  if (!Array.isArray(zane)) return [];
+  return ZANE_TOOLS.filter((tool) => zane.includes(tool));
+}
+
 /** An unreadable grants file gives no tools, rather than hiding the agent. */
 async function readTools(path: string): Promise<string[]> {
   const { tools } = await readGrants(path).catch((err) => {
@@ -136,6 +155,6 @@ export async function createAgent({ project: given, name, job, tools }: Checked<
   if (await exists(path)) throw new Error(`There's already an agent called ${name}`);
   await mkdir(path, { recursive: true });
   await writeFile(join(path, "AGENTS.md"), `# ${name}\n\n${job}\n`);
-  await writeGrants(path, { tools });
+  await writeGrants(path, { tools, zane: [...ZANE_TOOLS] });
   return { agent: await readAgent(path) };
 }

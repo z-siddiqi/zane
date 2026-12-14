@@ -8,6 +8,14 @@ import { isRecord } from "../../../shared/json";
 const DB_FILE = join(homedir(), ".local", "share", "zane", "zane.db");
 
 const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS wakeups (
+    task_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    note TEXT NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (task_id, id)
+  );
   CREATE TABLE IF NOT EXISTS schedules (
     agent TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -42,8 +50,8 @@ export const zaneDb = (): Database => (shared ??= openDb());
 
 /** One-time import of the old JSON files. Remove once every Mac has run it. */
 function importJson(db: Database, dir: string): void {
-  const files = ["schedules.json", "agent-tokens.json"].map((name) => join(dir, name));
-  const [schedules, tokens] = files.map((file) => {
+  const files = ["wakeups.json", "schedules.json", "agent-tokens.json"].map((name) => join(dir, name));
+  const [wakeups, schedules, tokens] = files.map((file) => {
     try {
       return JSON.parse(readFileSync(file, "utf8")) as unknown;
     } catch (err) {
@@ -51,10 +59,15 @@ function importJson(db: Database, dir: string): void {
       return undefined;
     }
   });
-  if (schedules === undefined && tokens === undefined) return;
+  if (wakeups === undefined && schedules === undefined && tokens === undefined) return;
 
   const now = Date.now();
   db.transaction(() => {
+    for (const w of Array.isArray(wakeups) ? wakeups : []) {
+      if (!isRecord(w) || typeof w.taskId !== "string" || typeof w.id !== "string" || typeof w.at !== "number" || typeof w.note !== "string") continue;
+      db.run("INSERT OR IGNORE INTO wakeups (task_id, id, at, note, failures) VALUES (?, ?, ?, ?, ?)",
+        [w.taskId, w.id, w.at, w.note, typeof w.failures === "number" ? w.failures : 0]);
+    }
     for (const [key, runs] of Object.entries(isRecord(schedules) ? schedules : {})) {
       const split = key.lastIndexOf("#");
       if (split < 0 || !isRecord(runs) || typeof runs.from !== "number") continue;
@@ -71,6 +84,6 @@ function importJson(db: Database, dir: string): void {
     }
   })();
   for (const [i, file] of files.entries()) {
-    if ([schedules, tokens][i] !== undefined) renameSync(file, `${file}.imported`);
+    if ([wakeups, schedules, tokens][i] !== undefined) renameSync(file, `${file}.imported`);
   }
 }

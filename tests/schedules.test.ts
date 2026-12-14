@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openDb } from "../services/anchor/src/db";
+import { readZaneTools } from "../services/anchor/src/rpc/projects";
 import { createSchedules } from "../services/anchor/src/schedules";
 import { nextRun, parseRepeat } from "../shared/schedules";
 
@@ -112,6 +113,26 @@ test("grants are never overwritten when unreadable, and concurrent saves all per
     const grants = await Bun.file(`${path}.json`).json();
     expect(grants.tools).toEqual(["mac:stripe"]);
     expect(grants.schedules.map((s: { name: string }) => s.name).sort()).toEqual(["One", "Three", "Two"]);
+  } finally {
+    await rm(path, { recursive: true });
+    await rm(`${path}.json`, { force: true });
+  }
+});
+
+test("Zane's tools fail closed: unreadable grants give none, and only valid old ones get the default", async () => {
+  const path = await mkdtemp(join(tmpdir(), "zane-tools-"));
+  const tools = async (grants: string | null) => {
+    if (grants === null) await rm(`${path}.json`, { force: true });
+    else await Bun.write(`${path}.json`, grants);
+    return readZaneTools(path);
+  };
+  try {
+    expect(await tools(null)).toEqual(["notify_user"]);
+    expect(await tools(JSON.stringify({ tools: [] }))).toEqual(["notify_user"]);
+    expect(await tools(JSON.stringify({ zane: ["wakeups", "made_up"] }))).toEqual(["wakeups"]);
+    expect(await tools(JSON.stringify({ zane: [] }))).toEqual([]);
+    expect(await tools(JSON.stringify({ zane: "wakeups" }))).toEqual([]);
+    expect(await tools('{"zane": ["notify_user"],')).toEqual([]);
   } finally {
     await rm(path, { recursive: true });
     await rm(`${path}.json`, { force: true });

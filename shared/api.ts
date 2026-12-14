@@ -134,6 +134,14 @@ export interface StartTask {
   options: Partial<TaskOptions>;
 }
 
+/** A task's agent asked to continue it later: at `at`, `note` arrives in it as a new message. */
+export interface Wakeup {
+  id: string;
+  /** Unix ms. */
+  at: number;
+  note: string;
+}
+
 /** The folders in `current`, for picking where a task runs. */
 export interface FolderList {
   dirs: string[];
@@ -259,4 +267,6 @@ export const EVENTS = {
   schedulesChanged: "zane.schedules.changed",
   /** { taskId, title, text }: an agent asked to tell the user something; Orbit sends a push. */
   notify: "zane.notify",
+  /** { taskId }: a task's wake-ups changed; phones showing it read them again. */
+  wakeupsChanged: "zane.wakeups.changed",
 } as const;

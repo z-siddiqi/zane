@@ -88,12 +88,13 @@ export function describeRepeat(repeat: Repeat): string {
   }
 }
 
-/** "today at 03:00", "tomorrow at 03:00", "Mon at 09:00". */
+/** "today at 03:00", "tomorrow at 03:00", "Mon at 09:00", and "15 Dec at 09:00" a week or more away. */
 export function whenLabel(at: number, now = new Date()): string {
   const date = new Date(at);
   const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
   const days = Math.round((startOfDay(date) - startOfDay(now)) / 86_400_000);
-  const day = days <= 0 ? "today" : days === 1 ? "tomorrow" : date.toLocaleDateString(undefined, { weekday: "short" });
+  const day = days <= 0 ? "today" : days === 1 ? "tomorrow"
+    : date.toLocaleDateString(undefined, days < 7 ? { weekday: "short" } : { day: "numeric", month: "short" });
   return `${day} at ${time}`;
 }
 

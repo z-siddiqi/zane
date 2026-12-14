@@ -34,8 +34,8 @@ Anchor runs on the Mac and is the only part that does work. From the bottom up:
 | Tasks | `tasks.ts`, `task-state.ts` | The Zane API. Keeps each open task's turns, messages and waiting requests, applies the engine's events, and sends phones batched `zane.task.updated` changes. Enforces policy: no full disk access, photos only from Anchor's uploads folder, and an agent's tools and instructions read from disk. |
 | Local features | `rpc/projects.ts`, `rpc/tools.ts`, `rpc/images.ts`, `rpc/fs.ts` | Projects and agents on disk, ChatGPT tools, photos, folder browsing. |
 | Router | `rpc/router.ts`, `rpc/methods.ts` | The one entry point for phones. Each `zane.*` method has a Zod schema for its params and maps to a function that gets them checked; anything else is refused, so a phone can never reach Codex directly. |
-| State | `db.ts` | `~/.local/share/zane/zane.db` (SQLite): when schedules last ran, and agent token hashes. On first start it imports the JSON files earlier versions kept and renames them `.imported`. |
-| MCP | `mcp.ts` | Anchor's MCP server for agents, on the official MCP SDK: `notify_user` sends a push. |
+| State | `db.ts` | `~/.local/share/zane/zane.db` (SQLite): wake-ups, when schedules last ran, and agent token hashes. On first start it imports the JSON files earlier versions kept and renames them `.imported`. |
+| MCP | `mcp.ts`, `wakeups.ts` | Anchor's MCP server for agents, on the official MCP SDK: `notify_user` sends a push, and `schedule_wakeup`, `list_wakeups` and `cancel_wakeup` continue the calling task later. |
 | Connections | `http.ts`, `orbit.ts`, `config.ts`, `auth/` | `http.ts` is a Hono app: `/ws` for phones in local mode, `/mcp` for agents, `/health`. Phones also connect through Orbit (`orbit.ts`). `broadcast()` sends an event to both. `auth/` handles device login to Orbit. |
 
 `index.ts` builds the task and schedule handlers and passes one router to both transports.
@@ -70,7 +70,7 @@ project/
 │   └── agents/
 │       ├── writer/           # the agent's folder: its tasks work and keep notes here
 │       │   └── AGENTS.md     # heading is the agent's name, first line its job
-│       └── writer.json       # its grants: { "tools": ["gmail", "mac:stripe"], "schedules": [...] }
+│       └── writer.json       # its grants: { "tools": ["gmail", "mac:stripe"], "zane": [...], "schedules": [...] }
 └── repo-a/, repo-b/ …        # a project is a repo, or a folder of repos
 ```
 
@@ -78,6 +78,17 @@ A task started in an agent's folder is that agent's task. Anchor reads the brief
 disk when the task starts, so a phone can't give a task other instructions or tools. Grants sit
 beside the folder rather than in it: an agent's tasks can only write inside its folder, so an
 agent can't give itself more tools, the internet or new schedules.
+
+Schedules belong to an agent and start fresh tasks. Wake-ups belong to one task: the note arrives
+in that task as a new message, once the task isn't busy or waiting on the user. Anchor checks both
+once a minute. A scheduled run is recorded only once its task has started, so one that fails to
+start stays due. A wake-up stays in the database until Codex accepts its message, so a crash
+mid-send means it's sent again rather than lost, and cancelling it while it's sending is refused. If
+Codex is unreachable or refuses the message, it's retried each minute and given up after 30
+failures; only Codex saying the thread is gone drops it unsent. Wake-ups go when their task is
+deleted. An agent's grants
+list which of Anchor's tools it has (`"zane": ["notify_user", "wakeups"]`, both for new agents); a
+valid grants file without the list gets `notify_user` only, and one Anchor can't read gets none.
 
 Agents' tasks also get Anchor's MCP server (`http://127.0.0.1:8788/mcp`) in their thread config,
 with a token for that agent and its tools approved. Anchor checks each call's token against the
