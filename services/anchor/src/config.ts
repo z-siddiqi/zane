@@ -5,5 +5,4 @@ export const HOST = process.env.ANCHOR_HOST || "127.0.0.1";
 export const TOKEN = process.env.ANCHOR_TOKEN ?? "";
 export const ORBIT_URL = process.env.ANCHOR_ORBIT_URL ?? "";
 export const AUTH_URL = process.env.AUTH_URL ?? "";
-export const FORCE_LOGIN = process.env.ZANE_FORCE_LOGIN === "1";
 export const CREDENTIALS_FILE = process.env.ZANE_CREDENTIALS_FILE ?? "";

@@ -6,7 +6,7 @@ import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../..
 import { asRecord } from "../../../shared/json";
 import { zaneDb } from "./db";
 import type { Engine } from "./engine";
-import type { Handlers } from "./rpc/router";
+import type { Handlers } from "./rpc/methods";
 import { listProjects, lockGrants, readGrants, runOptions, writeGrants } from "./rpc/projects";
 import type { Tasks } from "./tasks";
 
@@ -34,10 +34,6 @@ function parseSchedule(raw: unknown): Schedule | null {
 async function readSchedules(agent: string): Promise<Schedule[]> {
   const { schedules } = await readGrants(agent);
   return (Array.isArray(schedules) ? schedules : []).map(parseSchedule).filter((s): s is Schedule => s !== null);
-}
-
-async function writeSchedules(agent: string, schedules: Schedule[]): Promise<void> {
-  await writeGrants(agent, { schedules });
 }
 
 async function agentPaths(): Promise<string[]> {
@@ -157,7 +153,7 @@ export function createSchedules(
         const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
         const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
         if (!schedule) throw new Error("A schedule needs a name, what to do and when.");
-        await writeSchedules(agent, existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule]);
+        await writeGrants(agent, { schedules: existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule] });
         // An edit keeps its runs; a reused name gets fresh history. Either way the next run counts from now.
         if (!existing) forget(agent, schedule.id);
         countFrom(agent, schedule.id, Date.now());
@@ -168,7 +164,7 @@ export function createSchedules(
     "zane.schedules.delete": async ({ path, id }) => {
       const agent = await agentOf(path);
       await lockGrants(agent, async () => {
-        await writeSchedules(agent, (await readSchedules(agent)).filter((s) => s.id !== id));
+        await writeGrants(agent, { schedules: (await readSchedules(agent)).filter((s) => s.id !== id) });
         forget(agent, id);
         changed(agent);
       });

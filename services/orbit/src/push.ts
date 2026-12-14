@@ -22,16 +22,10 @@ export interface VapidKeys {
   subject: string; // "mailto:..." VAPID contact
 }
 
-export interface PushResult {
-  ok: boolean;
-  status: number;
-  expired: boolean;
-}
-
 // PushForge expects a JWK; we derive it from raw base64url VAPID keys only.
 function buildVapidPrivateJwkFromRaw(privateB64: string, publicB64: string) {
-  const rawPrivate = base64urlToBytes(privateB64.trim());
-  const rawPublic = base64urlToBytes(publicB64.trim());
+  const rawPrivate = base64urlToBytes(privateB64);
+  const rawPublic = base64urlToBytes(publicB64);
 
   if (rawPrivate.length !== 32) {
     throw new Error("Invalid VAPID private key: expected 32-byte base64url string");
@@ -50,38 +44,14 @@ function buildVapidPrivateJwkFromRaw(privateB64: string, publicB64: string) {
   };
 }
 
-export async function sendPush(sub: PushSubscription, payload: PushPayload, vapid: VapidKeys): Promise<PushResult> {
-  const privateJwk = buildVapidPrivateJwkFromRaw(vapid.privateKey, vapid.publicKey);
-  const subscription = {
-    endpoint: sub.endpoint,
-    keys: {
-      p256dh: sub.p256dh,
-      auth: sub.auth,
-    },
-  };
-
-  const message = {
-    payload,
-    adminContact: vapid.subject,
-    options: { ttl: 3600 },
-  };
-
+/** Sends one push; true if the subscription has expired and should be dropped. */
+export async function sendPush(sub: PushSubscription, payload: PushPayload, vapid: VapidKeys): Promise<boolean> {
   const { endpoint, headers, body } = await buildPushHTTPRequest({
-    privateJWK: privateJwk,
-    message,
-    subscription,
+    privateJWK: buildVapidPrivateJwkFromRaw(vapid.privateKey, vapid.publicKey),
+    message: { payload, adminContact: vapid.subject, options: { ttl: 3600 } },
+    subscription: { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
   });
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body,
-  });
-
+  const response = await fetch(endpoint, { method: "POST", headers, body });
   await response.text();
-
-  return {
-    ok: response.ok,
-    status: response.status,
-    expired: response.status === 404 || response.status === 410,
-  };
+  return response.status === 404 || response.status === 410;
 }

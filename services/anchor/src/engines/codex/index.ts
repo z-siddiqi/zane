@@ -20,7 +20,7 @@ import { answerResult, errorNotice, messageFromItem, requestFrom, str, turnFromS
 const PAGE_SIZE = 20;
 const SANDBOX = { "read-only": "readOnly", "workspace-write": "workspaceWrite" } as const;
 
-/** Codex's app-server as a Zane engine: the gold standard the others are measured against. */
+/** Codex's app-server as a Zane engine. */
 export class CodexEngine implements Engine {
   #listeners: ((event: TaskEvent) => void)[] = [];
   /** Requests waiting on the user, by Zane request id. */
@@ -132,7 +132,7 @@ export class CodexEngine implements Engine {
   async answer(taskId: string, requestId: string, answer: Answer): Promise<void> {
     const pending = this.#pending.get(requestId);
     if (!pending || pending.taskId !== taskId) throw new Error("That request was already answered.");
-    respondToAppServer(pending.rpcId, { result: answerResult(pending.method, pending.params, answer) });
+    respondToAppServer(pending.rpcId, answerResult(pending.method, pending.params, answer));
     this.#pending.delete(requestId);
     this.#emit({ type: "resolved", taskId, requestId });
   }
@@ -314,7 +314,7 @@ export class CodexEngine implements Engine {
    */
   #request(method: string, rpcId: string | number, params: Json, taskId: string): void {
     if (method === "currentTime/read") {
-      respondToAppServer(rpcId, { result: { currentTimeAt: Math.floor(Date.now() / 1000) } });
+      respondToAppServer(rpcId, { currentTimeAt: Math.floor(Date.now() / 1000) });
       return;
     }
     const request = requestFrom(method, rpcId, params);

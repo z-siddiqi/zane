@@ -34,7 +34,7 @@ Anchor runs on the Mac and is the only part that does work. From the bottom up:
 | Tasks | `tasks.ts`, `task-state.ts` | The Zane API. Keeps each open task's turns, messages and waiting requests, applies the engine's events, and sends phones batched `zane.task.updated` changes. Enforces policy: no full disk access, photos only from Anchor's uploads folder, and an agent's tools and instructions read from disk. |
 | Local features | `rpc/projects.ts`, `rpc/tools.ts`, `rpc/images.ts`, `rpc/fs.ts` | Projects and agents on disk, ChatGPT tools, photos, folder browsing. |
 | Router | `rpc/router.ts`, `rpc/methods.ts` | The one entry point for phones. Each `zane.*` method has a Zod schema for its params and maps to a function that gets them checked; anything else is refused, so a phone can never reach Codex directly. |
-| State | `db.ts` | `~/.local/share/zane/zane.db` (SQLite): wake-ups, when schedules last ran, and agent token hashes. On first start it imports the JSON files earlier versions kept and renames them `.imported`. |
+| State | `db.ts` | `~/.local/share/zane/zane.db` (SQLite): wake-ups, when schedules last ran, and agent token hashes. |
 | MCP | `mcp.ts`, `wakeups.ts`, `delegation.ts` | Anchor's MCP server for agents, on the official MCP SDK: `notify_user` sends a push, `schedule_wakeup`, `list_wakeups` and `cancel_wakeup` continue the calling task later, and `list_agents`, `delegate_task` and `task_status` hand work to other agents. |
 | Connections | `http.ts`, `orbit.ts`, `config.ts`, `auth/` | `http.ts` is a Hono app: `/ws` for phones in local mode, `/mcp` for agents, `/health`. Phones also connect through Orbit (`orbit.ts`). `broadcast()` sends an event to both. `auth/` handles device login to Orbit. |
 

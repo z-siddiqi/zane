@@ -1,6 +1,5 @@
 const STORAGE_KEY = "zane-theme";
-const themes = ["system", "light", "dark"] as const;
-export type Theme = (typeof themes)[number];
+export type Theme = "system" | "light" | "dark";
 
 class ThemeStore {
   current = $state<Theme>("system");
@@ -19,10 +18,6 @@ class ThemeStore {
     this.current = theme;
     localStorage.setItem(STORAGE_KEY, theme);
     this.#apply();
-  }
-
-  cycle() {
-    this.set(themes[(themes.indexOf(this.current) + 1) % themes.length]);
   }
 
   #apply = () => {

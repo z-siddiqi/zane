@@ -1,7 +1,7 @@
 <script lang="ts">
   import { sheet } from "../sheet";
-  import { nextRun } from "../../../shared/schedules";
-  import { schedules, whenLabel, WEEKDAYS, type Repeat, type ScheduleView, type Weekday } from "../schedules";
+  import { nextRun, whenLabel, WEEKDAYS, type Repeat, type ScheduleView, type Weekday } from "../../../shared/schedules";
+  import { socket } from "../socket.svelte";
 
   interface Props {
     open: boolean;
@@ -67,7 +67,7 @@
   }
 
   const save = (paused = schedule?.paused) =>
-    act(() => schedules.save(path, { id: schedule?.id, name: name.trim(), prompt: prompt.trim(), repeat, ...(paused ? { paused } : {}) }), "Couldn't save the schedule.");
+    act(() => socket.request("zane.schedules.save", { path, schedule: { id: schedule?.id, name: name.trim(), prompt: prompt.trim(), repeat, ...(paused ? { paused } : {}) } }), "Couldn't save the schedule.");
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -80,7 +80,7 @@
     <div class="top">
       <h1 id="schedule-title">{schedule ? "Schedule" : "New schedule"}</h1>
       {#if schedule}
-        <button class="run" type="button" disabled={busy} onclick={() => act(() => schedules.run(path, schedule.id), "Couldn't start a run.")}>
+        <button class="run" type="button" disabled={busy} onclick={() => act(() => socket.request("zane.schedules.run", { path, id: schedule.id }), "Couldn't start a run.")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20" /></svg>Run now
         </button>
       {:else}
@@ -132,7 +132,7 @@
 
     <div class="actions">
       {#if schedule}
-        <button class="delete" type="button" disabled={busy} onclick={() => act(() => schedules.remove(path, schedule.id), "Couldn't delete the schedule.")}>Delete</button>
+        <button class="delete" type="button" disabled={busy} onclick={() => act(() => socket.request("zane.schedules.delete", { path, id: schedule.id }), "Couldn't delete the schedule.")}>Delete</button>
         <button class="pause" type="button" disabled={!ready} onclick={() => save(!schedule.paused)}>{schedule.paused ? "Resume" : "Pause"}</button>
       {/if}
       <button class="save" type="submit" disabled={!ready}>Save</button>

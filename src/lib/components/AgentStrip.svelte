@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tasksHref, type AgentLine } from "../home";
+  import type { AgentLine } from "../home";
   import AgentGlyph from "./AgentGlyph.svelte";
 
   interface Props {
@@ -18,7 +18,7 @@
   {#each agents as { agent, state, waitingTask } (agent.path)}
     <a
       class="agent"
-      href={waitingTask ? `/thread/${waitingTask.id}` : tasksHref(agent.path)}
+      href={waitingTask ? `/thread/${waitingTask.id}` : `/tasks/${encodeURIComponent(agent.path)}`}
       aria-label="{agent.name}, {STATE_LABELS[state]}"
     >
       <span class={["face", state]}>

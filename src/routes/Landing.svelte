@@ -4,7 +4,7 @@
   import { pwa } from "../lib/pwa.svelte";
 
   const isSignedIn = $derived(auth.status === "signed_in");
-  const hasConfiguredUrl = $derived(Boolean(config.url?.trim()));
+  const hasConfiguredUrl = $derived(Boolean(config.url.trim()));
 </script>
 
 <svelte:head>

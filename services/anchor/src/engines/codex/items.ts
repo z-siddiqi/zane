@@ -86,7 +86,7 @@ export function messageFromItem(item: Json): Message | null {
 }
 
 /** Photos in a message's input: `localImage` paths and `image` URLs. */
-export function imagesFromInput(content: unknown[]): string[] {
+function imagesFromInput(content: unknown[]): string[] {
   return content
     .map((part) => !isRecord(part) ? "" : part.type === "localImage" ? str(part.path) : part.type === "image" ? str(part.url) : "")
     .filter(Boolean);
@@ -177,7 +177,7 @@ function commandText(command: unknown): string | undefined {
 }
 
 /** What a person would have typed: no `zsh -lc '…'` wrapper, no leading `cd dir &&`. */
-export function unwrapShell(command: string): string {
+function unwrapShell(command: string): string {
   const wrapped = command.match(/^(?:\/\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/);
   const inner = wrapped ? wrapped[2] : command;
   return inner.replace(/^cd\s+\S+\s*&&\s*/, "").trim();

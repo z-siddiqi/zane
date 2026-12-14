@@ -89,23 +89,17 @@ export function lockGrants<T>(agent: string, change: () => Promise<T>): Promise<
   return run;
 }
 
-/** Anchor's own tools an agent may use: `zane` in its grants. Agents from before the list get notifications only. */
-export const ZANE_TOOLS = ["notify_user", "wakeups"] as const;
-export type ZaneTool = (typeof ZANE_TOOLS)[number];
+/** Anchor's own tools an agent may use: `zane` in its grants. */
+const ZANE_TOOLS = ["notify_user", "wakeups"] as const;
+type ZaneTool = (typeof ZANE_TOOLS)[number];
 
+/** Unreadable grants give none. */
 export async function readZaneTools(agent: string): Promise<ZaneTool[]> {
-  let grants: JsonObject;
-  try {
-    grants = await readGrants(agent);
-  } catch (err) {
-    // Grants Anchor can't read give nothing: the legacy default is only for valid files.
+  const { zane } = await readGrants(agent).catch((err) => {
     console.warn(`[anchor] ${err instanceof Error ? err.message : err}`);
-    return [];
-  }
-  const { zane } = grants;
-  if (zane === undefined) return ["notify_user"];
-  if (!Array.isArray(zane)) return [];
-  return ZANE_TOOLS.filter((tool) => zane.includes(tool));
+    return {} as JsonObject;
+  });
+  return Array.isArray(zane) ? ZANE_TOOLS.filter((tool) => zane.includes(tool)) : [];
 }
 
 /** An unreadable grants file gives no tools, rather than hiding the agent. */

@@ -3,7 +3,7 @@ import { auth } from "./auth.svelte";
 import { socket } from "./socket.svelte";
 
 const STORAGE_KEY = "zane_notifications_prefs";
-const VAPID_PUBLIC_KEY = (import.meta.env.VAPID_PUBLIC_KEY as string) || "";
+const VAPID_PUBLIC_KEY = import.meta.env.VAPID_PUBLIC_KEY;
 
 class NotificationsStore {
   pushSubscribed = $state(false);
@@ -96,17 +96,13 @@ class NotificationsStore {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) this.pushSubscribed = JSON.parse(saved)?.pushEnabled === true;
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   #savePrefs() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ pushEnabled: this.pushSubscribed }));
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 }
 

@@ -4,12 +4,12 @@
   interface Props {
     name: string;
     /** Tile size in px. */
-    size?: number;
-    /** Tile background: the amber "waiting" rows use the app ground. */
+    size: number;
+    /** Tile background: "bg" when it sits on a surface, as in the composer chip. */
     ground?: "surface" | "bg";
   }
 
-  const { name, size = 44, ground = "surface" }: Props = $props();
+  const { name, size, ground = "surface" }: Props = $props();
   const face = $derived(glyph(name));
 </script>
 

@@ -30,7 +30,6 @@ Requirements:
 | `AUTH_URL` | _(empty)_ | Orbit's URL, for device login |
 | `ZANE_PROJECTS` | _(empty)_ | Project folders, comma separated |
 | `ZANE_CREDENTIALS_FILE` | _(empty)_ | Where the session token is saved; `zane` sets it to `~/.zane/credentials.json` |
-| `ZANE_FORCE_LOGIN` | _(empty)_ | `1` signs in again even with saved credentials at startup |
 
 ## Endpoints
 

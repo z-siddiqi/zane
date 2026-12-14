@@ -44,11 +44,6 @@ class TasksStore {
     }
   }
 
-  /** One page of a folder's tasks, newest first. */
-  page(path: string, cursor: string | null) {
-    return socket.request("zane.tasks.list", { path, cursor, limit: 30 });
-  }
-
   async open(taskId: string): Promise<void> {
     if (this.#openId !== taskId) this.close();
     this.#openId = taskId;

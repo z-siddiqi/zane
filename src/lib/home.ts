@@ -46,9 +46,6 @@ export function taskOwner(task: Place, projects: Project[]): Owner {
   return { name: agent?.name ?? agentName(task), project, agent };
 }
 
-/** The page listing every task for an agent, or in a folder. */
-export const tasksHref = (path: string) => `/tasks/${encodeURIComponent(path)}`;
-
 /** What Home shows: everything, one project, or the folders outside every project. */
 export type Scope = "all" | "other" | Project;
 

@@ -119,7 +119,7 @@ test("grants are never overwritten when unreadable, and concurrent saves all per
   }
 });
 
-test("Zane's tools fail closed: unreadable grants give none, and only valid old ones get the default", async () => {
+test("Zane's tools fail closed: only a valid zane list grants any", async () => {
   const path = await mkdtemp(join(tmpdir(), "zane-tools-"));
   const tools = async (grants: string | null) => {
     if (grants === null) await rm(`${path}.json`, { force: true });
@@ -127,8 +127,8 @@ test("Zane's tools fail closed: unreadable grants give none, and only valid old 
     return readZaneTools(path);
   };
   try {
-    expect(await tools(null)).toEqual(["notify_user"]);
-    expect(await tools(JSON.stringify({ tools: [] }))).toEqual(["notify_user"]);
+    expect(await tools(null)).toEqual([]);
+    expect(await tools(JSON.stringify({ tools: [] }))).toEqual([]);
     expect(await tools(JSON.stringify({ zane: ["wakeups", "made_up"] }))).toEqual(["wakeups"]);
     expect(await tools(JSON.stringify({ zane: [] }))).toEqual([]);
     expect(await tools(JSON.stringify({ zane: "wakeups" }))).toEqual([]);

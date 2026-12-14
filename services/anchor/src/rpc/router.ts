@@ -5,7 +5,6 @@ import { methods, type Handlers, type Method } from "./methods";
 import { createAgent, listProjects } from "./projects";
 import { installTool, searchTools, toolsList } from "./tools";
 
-export type { Handlers };
 export type AnswerClient = (message: JsonObject) => Promise<JsonObject | null>;
 
 const local: Handlers = {

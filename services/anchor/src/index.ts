@@ -1,4 +1,4 @@
-import { ORBIT_URL, FORCE_LOGIN } from "./config";
+import { ORBIT_URL } from "./config";
 import { loadSessionToken } from "./auth/credentials";
 import { deviceLogin } from "./auth/device";
 import { connectOrbit, orbitConnected, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
@@ -48,8 +48,7 @@ if (ORBIT_URL) void startOrbit();
 else console.log("  Orbit:     disabled (local-only mode)\n");
 
 async function startOrbit() {
-  const saved = FORCE_LOGIN ? null : await loadSessionToken();
-  const token = saved || await deviceLogin();
+  const token = await loadSessionToken() || await deviceLogin();
   if (!token) {
     console.log("  Orbit:     not connected (login required)\n");
     return;

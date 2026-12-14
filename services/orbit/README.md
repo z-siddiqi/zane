@@ -17,7 +17,6 @@ bun run dev
 - `/auth/*`: Better Auth (passkeys, device login, sessions)
 - `GET /ws/client`: phones, with the session cookie
 - `GET /ws/anchor`: Anchor, with its bearer session token
-- `GET /health`
 - Everything else: the web app from `../../dist`
 
 ## Secrets

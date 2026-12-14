@@ -17,7 +17,6 @@ DIM='\033[2m'
 RESET='\033[0m'
 
 pass()  { printf "  ${GREEN}✓${RESET} %s\n" "$1"; }
-fail()  { printf "  ${RED}✗${RESET} %s\n" "$1"; }
 warn()  { printf "  ${YELLOW}⚠${RESET} %s\n" "$1"; }
 step()  { printf "\n${BOLD}%s${RESET}\n" "$1"; }
 
@@ -65,20 +64,8 @@ ensure_env_file() {
   if [[ -f "$ZANE_HOME/.env" ]]; then
     return 0
   fi
-  if [[ -f "$ZANE_HOME/.env.example" ]]; then
-    cp "$ZANE_HOME/.env.example" "$ZANE_HOME/.env"
-    pass "Created .env from .env.example"
-    return 0
-  fi
-
-  cat > "$ZANE_HOME/.env" <<ENVEOF
-# Zane Anchor Configuration (self-host)
-# Run 'zane self-host' to complete setup.
-ANCHOR_PORT=8788
-ANCHOR_ORBIT_URL=
-AUTH_URL=
-ENVEOF
-  warn ".env.example not found; created a minimal .env file."
+  cp "$ZANE_HOME/.env.example" "$ZANE_HOME/.env"
+  pass "Created .env from .env.example"
 }
 
 # ── Cleanup on failure ──────────────────────────
@@ -273,11 +260,7 @@ pass "Added to PATH in$added_to"
 step "Self-host setup"
 local_wizard="$ZANE_HOME/bin/self-host.sh"
 self_hosted=0
-if [[ ! -f "$local_wizard" ]]; then
-  warn "Self-host wizard not found at $local_wizard"
-  ensure_env_file
-  warn "Run 'zane self-host' after installation."
-elif confirm "  Run self-host deployment now?"; then
+if confirm "  Run self-host deployment now?"; then
   printf "  ${DIM}Deploying to your Cloudflare account...${RESET}\n"
   # shellcheck source=/dev/null
   source "$local_wizard"

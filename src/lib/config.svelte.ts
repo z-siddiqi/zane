@@ -7,9 +7,6 @@ const DEFAULT_ORBIT_URL = typeof location === "undefined"
 
 interface SavedConfig {
   local?: string;
-  orbit?: string;
-  /** Older versions saved one URL for both modes. */
-  url?: string;
 }
 
 function loadConfig(): SavedConfig {
@@ -21,24 +18,15 @@ function loadConfig(): SavedConfig {
 }
 
 class ConfigStore {
-  #saved = $state<SavedConfig>({});
+  #saved = $state<SavedConfig>(loadConfig());
 
-  constructor() {
-    const { local, orbit, url } = loadConfig();
-    this.#saved = {
-      local: local ?? (auth.isLocalMode ? url : undefined),
-      orbit: orbit ?? (auth.isLocalMode ? undefined : url),
-    };
-    if (url !== undefined) this.#save();
-  }
-
+  /** Orbit is the host serving this page; only the Mac's address is ever typed. */
   get url() {
-    if (auth.isLocalMode) return this.#saved.local ?? "";
-    return this.#saved.orbit?.trim() || DEFAULT_ORBIT_URL;
+    return auth.isLocalMode ? this.#saved.local ?? "" : DEFAULT_ORBIT_URL;
   }
 
   set url(value: string) {
-    this.#saved[auth.isLocalMode ? "local" : "orbit"] = value;
+    this.#saved.local = value;
     this.#save();
   }
 

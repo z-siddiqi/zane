@@ -1,6 +1,5 @@
 import { asRecord, parseJsonMessage, type JsonObject } from "../../shared/json";
 import type { Method, Params, Results } from "../../services/anchor/src/rpc/methods";
-import type { ConnectionStatus } from "./types";
 
 const HEARTBEAT_INTERVAL = 30_000;
 const HEARTBEAT_TIMEOUT = 10_000;
@@ -25,7 +24,7 @@ interface PendingRpc {
 }
 
 class SocketStore {
-  status = $state<ConnectionStatus>("disconnected");
+  status = $state<"disconnected" | "connecting" | "connected" | "reconnecting" | "error">("disconnected");
   error = $state<string | null>(null);
 
   #socket: WebSocket | null = null;

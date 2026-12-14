@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ── Zane Self-Host Wizard ───────────────────────
 # Deploys Orbit (auth + relay) and Web to your Cloudflare account.
-# Sourced by `zane self-host` or the install script.
+# Run by `zane self-host` or sourced by the install script.
 
 set -euo pipefail
 
@@ -13,11 +13,9 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
 BOLD='\033[1m'
-DIM='\033[2m'
 RESET='\033[0m'
 
 pass()  { printf "  ${GREEN}✓${RESET} %s\n" "$1"; }
-fail()  { printf "  ${RED}✗${RESET} %s\n" "$1"; }
 warn()  { printf "  ${YELLOW}⚠${RESET} %s\n" "$1"; }
 step()  { printf "\n${BOLD}%s${RESET}\n" "$1"; }
 
@@ -206,9 +204,6 @@ step "0. Validating local setup"
 
 [[ -r /dev/tty ]] || abort "This wizard requires an interactive terminal."
 [[ -d "$ZANE_HOME" ]] || abort "ZANE_HOME not found: $ZANE_HOME"
-[[ -d "$ZANE_HOME/services/orbit" ]] || abort "Orbit service not found at $ZANE_HOME/services/orbit"
-[[ -f "$ZANE_HOME/services/orbit/wrangler.jsonc" ]] || abort "Missing $ZANE_HOME/services/orbit/wrangler.jsonc"
-[[ -d "$ZANE_HOME/migrations" ]] || abort "Missing migrations directory at $ZANE_HOME/migrations"
 command -v bun &>/dev/null || abort "bun is required. Install bun and re-run this wizard."
 command -v openssl &>/dev/null || abort "openssl is required to generate secrets."
 pass "Local files verified"
@@ -264,23 +259,11 @@ pass "Cloudflare account: $CLOUDFLARE_ACCOUNT_ID"
 # ── Create D1 Database ──────────────────────────
 step "2. Creating D1 database"
 
-database_id=""
-db_list=""
-
 echo "  Checking for existing database..."
-if ! retry_capture 3 3 "Listing D1 databases" list_d1_databases; then
-  warn "Failed to list D1 databases."
+retry_capture 3 3 "Listing D1 databases" list_d1_databases || {
   echo "$RETRY_LAST_OUTPUT"
-  if confirm "  Run 'wrangler login' now?"; then
-    wrangler_tty login
-    retry_capture 3 3 "Listing D1 databases" list_d1_databases || {
-      echo "$RETRY_LAST_OUTPUT"
-      abort "Could not list D1 databases."
-    }
-  else
-    abort "Cloudflare login required to list D1 databases."
-  fi
-fi
+  abort "Could not list D1 databases."
+}
 db_list="$RETRY_LAST_OUTPUT"
 
 database_id=$(extract_zane_db_uuid_from_list "$db_list")
@@ -288,19 +271,10 @@ if [[ -n "$database_id" ]]; then
   pass "Found existing database: $database_id"
 else
   echo "  Creating database 'zane'..."
-  if ! retry_capture 3 3 "Creating D1 database" create_d1_database; then
-    warn "Failed to create D1 database 'zane'."
+  retry_capture 3 3 "Creating D1 database" create_d1_database || {
     echo "$RETRY_LAST_OUTPUT"
-    if confirm "  Run 'wrangler login' now?"; then
-      wrangler_tty login
-      retry_capture 3 3 "Creating D1 database" create_d1_database || {
-        echo "$RETRY_LAST_OUTPUT"
-        abort "Could not create D1 database 'zane'."
-      }
-    else
-      abort "Could not create D1 database 'zane'."
-    fi
-  fi
+    abort "Could not create D1 database 'zane'."
+  }
 
   db_output="$RETRY_LAST_OUTPUT"
   echo "$db_output"

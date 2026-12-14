@@ -2,22 +2,13 @@ import { asRecord, type JsonObject } from "../../../shared/json";
 
 export function extractThreadId(message: JsonObject): string | null {
   const params = asRecord(message.params);
-  const result = asRecord(message.result);
-  const threadFromParams = asRecord(params?.thread);
-  const threadFromResult = asRecord(result?.thread);
-
   const candidates = [
     params?.taskId,
     params?.threadId,
     params?.thread_id,
     params?.conversationId,
     params?.conversation_id,
-    result?.threadId,
-    result?.thread_id,
-    result?.conversationId,
-    result?.conversation_id,
-    threadFromParams?.id,
-    threadFromResult?.id,
+    asRecord(params?.thread)?.id,
   ];
 
   for (const candidate of candidates) {

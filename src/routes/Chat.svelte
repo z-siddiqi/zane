@@ -9,7 +9,7 @@
   import { chatBlocks, latestThought } from "../lib/labels";
   import { models } from "../lib/models.svelte";
   import { replyOptions } from "../lib/runtime-controls";
-  import { whenLabel } from "../lib/schedules";
+  import { whenLabel } from "../../shared/schedules";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
   import type { Answer, Delegations, Skill, TaskOptions, TaskSummary, Wakeup } from "../lib/types";

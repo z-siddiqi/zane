@@ -1,5 +1,4 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { hostname } from "node:os";
 
 import type { Server } from "bun";
 import { Hono, type Handler } from "hono";
@@ -8,7 +7,7 @@ import { upgradeWebSocket, websocket } from "hono/bun";
 import { parseJsonMessage } from "../../../shared/json";
 import { codexConnected, connectCodex } from "./app-server";
 import { HOST, PORT, ORBIT_URL, TOKEN } from "./config";
-import { orbitConnected, sendToOrbit } from "./orbit";
+import { orbitConnected } from "./orbit";
 import type { AnswerClient } from "./rpc/router";
 
 const startedAt = Date.now();
@@ -35,12 +34,6 @@ export function serveLocal(answerClient: AnswerClient, mcp: Handler) {
       onOpen(_, ws) {
         ws.raw?.subscribe("phones");
         connectCodex();
-        ws.send(JSON.stringify({
-          type: "anchor.hello",
-          ts: new Date().toISOString(),
-          hostname: hostname(),
-          platform: process.platform,
-        }));
       },
       onMessage({ data }, ws) {
         const text = typeof data === "string" ? data : new TextDecoder().decode(data as ArrayBuffer);
@@ -48,10 +41,6 @@ export function serveLocal(answerClient: AnswerClient, mcp: Handler) {
         if (!parsed) return;
         if (parsed.type === "ping") {
           ws.send(JSON.stringify({ type: "pong" }));
-          return;
-        }
-        if (typeof parsed.type === "string" && parsed.type.startsWith("orbit.")) {
-          sendToOrbit(text);
           return;
         }
         void answerClient(parsed).then((reply) => {

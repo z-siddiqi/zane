@@ -3,7 +3,7 @@
   import { projects } from "../lib/projects.svelte";
   import { route } from "../router";
   import { EVENTS } from "../../shared/api";
-  import { describeRepeat, schedules, whenLabel, type ScheduleView } from "../lib/schedules";
+  import { describeRepeat, whenLabel, type ScheduleView } from "../../shared/schedules";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
   import { tools } from "../lib/tools.svelte";
@@ -45,7 +45,7 @@
   async function load(from: string | null) {
     loading = true;
     try {
-      const page = await tasks.page(path, from);
+      const page = await socket.request("zane.tasks.list", { path, cursor: from, limit: 30 });
       fetched = from ? [...fetched, ...page.tasks] : page.tasks;
       cursor = page.nextCursor;
     } catch (err) {
@@ -65,7 +65,7 @@
 
   async function loadSchedules() {
     try {
-      scheduled = await schedules.list(path);
+      scheduled = (await socket.request("zane.schedules.list", { path })).schedules;
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn't load schedules.";
     }

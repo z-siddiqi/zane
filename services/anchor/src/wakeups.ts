@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import { EVENTS, type Wakeup } from "../../../shared/api";
 import { zaneDb } from "./db";
 import type { Engine } from "./engine";
-import type { Handlers } from "./rpc/router";
+import type { Handlers } from "./rpc/methods";
 
 const MIN_DELAY_MS = 60_000;
 const MAX_DELAY_MS = 30 * 24 * 60 * 60_000;
@@ -16,7 +16,6 @@ interface Pending extends Wakeup {
 
 interface WakeupOptions {
   db?: Database;
-  minDelayMs?: number;
 }
 
 /** Only an explicit missing thread drops a wake-up; anything else could be temporary. */
@@ -27,7 +26,7 @@ export function createWakeups(
   send: (taskId: string, text: string) => Promise<void>,
   engine: Pick<Engine, "onEvent" | "readTask">,
   broadcast: (message: unknown) => void,
-  { db = zaneDb(), minDelayMs = MIN_DELAY_MS }: WakeupOptions = {},
+  { db = zaneDb() }: WakeupOptions = {},
 ) {
   const changed = (taskId: string) => broadcast({ method: EVENTS.wakeupsChanged, params: { taskId } });
 
@@ -57,7 +56,7 @@ export function createWakeups(
 
   async function add(taskId: string, at: number, note: string): Promise<Wakeup> {
     const now = Date.now();
-    if (!(at >= now + minDelayMs - 1000)) throw new Error("A wake-up must be at least a minute away.");
+    if (!(at >= now + MIN_DELAY_MS - 1000)) throw new Error("A wake-up must be at least a minute away.");
     if (at > now + MAX_DELAY_MS) throw new Error("A wake-up can be at most 30 days away.");
     const wakeup = { id: crypto.randomUUID().slice(0, 8), at, note };
     db.transaction(() => {

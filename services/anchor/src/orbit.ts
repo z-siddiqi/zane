@@ -42,11 +42,6 @@ export function subscribeToThread(threadId: string): void {
   sendToOrbit(JSON.stringify({ type: "orbit.subscribe", threadId }));
 }
 
-function describeCloseEvent(event: CloseEvent): string {
-  const reason = event.reason ? ` reason="${event.reason}"` : "";
-  return `code=${event.code}${reason} clean=${event.wasClean}`;
-}
-
 export async function preflightOrbitConnection(headers: Record<string, string>): Promise<PreflightIssue | null> {
   const url = URL.parse(ORBIT_URL);
   if (!url || !["ws:", "wss:"].includes(url.protocol) || url.hash || url.username || url.password) {
@@ -140,7 +135,7 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
     setTimeout(() => connectOrbit(answerClient, headers, attempt + 1), delay);
   }
 
-  ws.addEventListener("close", (event) => disconnected(describeCloseEvent(event)));
+  ws.addEventListener("close", (event) => disconnected(`code=${event.code}${event.reason ? ` reason="${event.reason}"` : ""} clean=${event.wasClean}`));
   ws.addEventListener("error", () => {
     disconnected("socket error");
     ws.close();

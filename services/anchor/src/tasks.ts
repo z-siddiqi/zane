@@ -2,7 +2,7 @@ import { DEFAULT_OPTIONS, EVENTS, type Message, type StartTask, type TaskOptions
 import type { Engine } from "./engine";
 import { UPLOADS } from "./rpc/images";
 import { taskContext } from "./rpc/projects";
-import type { Handlers } from "./rpc/router";
+import type { Handlers } from "./rpc/methods";
 import { applyEvent, messages, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
 
 // Zane's side of every task, whatever engine runs it: the rules a task starts under, each open

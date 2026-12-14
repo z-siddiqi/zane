@@ -1,6 +1,6 @@
 <script lang="ts">
   /** Stands where an agent's face would, for a task that runs in a plain folder. */
-  const { size = 40 }: { size?: number } = $props();
+  const { size }: { size: number } = $props();
 </script>
 
 <span class="folder" style:--size="{size}px" aria-hidden="true">

@@ -9,7 +9,7 @@
   interface Props {
     label: string;
     placeholder: string;
-    /** Extra condition for sending, such as Home needing a repo. */
+    /** Extra condition for sending, such as Home needing a target. */
     ready?: boolean;
     /** A turn is running: an empty composer offers Stop. */
     running?: boolean;

@@ -134,7 +134,6 @@ export interface StartTask {
   options: Partial<TaskOptions>;
 }
 
-/** A task's agent asked to continue it later: at `at`, `note` arrives in it as a new message. */
 /** A task linked to this one by delegation, and the agent it belongs to. */
 export interface LinkedTask {
   taskId: string;
@@ -148,6 +147,7 @@ export interface Delegations {
   active: (LinkedTask & { state: TaskState })[];
 }
 
+/** A task's agent asked to continue it later: at `at`, `note` arrives in it as a new message. */
 export interface Wakeup {
   id: string;
   /** Unix ms. */

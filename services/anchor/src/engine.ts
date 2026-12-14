@@ -66,11 +66,11 @@ export type TaskEvent =
 
 export interface Engine {
   listTasks(filter: { path?: string; cursor?: string | null; limit?: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
-  /**
-   * Attaches to a task so its events flow, and returns its newest turns. `toolsFor` gives the tools
-   * a task in that folder may use, reapplied each time since Codex forgets them when it unloads one.
-   */
   readTask(taskId: string): Promise<TaskSummary>;
+  /**
+   * Attaches to a task so its events flow, and returns its newest turns. `agentFor` gives the access
+   * a task in that folder has, reapplied each time since Codex forgets it when it unloads one.
+   */
   openTask(taskId: string, agentFor: (cwd: string) => Promise<AgentAccess>): Promise<{ task: TaskSummary; options: TaskOptions } & TaskPage>;
   olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;

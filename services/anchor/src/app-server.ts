@@ -36,10 +36,10 @@ export function requestAppServer<T>(method: string, params: unknown = {}): Promi
 }
 
 /** Answers one of Codex's own requests (an approval, a question). */
-export function respondToAppServer(id: string | number, reply: { result: unknown } | { error: { code: number; message: string } }): void {
+export function respondToAppServer(id: string | number, result: unknown): void {
   // Replies belong to this connection only.
   if (!ready || socket?.readyState !== WebSocket.OPEN) throw new Error("Codex disconnected");
-  socket.send(JSON.stringify({ id, ...reply }));
+  socket.send(JSON.stringify({ id, result }));
 }
 
 /** Connects to the Codex daemon, starting it if needed. Safe to call any time. */

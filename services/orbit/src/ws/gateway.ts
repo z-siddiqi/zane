@@ -1,10 +1,11 @@
-import { DEV_ORIGIN } from "../auth";
-import type { Env } from "../types";
-import { getRoleFromPath, getUserId } from "./authz";
+import { createAuth, DEV_ORIGIN } from "../auth";
+import type { Env, Role } from "../types";
+
+const ROLES: Record<string, Role> = { "/ws/client": "client", "/ws/anchor": "anchor" };
 
 export async function handleWsRequest(req: Request, env: Env): Promise<Response | null> {
   const url = new URL(req.url);
-  const role = getRoleFromPath(url.pathname);
+  const role = ROLES[url.pathname];
   if (!role) return null;
 
   // Browsers always send Origin, so this refuses pages on other sites. Anchor sends none.
@@ -13,7 +14,8 @@ export async function handleWsRequest(req: Request, env: Env): Promise<Response 
     return new Response("Origin not allowed", { status: 403 });
   }
 
-  const userId = await getUserId(req, env);
+  // The web app sends its session cookie, Anchor a bearer token.
+  const userId = (await createAuth(env, url.origin).api.getSession({ headers: req.headers }))?.user.id;
   if (!userId) {
     console.warn(`[orbit] ws auth failed: ${url.pathname}`);
     return new Response("Unauthorised", { status: 401 });

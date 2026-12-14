@@ -4,15 +4,15 @@
 
   interface Props {
     message: Message;
-    disabled?: boolean;
+    disabled: boolean;
     /** Only the newest plan can be approved; older ones are history. */
-    latest?: boolean;
+    latest: boolean;
     /** Whether it's been approved or answered since. */
-    answered?: boolean;
+    answered: boolean;
     onApprove: () => void;
   }
 
-  const { message, disabled = false, latest = false, answered = false, onApprove }: Props = $props();
+  const { message, disabled, latest, answered, onApprove }: Props = $props();
 
   const pending = $derived(latest && !answered);
 

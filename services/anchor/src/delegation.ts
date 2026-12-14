@@ -1,20 +1,14 @@
-import type { Database } from "bun:sqlite";
 import { basename } from "node:path";
 
 import { EVENTS, type Agent, type Delegations } from "../../../shared/api";
 import { zaneDb } from "./db";
 import type { Engine, TurnStatus } from "./engine";
 import { listProjects, readGrants, runOptions } from "./rpc/projects";
-import type { Handlers } from "./rpc/router";
+import type { Handlers } from "./rpc/methods";
 import type { Tasks } from "./tasks";
 
 /** How long one wait lasts before the agent is told to wait again. */
-export const WAIT_MS = 10 * 60_000;
-
-interface DelegationOptions {
-  db?: Database;
-  waitMs?: number;
-}
+const WAIT_MS = 10 * 60_000;
 
 /** The agents `agent`'s grants let it hand work to: others in its project, by folder name. */
 async function delegatesOf(agent: string): Promise<Agent[]> {
@@ -29,8 +23,8 @@ export function createDelegation(
   tasks: Pick<Tasks, "start" | "lastReply">,
   engine: Pick<Engine, "onEvent" | "readTask">,
   broadcast: (message: unknown) => void,
-  { db = zaneDb(), waitMs = WAIT_MS }: DelegationOptions = {},
 ) {
+  const db = zaneDb();
   const waiting = new Map<string, Set<(status: TurnStatus) => void>>();
 
   engine.onEvent((event) => {
@@ -44,7 +38,7 @@ export function createDelegation(
     const ended = new Promise<TurnStatus | "timeout">((resolve) => { done = resolve; });
     const listeners = waiting.get(taskId) ?? new Set();
     waiting.set(taskId, listeners.add(done));
-    const timer = setTimeout(() => done("timeout"), waitMs);
+    const timer = setTimeout(() => done("timeout"), WAIT_MS);
     signal.addEventListener("abort", () => done("timeout"));
     try {
       if (!started && (await engine.readTask(taskId)).state === "idle") done("completed");

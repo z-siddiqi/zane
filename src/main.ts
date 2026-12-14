@@ -26,14 +26,8 @@ function showFatalError(error: unknown): void {
   target.append(shell);
 }
 
-let app: ReturnType<typeof mount> | null = null;
-
 try {
-  app = mount(App, {
-    target: document.getElementById("app")!,
-  });
+  mount(App, { target: document.getElementById("app")! });
 } catch (error) {
   showFatalError(error);
 }
-
-export default app;

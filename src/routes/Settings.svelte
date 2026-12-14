@@ -70,12 +70,6 @@
     return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
 
-  function since(iso: string): string {
-    const date = new Date(iso);
-    return date.toDateString() === new Date().toDateString()
-      ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-      : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  }
 
   async function useReset() {
     resetting = true;
@@ -198,7 +192,7 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
             <span class="lines">
               <span class="label">{anchor.hostname}</span>
-              <span class="muted truncate">{platformLabels[anchor.platform] ?? anchor.platform} · online since {since(anchor.connectedAt)}</span>
+              <span class="muted truncate">{platformLabels[anchor.platform] ?? anchor.platform} · online since {when(Date.parse(anchor.connectedAt) / 1000)}</span>
             </span>
             <span class="dot" aria-label="Online"></span>
           </div>
