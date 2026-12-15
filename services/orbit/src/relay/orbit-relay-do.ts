@@ -17,7 +17,6 @@ interface SocketAttachment {
   role: Role;
   userId: string;
   connectionId: string;
-  clientId?: string;
   threads: string[];
   anchor?: AnchorMeta;
 }
@@ -26,8 +25,6 @@ export class OrbitRelay extends DurableObject<Env> {
   #clients = new Map<WebSocket, Set<string>>();
   #anchors = new Map<WebSocket, Set<string>>();
   #clientConnections = new Map<string, WebSocket>();
-  #anchorConnections = new Map<string, WebSocket>();
-  #clientIds = new Map<string, WebSocket>();
   #anchorMeta = new Map<WebSocket, AnchorMeta>();
   #threadClients = new Map<string, Set<WebSocket>>();
   #threadAnchors = new Map<string, Set<WebSocket>>();
@@ -45,7 +42,11 @@ export class OrbitRelay extends DurableObject<Env> {
     const role = request.headers.get("x-orbit-role") as Role;
     const userId = request.headers.get("x-orbit-user-id")!;
 
-    const clientId = role === "client" ? new URL(request.url).searchParams.get("clientId") : null;
+    const id = new URL(request.url).searchParams.get(role === "client" ? "clientId" : "anchorId");
+    for (const old of id ? this.ctx.getWebSockets(id) : []) {
+      this.#remove(old, role);
+      old.close(1012, "superseded");
+    }
     const connectionId = crypto.randomUUID();
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
@@ -53,11 +54,10 @@ export class OrbitRelay extends DurableObject<Env> {
       role,
       userId,
       connectionId,
-      clientId: clientId ?? undefined,
       threads: [],
     };
     server.serializeAttachment(attachment);
-    this.ctx.acceptWebSocket(server, [role]);
+    this.ctx.acceptWebSocket(server, id ? [role, id] : [role]);
     this.#register(server, attachment);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -124,13 +124,7 @@ export class OrbitRelay extends DurableObject<Env> {
       platform: typeof message.platform === "string" ? message.platform : "unknown",
       connectedAt: typeof message.ts === "string" ? message.ts : new Date().toISOString(),
     };
-    const existing = this.#anchorConnections.get(meta.id);
-    if (existing && existing !== socket) {
-      this.#remove(existing, "anchor");
-      existing.close(1000, "Replaced by reconnected Anchor");
-    }
     this.#anchorMeta.set(socket, meta);
-    this.#anchorConnections.set(meta.id, socket);
     this.#writeAttachment(socket, { anchor: meta });
     this.#broadcastClients(JSON.stringify({ type: "orbit.anchor-connected", anchor: meta }));
     return true;
@@ -177,17 +171,8 @@ export class OrbitRelay extends DurableObject<Env> {
     sockets.set(socket, new Set(attachment.threads));
     if (attachment.role === "client") {
       this.#clientConnections.set(attachment.connectionId, socket);
-      if (attachment.clientId) {
-        const existing = this.#clientIds.get(attachment.clientId);
-        if (existing && existing !== socket) {
-          this.#remove(existing, "client");
-          existing.close(1000, "Replaced by newer connection");
-        }
-        this.#clientIds.set(attachment.clientId, socket);
-      }
     } else if (attachment.anchor) {
       this.#anchorMeta.set(socket, attachment.anchor);
-      this.#anchorConnections.set(attachment.anchor.id, socket);
     }
     for (const threadId of attachment.threads) {
       this.#threadIndex(attachment.role, threadId).add(socket);
@@ -251,15 +236,11 @@ export class OrbitRelay extends DurableObject<Env> {
       if (attachment && this.#clientConnections.get(attachment.connectionId) === socket) {
         this.#clientConnections.delete(attachment.connectionId);
       }
-      if (attachment?.clientId && this.#clientIds.get(attachment.clientId) === socket) {
-        this.#clientIds.delete(attachment.clientId);
-      }
       return;
     }
     const meta = this.#anchorMeta.get(socket);
     this.#anchorMeta.delete(socket);
-    if (meta && this.#anchorConnections.get(meta.id) === socket) {
-      this.#anchorConnections.delete(meta.id);
+    if (meta) {
       this.#broadcastClients(JSON.stringify({ type: "orbit.anchor-disconnected", anchorId: meta.id }));
     }
   }

@@ -5,7 +5,6 @@ import { ORBIT_URL } from "./config";
 import type { AnswerClient } from "./rpc/router";
 import { extractThreadId } from "./utils";
 
-const anchorInstanceId = crypto.randomUUID();
 const MAX_SUBSCRIBED_THREADS = 1000;
 const subscribedThreads = new Set<string>();
 let orbitSocket: WebSocket | null = null;
@@ -76,7 +75,9 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
   // Bun's WebSocket can send headers, which keeps the token out of the URL.
   let ws: WebSocket;
   try {
-    ws = new WebSocket(ORBIT_URL, { headers });
+    const url = new URL(ORBIT_URL);
+    url.searchParams.set("anchorId", hostname());
+    ws = new WebSocket(url, { headers });
   } catch (err) {
     console.error("[anchor] Cannot open Orbit socket. Check the configuration and restart Anchor.", err);
     return;
@@ -90,7 +91,7 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
     attempt = 0;
     sendToOrbit(JSON.stringify({
       type: "anchor.hello",
-      id: anchorInstanceId,
+      id: hostname(),
       ts: new Date().toISOString(),
       hostname: hostname(),
       platform: process.platform,
