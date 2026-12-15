@@ -17,6 +17,8 @@ export interface Schedule {
   prompt: string;
   repeat: Repeat;
   paused?: boolean;
+  /** Shell command run first; anything but exit 0 skips the run. Set in the file only, never from the phone. */
+  check?: string;
 }
 
 export interface ScheduleView extends Schedule {

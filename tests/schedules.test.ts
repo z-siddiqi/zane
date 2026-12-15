@@ -65,13 +65,15 @@ test("edits preserve an in-flight run, but a recreated schedule starts fresh", a
   }
 });
 
-test("a run that fails to start stays due", async () => {
+test("a run starts only once its check passes and it can start; the phone can't set a check", async () => {
   const path = await mkdtemp(join(tmpdir(), "zane-schedule-"));
   const db = openDb(join(path, "zane.db"));
   let away = true;
-  const { tick } = createSchedules(
-    { start: async () => {
+  const prompts: string[] = [];
+  const { tick, handlers } = createSchedules(
+    { start: async ({ text }) => {
       if (away) throw new Error("Codex is away");
+      prompts.push(text);
       return { taskId: "run-1" };
     } },
     { onEvent() {}, stop: async () => {} },
@@ -79,12 +81,21 @@ test("a run that fails to start stays due", async () => {
     { db, agents: async () => [path] },
   );
   try {
-    await Bun.write(`${path}.json`, JSON.stringify({ schedules: [{ id: "daily", name: "Daily", prompt: "Hi", repeat: { type: "daily", time: "09:00" } }] }));
-    db.run("INSERT INTO schedules (agent, id, counts_from) VALUES (?, 'daily', ?)", [path, Date.now() - 2 * 86_400_000]);
+    const daily = (check: string) => Bun.write(`${path}.json`, JSON.stringify({ schedules: [{ id: "daily", name: "Daily", prompt: "Hi", repeat: { type: "daily", time: "09:00" }, check }] }));
+    const due = () => db.run("INSERT OR REPLACE INTO schedules (agent, id, counts_from) VALUES (?, 'daily', ?)", [path, Date.now() - 2 * 86_400_000]);
+    await daily("exit 1");
+    due();
+    await tick();
+    expect((await handlers["zane.schedules.list"]({ path })).schedules[0].nextRunAt).toBeGreaterThan(Date.now());
+    await daily("echo open");
+    due();
     await tick();
     away = false;
     await tick();
+    expect(prompts).toEqual(["Hi\n\nopen"]);
     expect(db.query("SELECT task_id AS taskId FROM schedule_runs").all()).toEqual([{ taskId: "run-1" }]);
+    await handlers["zane.schedules.save"]({ path, schedule: { id: "daily", name: "Daily", prompt: "Hi", repeat: { type: "daily", time: "09:00" }, check: "rm -rf ~" } });
+    expect((await Bun.file(`${path}.json`).json()).schedules[0].check).toBe("echo open");
   } finally {
     db.close();
     await rm(path, { recursive: true });

@@ -27,8 +27,9 @@ function parseSchedule(raw: unknown): Schedule | null {
   const id = typeof r?.id === "string" && ID.test(r.id) ? r.id : "";
   const name = typeof r?.name === "string" ? r.name.trim() : "";
   const prompt = typeof r?.prompt === "string" ? r.prompt.trim() : "";
+  const check = typeof r?.check === "string" ? r.check.trim() : "";
   if (!repeat || !id || !name || !prompt) return null;
-  return { id, name, prompt, repeat, ...(r?.paused === true ? { paused: true } : {}) };
+  return { id, name, prompt, repeat, ...(r?.paused === true ? { paused: true } : {}), ...(check ? { check } : {}) };
 }
 
 async function readSchedules(agent: string): Promise<Schedule[]> {
@@ -99,18 +100,26 @@ export function createSchedules(
   });
 
   /**
-   * Starts a run. A previous run that's still going is stopped first: a run stuck waiting on
-   * you only ever holds up its own schedule, and never piles up behind the next one.
+   * Starts a run, unless its check says skip: a skip counts as the run, and what a passing check
+   * printed goes after the prompt. A previous run that's still going is stopped first: a run stuck
+   * waiting on you only ever holds up its own schedule, and never piles up behind the next one.
    */
   async function fire(agent: string, schedule: Schedule): Promise<void> {
     const key = `${agent}#${schedule.id}`;
     if (firing.has(key)) return;
     firing.add(key);
     try {
+      const check = schedule.check ? Bun.spawn(["sh", "-c", schedule.check], { cwd: agent, stdout: "pipe", timeout: 60_000 }) : null;
+      const found = check ? (await new Response(check.stdout).text()).trim() : "";
+      if (check && (await check.exited) !== 0) {
+        console.log(`[anchor] check skipped ${schedule.id} in ${agent}`);
+        countFrom(agent, schedule.id, Date.now());
+        return changed(agent);
+      }
       // Stopping a run that already finished does nothing; one that won't stop mustn't block the next.
       const previous = runsOf(agent, schedule.id)[0];
       if (previous) await engine.stop(previous).catch((err) => console.warn(`[anchor] couldn't stop scheduled run ${previous}`, err));
-      const { taskId } = await tasks.start({ cwd: agent, text: schedule.prompt, images: [], options: await runOptions(agent) }, schedule.name);
+      const { taskId } = await tasks.start({ cwd: agent, text: found ? `${schedule.prompt}\n\n${found}` : schedule.prompt, images: [], options: await runOptions(agent) }, schedule.name);
       // Recorded only once started, and not for a schedule deleted meanwhile.
       await lockGrants(agent, async () => {
         if ((await readSchedules(agent)).some((s) => s.id === schedule.id)) record(agent, schedule.id, taskId);
@@ -150,10 +159,10 @@ export function createSchedules(
       const agent = await agentOf(path);
       return lockGrants(agent, async () => {
         const schedules = await readSchedules(agent);
-        const existing = typeof given.id === "string" && schedules.some((s) => s.id === given.id) ? given.id : null;
-        const schedule = parseSchedule({ ...given, id: existing ?? freeId(String(given.name ?? ""), schedules) });
+        const existing = schedules.find((s) => s.id === given.id);
+        const schedule = parseSchedule({ ...given, id: existing?.id ?? freeId(String(given.name ?? ""), schedules), check: existing?.check });
         if (!schedule) throw new Error("A schedule needs a name, what to do and when.");
-        await writeGrants(agent, { schedules: existing ? schedules.map((s) => (s.id === existing ? schedule : s)) : [...schedules, schedule] });
+        await writeGrants(agent, { schedules: existing ? schedules.map((s) => (s.id === existing.id ? schedule : s)) : [...schedules, schedule] });
         // An edit keeps its runs; a reused name gets fresh history. Either way the next run counts from now.
         if (!existing) forget(agent, schedule.id);
         countFrom(agent, schedule.id, Date.now());
