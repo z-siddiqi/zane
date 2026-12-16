@@ -75,8 +75,8 @@ export function createMcp({ engine, broadcast, cantPush, wakeups, delegation }: 
     if (allowed.includes("notify_user")) server.registerTool("notify_user", {
       description: "Push a notification to the user's phone, for something they'd want to know now. Keep it terse.",
       inputSchema: {
-        title: z.string().trim().min(1).max(40).describe("A few words."),
-        text: z.string().trim().min(1).max(120).describe("One short sentence."),
+        title: z.string().trim().min(1).max(40).describe("A few words, up to 40 characters."),
+        text: z.string().trim().min(1).max(120).describe("One short sentence, up to 120 characters."),
       },
     }, async ({ title, text }, extra) => {
       const task = await caller(extra._meta);
@@ -93,7 +93,7 @@ export function createMcp({ engine, broadcast, cantPush, wakeups, delegation }: 
         inputSchema: {
           minutes: z.number().int().min(1).max(43_200).optional().describe("How long from now. Give this or `at`."),
           at: z.string().optional().describe("When, as an ISO date and time, e.g. 2026-01-05T09:00 (local time)."),
-          note: z.string().trim().min(1).max(300).describe("What to do then, written to your future self."),
+          note: z.string().trim().min(1).max(300).describe("What to do then, written to your future self, up to 300 characters."),
         },
       }, async ({ minutes, at, note }, extra) => {
         const task = await caller(extra._meta);
