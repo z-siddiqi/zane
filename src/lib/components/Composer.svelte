@@ -209,13 +209,13 @@
     flex-direction: column;
     gap: 2px;
     padding: 6px 6px 6px var(--space-md);
-    border-radius: var(--radius-full);
+    /* Half the one-line height: a pill on one line, a rounded box as the text grows. */
+    border-radius: calc(var(--touch) / 2 + 6px);
     background: var(--surface);
   }
 
   .stacked {
     padding-left: var(--space-sm);
-    border-radius: var(--radius-xl);
   }
 
   .top,
