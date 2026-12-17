@@ -7,6 +7,7 @@ import { deviceLabel } from "./labels";
 interface Passkey {
   id: string;
   name?: string;
+  aaguid?: string;
   createdAt: string;
 }
 

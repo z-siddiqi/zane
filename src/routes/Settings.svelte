@@ -7,7 +7,7 @@
   import { access } from "../lib/access.svelte";
   import { account } from "../lib/account.svelte";
   import { anchors } from "../lib/anchors.svelte";
-  import { deviceLabel } from "../lib/labels";
+  import { deviceLabel, PASSKEY_PROVIDERS } from "../lib/labels";
   import { notifications } from "../lib/notifications.svelte";
   import { tools } from "../lib/tools.svelte";
   import type { RateLimitWindow } from "../lib/types";
@@ -238,7 +238,7 @@
         <h2>Passkeys</h2>
         <div class="card">
           {#each access.passkeys as passkey (passkey.id)}
-            {@const label = passkey.name ?? "Passkey"}
+            {@const label = PASSKEY_PROVIDERS[passkey.aaguid ?? ""] ?? passkey.name ?? "Passkey"}
             {@const added = `Added ${when(Date.parse(passkey.createdAt) / 1000)}`}
             <div class="row">
               {#if access.passkeys.length > 1}
