@@ -169,3 +169,22 @@ test("new Codex items show as the same steps live and from history", async () =>
   ]);
   expect(turnFromSnapshot({ id: params.turnId, status: "completed", items })?.messages).toEqual(live);
 });
+
+test("invalid form answers leave the request pending until resolved on another client", async () => {
+  const { codex, handlers, open, phone } = session();
+  await open();
+  const waiting = once(phone, EVENTS.taskWaiting);
+  codex.handle({ id: 42, method: "mcpServer/elicitation/request", params: {
+    ...params, mode: "form", message: "Name the project",
+    requestedSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+  } });
+  expect(await waiting).toMatchObject([{ text: "Name the project" }]);
+  const [request] = (await open()).requests;
+  const reply = await createRouter(handlers)({ id: 1, method: "zane.task.answer", params: {
+    taskId: task.id, requestId: request.id, answer: { fields: {} },
+  } });
+  expect(reply?.error).toMatchObject({ message: "name is required." });
+  expect((await open()).requests).toEqual([request]);
+  codex.handle({ method: "serverRequest/resolved", params: { ...params, requestId: 42 } });
+  expect((await open()).requests).toEqual([]);
+});

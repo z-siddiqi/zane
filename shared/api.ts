@@ -51,13 +51,32 @@ export interface Question {
   options?: { label: string; description: string }[];
 }
 
+export interface FormField {
+  name: string;
+  label: string;
+  description?: string;
+  required: boolean;
+  type: "text" | "email" | "url" | "date" | "date-time" | "number" | "integer" | "select" | "multiple" | "boolean";
+  options?: { value: string; label: string }[];
+  initial?: string[];
+  /** Text length, numeric bounds or number of choices. */
+  min?: number;
+  max?: number;
+}
+
+export type ToolInput = { tool: string; message: string } & (
+  | { kind: "form"; fields: FormField[] }
+  | { kind: "link"; url: string }
+  | { kind: "unsupported" }
+);
+
 /** Something the agent is waiting on the user for. */
 export interface Request {
   id: string;
   /** The message it holds up, when known. */
   messageId?: string;
   approval?: {
-    type: "command" | "file" | "permissions" | "mcp" | "elicitation" | "other";
+    type: "command" | "file" | "permissions" | "mcp" | "other";
     description: string;
     command?: string;
     cwd?: string;
@@ -65,11 +84,13 @@ export interface Request {
     toolName?: string;
   };
   questions?: Question[];
+  input?: ToolInput;
 }
 
 export type Answer =
   | { decision: "allow" | "allowAlways" | "deny" | "stop" }
-  | { answers: Record<string, string[]> };
+  | { answers: Record<string, string[]> }
+  | { fields: Record<string, string[]> };
 
 export type TaskState = "idle" | "working" | "waiting";
 

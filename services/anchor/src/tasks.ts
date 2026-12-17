@@ -202,7 +202,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     if (!applyEvent(task, event)) return;
     if (event.type === "request" || event.type === "resolved") announce(task.task);
     if (event.type === "request") {
-      const text = event.request.approval?.description ?? event.request.questions?.[0]?.question ?? "";
+      const text = event.request.input?.message ?? event.request.approval?.description ?? event.request.questions?.[0]?.question ?? "";
       broadcast({ method: EVENTS.taskWaiting, params: { taskId: task.task.id, title: task.task.title, text } });
     }
     schedule(task);

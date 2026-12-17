@@ -33,7 +33,7 @@ a message fit to show the user.
 | `zane.task.start` | `StartTask`: `{ cwd, text, images, options }` | `{ taskId }`. A task started in an agent's folder gets that agent's instructions and tools. |
 | `zane.task.send` | `{ taskId, text, images, options? }` | `{}`. Starts a turn, or adds to the running one. `options` apply from this turn on. |
 | `zane.task.stop` | `{ taskId }` | `{}` |
-| `zane.task.answer` | `{ taskId, requestId, answer }` | `{}`. `answer` is `{ decision: "allow" \| "allowAlways" \| "deny" \| "stop" }` or `{ answers: { [questionId]: string[] } }`. |
+| `zane.task.answer` | `{ taskId, requestId, answer }` | `{}`. `answer` is `{ decision: "allow" \| "allowAlways" \| "deny" \| "stop" }`, `{ answers: { [questionId]: string[] } }` or `{ fields: { [name]: string[] } }`. |
 | `zane.task.skills` | `{ taskId }` | `{ skills: Skill[] }` for the task's folder. |
 | `zane.task.files` | `{ taskId, query }` | `{ files: string[] }`: paths in the task's folder matching `query`. |
 | `zane.wakeups.list` | `{ taskId }` | `{ wakeups: Wakeup[] }`: `{ id, at, note }`, soonest first. When the task's agent will continue it. |
@@ -107,10 +107,21 @@ the request returns an error.
 
 ## Requests
 
-`Request`: `{ id, messageId?, approval?, questions? }`. An approval has a `type`
-(`command`, `file`, `permissions`, `mcp`, `elicitation` or `other`), a `description`, and where it
+`Request`: `{ id, messageId?, approval?, questions?, input? }`. An approval has a `type`
+(`command`, `file`, `permissions`, `mcp` or `other`), a `description`, and where it
 applies a `command`, `cwd`, `grantRoot` or `toolName`. Questions have an `id`, `header`, `question`,
 and optional `options`, `isOther` and `isSecret`.
+
+Tool input has a `tool`, a `message` and one of three kinds.
+
+- A `form` carries [fields](../shared/api.ts) with names, labels, types, required flags and optional
+  choices, initial values and bounds. Submit `fields` keyed by name. Each value is a list of strings,
+  with one entry for a scalar. Omit unanswered optional fields. Anchor validates these against the
+  pending request and converts numbers and booleans before replying.
+- A `link` carries an HTTPS URL. The phone opens it separately and sends `allow` on confirmation.
+- An `unsupported` request can be answered in Codex.
+
+For all three, `deny` declines and `stop` cancels the request. Invalid answers leave it pending.
 
 A request disappears from `requests` once it's answered, by this phone or anywhere else.
 

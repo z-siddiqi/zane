@@ -23,6 +23,7 @@
   import PlanCard from "../lib/components/PlanCard.svelte";
   import QuestionCard from "../lib/components/QuestionCard.svelte";
   import Steps from "../lib/components/Steps.svelte";
+  import ToolInputCard from "../lib/components/ToolInputCard.svelte";
   import TopBar from "../lib/components/TopBar.svelte";
 
   let optionsOpen = $state(false);
@@ -116,6 +117,8 @@
 
   // Keep the newest message in view as the transcript grows.
   function autoscroll(node: HTMLElement) {
+    // A long tool form needs its first field in view while the user fills it out.
+    if (request?.input) return;
     void blocks.length;
     void messages.at(-1)?.text;
     node.scrollTop = node.scrollHeight;
@@ -234,7 +237,12 @@
       </p>
     {/each}
 
-    {#if request?.approval}
+    {#if request?.input}
+      {#key request.id}
+        {@const requestId = request.id}
+        <ToolInputCard input={request.input} onAnswer={(response) => tasks.answer(requestId, response)} />
+      {/key}
+    {:else if request?.approval}
       <ApprovalCard
         approval={request.approval}
         onAllow={(always) => answer({ decision: always ? "allowAlways" : "allow" })}

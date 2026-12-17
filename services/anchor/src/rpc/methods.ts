@@ -34,6 +34,7 @@ export const methods = {
     requestId: text,
     answer: z.union([
       z.object({ decision: z.enum(["allow", "allowAlways", "deny", "stop"]) }),
+      z.object({ fields: z.record(z.string(), z.array(z.string())) }),
       z.object({ answers: z.record(z.string(), z.array(z.string())) }),
     ]),
   }),

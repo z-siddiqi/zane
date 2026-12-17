@@ -1,6 +1,7 @@
 import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
 import type { Answer, Message, Request } from "../../../../../shared/api";
 import type { TurnSnapshot, TurnStatus } from "../../engine";
+import { toolInput, toolResponse } from "./elicitation";
 
 // Codex's items, requests and answers in Zane's terms. Pure functions, so they're easy to test.
 
@@ -184,6 +185,9 @@ export function requestFrom(method: string, rpcId: string | number, params: Json
   if (method === "item/tool/requestUserInput") {
     return { id, messageId, questions: Array.isArray(params.questions) ? params.questions as Request["questions"] : [] };
   }
+  if (method === "mcpServer/elicitation/request") {
+    return { id, messageId, input: toolInput(params) };
+  }
   const type = approvalType(method);
   if (!type) return null;
   const nested = isRecord(params.request) ? params.request : null;
@@ -202,7 +206,6 @@ export function requestFrom(method: string, rpcId: string | number, params: Json
 }
 
 function approvalType(method: string): NonNullable<Request["approval"]>["type"] | null {
-  if (method === "mcpServer/elicitation/request") return "elicitation";
   if (!method.endsWith("/requestApproval")) return null;
   if (method.includes("fileChange")) return "file";
   if (method.includes("commandExecution")) return "command";
@@ -216,7 +219,6 @@ const DESCRIPTIONS = {
   command: "Command execution requires approval",
   permissions: "Additional permissions required",
   mcp: "MCP tool call requires approval",
-  elicitation: "MCP server requires input",
   other: "Action requires approval",
 };
 
@@ -237,6 +239,8 @@ function unwrapShell(command: string): string {
 
 /** The reply Codex expects for `answer` to a request made with `method`. */
 export function answerResult(method: string, params: Json, answer: Answer): Json {
+  if (method === "mcpServer/elicitation/request") return toolResponse(params, answer);
+  if ("fields" in answer) throw new Error("This request doesn't take form answers.");
   if ("answers" in answer) {
     return { answers: Object.fromEntries(Object.entries(answer.answers).map(([id, answers]) => [id, { answers }])) };
   }
@@ -246,9 +250,6 @@ export function answerResult(method: string, params: Json, answer: Answer): Json
     const requested = isRecord(params.permissions) ? params.permissions : {};
     const granted = allow ? { ...(isRecord(requested.network) ? { network: requested.network } : {}), ...(isRecord(requested.fileSystem) ? { fileSystem: requested.fileSystem } : {}) } : {};
     return { permissions: granted, scope: always ? "session" : "turn" };
-  }
-  if (method === "mcpServer/elicitation/request") {
-    return { action: allow ? "accept" : answer.decision === "stop" ? "cancel" : "decline", content: allow ? {} : null, _meta: null };
   }
   return { decision: allow ? (always ? "acceptForSession" : "accept") : answer.decision === "stop" ? "cancel" : "decline" };
 }
