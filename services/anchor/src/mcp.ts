@@ -39,10 +39,6 @@ export async function zaneServer(agent: string): Promise<ZaneServer> {
   return { url: `http://127.0.0.1:${PORT}/mcp`, token };
 }
 
-function agentOf(token: string): string | undefined {
-  return zaneDb().query<{ agent: string }, [string]>("SELECT agent FROM agent_tokens WHERE hash = ?").get(hash(token))?.agent;
-}
-
 interface McpDeps {
   engine: Pick<Engine, "readTask">;
   broadcast: (message: unknown) => void;
@@ -58,7 +54,9 @@ const text = (value: string) => ({ content: [{ type: "text" as const, text: valu
 export function createMcp({ engine, broadcast, cantPush, wakeups, delegation }: McpDeps) {
   return async (c: Context) => {
     const token = c.req.header("authorization")?.replace(/^Bearer /, "");
-    const agent = token ? agentOf(token) : undefined;
+    const agent = token
+      ? zaneDb().query<{ agent: string }, [string]>("SELECT agent FROM agent_tokens WHERE hash = ?").get(hash(token))?.agent
+      : undefined;
     if (!agent) return c.json({ error: "Unknown agent" }, 401);
 
     /** The task making a call, which must be one of this agent's. */

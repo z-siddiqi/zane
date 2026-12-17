@@ -1,7 +1,7 @@
 export type RpcId = string | number;
 
 /** A phone's request id, rewritten so the Anchor's reply finds its way back to that phone. */
-export interface RoutedRpcId {
+interface RoutedRpcId {
   ownerId: string;
   originalId: RpcId;
 }

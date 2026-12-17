@@ -135,7 +135,7 @@ export interface StartTask {
 }
 
 /** A task linked to this one by delegation, and the agent it belongs to. */
-export interface LinkedTask {
+interface LinkedTask {
   taskId: string;
   agent: string;
 }
@@ -199,7 +199,7 @@ export interface Project {
   agents: Agent[];
 }
 
-export interface ServiceTier {
+interface ServiceTier {
   id: string;
   name: string;
   description?: string;
