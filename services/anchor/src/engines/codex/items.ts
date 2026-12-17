@@ -71,6 +71,50 @@ export function messageFromItem(item: Json): Message | null {
       const text = stripPlanTags(str(item.text)).trim();
       return text ? { id, role: "tool", kind: "plan", text } : null;
     }
+    case "hookPrompt": {
+      const fragments = Array.isArray(item.fragments) ? item.fragments.filter(isRecord) : [];
+      return { id, role: "tool", kind: "hook", text: fragments.map((part) => str(part.text)).join("\n") };
+    }
+    case "functionCallOutput": {
+      const name = [str(item.namespace), str(item.name)].filter(Boolean).join(".");
+      const images: string[] = [];
+      const lines = [name];
+      if (typeof item.output === "string") lines.push(item.output);
+      const parts = Array.isArray(item.output) ? item.output.filter(isRecord) : [];
+      for (const part of parts) {
+        switch (part.type) {
+          case "input_text":
+            lines.push(str(part.text));
+            break;
+          case "input_image": {
+            const url = str(part.image_url);
+            if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(url)) images.push(url);
+            else lines.push("Image available in Codex");
+            break;
+          }
+          case "input_audio":
+            lines.push("Audio available in Codex");
+            break;
+          case "encrypted_content":
+            lines.push("Encrypted content");
+            break;
+        }
+      }
+      return withImages({ id, role: "tool", kind: "result", text: lines.join("\n") }, images);
+    }
+    case "subAgentActivity": {
+      const agent = str(item.agentPath) || str(item.agentThreadId);
+      const activity = item.kind === "interacted" ? "received input" : str(item.kind);
+      const details = [agent, str(item.model), str(item.reasoningEffort)].filter(Boolean).join(" · ");
+      const title = ["Agent", agent.split("/").at(-1), activity].filter(Boolean).join(" ");
+      return { id, role: "tool", kind: "agentActivity", text: `${title}\n${details}` };
+    }
+    case "sleep": {
+      const ms = item.durationMs;
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
+      const text = ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`;
+      return { id, role: "tool", kind: "sleep", text };
+    }
     case "collabAgentToolCall": {
       const receivers = Array.isArray(item.receiverThreadIds) ? item.receiverThreadIds.map(String) : [];
       const lines = [`${str(item.tool) || "agent"}: ${receivers.join(", ") || "—"}`];
@@ -97,7 +141,15 @@ export function turnFromSnapshot(turn: Json): TurnSnapshot | null {
   const id = str(turn.id);
   if (!id) return null;
   const status = turnStatus(turn.status) ?? "completed";
-  const messages = (Array.isArray(turn.items) ? turn.items : []).filter(isRecord).flatMap((item) => messageFromItem(item) ?? []);
+  const items = Array.isArray(turn.items) ? turn.items.filter(isRecord) : [];
+  const messages = items.flatMap((item, index) => {
+    const message = messageFromItem(item);
+    if (!message) return [];
+    if (message.kind === "sleep" && status === "running" && index === items.length - 1 && item.completedAtMs == null) {
+      message.streaming = true;
+    }
+    return message;
+  });
   const outcome = turnOutcome(id, status, turn.error);
   return { id, status, startedAt: typeof turn.startedAt === "number" ? turn.startedAt * 1000 : null, messages: outcome ? [...messages, outcome] : messages };
 }

@@ -98,6 +98,7 @@ the request returns an error.
 | `assistant` | `reasoning` | Its reasoning summary (Chat shows the newest line while it works) |
 | `tool` | `plan` | A plan to approve, in plan mode |
 | `tool` | `command`, `file`, `mcp`, `web`, `collab`, `wait`, `terminal`, `review` | Steps: commands, file edits, tool calls, searches, sub-agents |
+| `tool` | `agentActivity`, `result`, `hook`, `sleep` | Agent activity, tool output, hook instructions and timed waits |
 | `assistant` | `image` | An image the agent viewed or generated |
 | `tool` | `diff` | The turn's combined diff |
 | `tool` | `compaction`, `error`, `warning` | Notices |

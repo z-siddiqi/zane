@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { DEFAULT_OPTIONS, EVENTS, type TaskSummary, type TaskView } from "../shared/api";
 import type { TaskSpec } from "../services/anchor/src/engine";
 import { CodexEngine } from "../services/anchor/src/engines/codex";
+import { turnFromSnapshot } from "../services/anchor/src/engines/codex/items";
+import { chatBlocks } from "../src/lib/labels";
 import { UPLOADS } from "../services/anchor/src/rpc/images";
 import { createRouter } from "../services/anchor/src/rpc/router";
 import { createTasks } from "../services/anchor/src/tasks";
@@ -139,4 +141,31 @@ test("two phones can load the same history page independently", async () => {
     const page = await handlers["zane.task.older"]({ taskId: task.id, cursor: view.olderCursor! });
     expect(page).toEqual({ messages: [message], olderCursor: null });
   }
+});
+
+test("new Codex items show as the same steps live and from history", async () => {
+  const { codex, open } = session();
+  await open();
+  const image = "data:image/png;base64,QUJD";
+  const items = [
+    { id: "hook", type: "hookPrompt", fragments: [{ text: "First" }, { text: "Second" }] },
+    { id: "agent", type: "subAgentActivity", agentPath: "/root/reviewer", kind: "started", model: "gpt" },
+    { id: "sleep", type: "sleep", durationMs: 30000 },
+    { id: "output", type: "functionCallOutput", name: "preview", output: [
+      { type: "input_text", text: "done" }, { type: "input_image", image_url: image }, { type: "encrypted_content" },
+    ] },
+    { id: "unknown", type: "futureItem" },
+  ];
+  for (const item of items) codex.handle({ method: "item/completed", params: { ...params, item } });
+  const live = (await open()).messages;
+  expect(chatBlocks(live)).toMatchObject([
+    { kind: "steps", steps: [
+      { title: "Hook instructions", detail: "First\nSecond" },
+      { title: "Agent reviewer started", detail: "/root/reviewer · gpt" },
+      { title: "Waited 30s", state: "done" },
+      { title: "Result from preview", body: "done\nEncrypted content" },
+    ] },
+    { kind: "message", message: { images: [image] } },
+  ]);
+  expect(turnFromSnapshot({ id: params.turnId, status: "completed", items })?.messages).toEqual(live);
 });

@@ -1,7 +1,7 @@
 import type { Message, MessageKind } from "./types";
 
 /** Transcript items shown as steps rather than as conversation. */
-const STEP_KINDS = new Set<MessageKind>(["command", "file", "mcp", "web", "review", "collab", "wait", "terminal"]);
+const STEP_KINDS = new Set<MessageKind>(["command", "file", "mcp", "web", "review", "collab", "agentActivity", "result", "hook", "sleep", "wait", "terminal"]);
 
 type StepState = "running" | "done" | "failed" | "waiting";
 
@@ -95,6 +95,14 @@ function stepOf(message: Message, waiting: boolean): Step {
       return step("Searched the web", first.replace(/^Search:\s*/, ""));
     case "collab":
       return step("Asked another agent", first);
+    case "agentActivity":
+      return step(first, body, { body: "" });
+    case "result":
+      return step(first ? `Result from ${first}` : "Tool result", first);
+    case "hook":
+      return step("Hook instructions", message.text, { body: "" });
+    case "sleep":
+      return step(`${message.streaming ? "Waiting" : "Waited"} ${first}`, first);
     case "wait":
       return step("Waiting for output", first.replace(/^\(|\)$/g, ""));
     case "terminal":
