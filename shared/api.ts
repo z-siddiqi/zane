@@ -21,6 +21,7 @@ export type MessageKind =
   | "result"
   | "hook"
   | "sleep"
+  | "worked"
   | "compaction"
   | "error"
   | "warning"
@@ -40,6 +41,21 @@ export interface Message {
   streaming?: boolean;
   /** Sent from the phone, not yet recorded by the engine. */
   sending?: boolean;
+  /** For `worked`, which marks a finished turn: how long it took. */
+  durationMs?: number;
+  /** Subagents this item started, messaged or heard back from. */
+  agents?: Subagent[];
+}
+
+/** What one item says about a subagent. Later items fill in the rest. */
+export interface Subagent {
+  /** Its own task. */
+  id: string;
+  name?: string;
+  model?: string;
+  state?: "running" | "done" | "failed";
+  /** Its last message, once it has one. */
+  answer?: string;
 }
 
 export interface Question {

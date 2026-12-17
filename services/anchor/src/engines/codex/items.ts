@@ -1,9 +1,16 @@
 import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
-import type { Answer, Message, Request } from "../../../../../shared/api";
+import type { Answer, Message, Request, Subagent } from "../../../../../shared/api";
 import type { TurnSnapshot, TurnStatus } from "../../engine";
 import { toolInput, toolResponse } from "./elicitation";
 
 // Codex's items, requests and answers in Zane's terms. Pure functions, so they're easy to test.
+
+/** Codex's words for how a subagent is doing, from its activity and its agents' states. */
+const AGENT_STATES: Record<string, Subagent["state"]> = {
+  started: "running", interacted: "running", pendingInit: "running", running: "running",
+  completed: "done", shutdown: "done",
+  interrupted: "failed", errored: "failed", notFound: "failed",
+};
 
 export function messageFromItem(item: Json): Message | null {
   const id = str(item.id);
@@ -108,7 +115,11 @@ export function messageFromItem(item: Json): Message | null {
       const activity = item.kind === "interacted" ? "received input" : str(item.kind);
       const details = [agent, str(item.model), str(item.reasoningEffort)].filter(Boolean).join(" · ");
       const title = ["Agent", agent.split("/").at(-1), activity].filter(Boolean).join(" ");
-      return { id, role: "tool", kind: "agentActivity", text: `${title}\n${details}` };
+      const thread = str(item.agentThreadId);
+      const message: Message = { id, role: "tool", kind: "agentActivity", text: `${title}\n${details}` };
+      if (!thread) return message; // No task to open, so it stays a step.
+      const name = agent.split("/").filter(Boolean).at(-1);
+      return { ...message, agents: [{ id: thread, name, model: str(item.model) || undefined, state: AGENT_STATES[str(item.kind)] }] };
     }
     case "sleep": {
       const ms = item.durationMs;
@@ -121,7 +132,14 @@ export function messageFromItem(item: Json): Message | null {
       const lines = [`${str(item.tool) || "agent"}: ${receivers.join(", ") || "—"}`];
       if (str(item.prompt)) lines.push(str(item.prompt));
       lines.push(`Status: ${str(item.status) || "completed"}`);
-      return { id, role: "tool", kind: "collab", text: lines.join("\n") };
+      const states = isRecord(item.agentsStates) ? item.agentsStates : {};
+      const agents = receivers.map((receiver): Subagent => {
+        const known = isRecord(states[receiver]) ? states[receiver] : {};
+        // A failed call leaves its agents failed unless Codex says otherwise.
+        const state = AGENT_STATES[str(known.status)] ?? (item.status === "failed" ? "failed" : undefined);
+        return { id: receiver, state, answer: str(known.message) || undefined };
+      });
+      return { id, role: "tool", kind: "collab", text: lines.join("\n"), agents, ...(status ? { status } : {}) };
     }
     case "contextCompaction":
       return { id, role: "tool", kind: "compaction", text: "Context compacted" };
@@ -151,15 +169,17 @@ export function turnFromSnapshot(turn: Json): TurnSnapshot | null {
     }
     return message;
   });
-  const outcome = turnOutcome(id, status, turn.error);
+  const outcome = turnOutcome(id, status, turn.error, turn.durationMs);
   return { id, status, startedAt: typeof turn.startedAt === "number" ? turn.startedAt * 1000 : null, messages: outcome ? [...messages, outcome] : messages };
 }
 
-/** A note for a turn that didn't finish normally. Shares its id with the `error` notification. */
-export function turnOutcome(turnId: string, status: TurnStatus, error: unknown): Message | null {
+/** How a turn ended: its error, that it was stopped, or how long a finished one took. */
+export function turnOutcome(turnId: string, status: TurnStatus, error: unknown, durationMs: unknown): Message | null {
   const message = isRecord(error) ? str(error.message) : "";
   if (message) return errorNotice(turnId, message);
-  return status === "interrupted" ? { id: `interrupted-${turnId}`, role: "tool", kind: "warning", text: "Interrupted" } : null;
+  if (status === "interrupted") return { id: `interrupted-${turnId}`, role: "tool", kind: "warning", text: "Interrupted" };
+  if (status !== "completed") return null;
+  return { id: `worked-${turnId}`, role: "tool", kind: "worked", text: "", ...(typeof durationMs === "number" ? { durationMs } : {}) };
 }
 
 export function errorNotice(turnId: string, text: string): Message {

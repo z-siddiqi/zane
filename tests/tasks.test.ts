@@ -83,6 +83,7 @@ test("Codex replaces the pending message and finishes the streamed reply in plac
   expect(done.messages).toEqual([
     { id: clientId, role: "user", text: "hi", images: [photo] },
     { id: "a", role: "assistant", text: "Hello!" },
+    { id: "worked-turn", role: "tool", kind: "worked", text: "" },
   ]);
 });
 
@@ -149,7 +150,7 @@ test("new Codex items show as the same steps live and from history", async () =>
   const image = "data:image/png;base64,QUJD";
   const items = [
     { id: "hook", type: "hookPrompt", fragments: [{ text: "First" }, { text: "Second" }] },
-    { id: "agent", type: "subAgentActivity", agentPath: "/root/reviewer", kind: "started", model: "gpt" },
+    { id: "agent", type: "subAgentActivity", agentPath: "/root/reviewer", agentThreadId: "child", kind: "started", model: "gpt" },
     { id: "sleep", type: "sleep", durationMs: 30000 },
     { id: "output", type: "functionCallOutput", name: "preview", output: [
       { type: "input_text", text: "done" }, { type: "input_image", image_url: image }, { type: "encrypted_content" },
@@ -159,15 +160,15 @@ test("new Codex items show as the same steps live and from history", async () =>
   for (const item of items) codex.handle({ method: "item/completed", params: { ...params, item } });
   const live = (await open()).messages;
   expect(chatBlocks(live)).toMatchObject([
+    { kind: "steps", steps: [{ title: "Hook instructions", rest: "First", detail: "First\nSecond" }] },
+    { kind: "agent", agent: { id: "child", name: "reviewer", model: "gpt", state: "running" } },
     { kind: "steps", steps: [
-      { title: "Hook instructions", detail: "First\nSecond" },
-      { title: "Agent reviewer started", detail: "/root/reviewer · gpt" },
       { title: "Waited 30s", state: "done" },
-      { title: "Result from preview", body: "done\nEncrypted content" },
+      { title: "Result from preview", rest: "done", detail: "preview\n\ndone\nEncrypted content" },
     ] },
     { kind: "message", message: { images: [image] } },
   ]);
-  expect(turnFromSnapshot({ id: params.turnId, status: "completed", items })?.messages).toEqual(live);
+  expect(turnFromSnapshot({ id: params.turnId, status: "completed", items })?.messages.slice(0, -1)).toEqual(live);
 });
 
 test("invalid form answers leave the request pending until resolved on another client", async () => {

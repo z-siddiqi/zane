@@ -237,7 +237,7 @@ export class CodexEngine implements Engine {
         if (this.#running.get(taskId) === turnId) this.#running.delete(taskId);
         const status = turnStatus(turn.status) ?? "completed";
         this.#emit({ type: "turn", taskId, turnId, status });
-        const outcome = turnOutcome(turnId, status, turn.error);
+        const outcome = turnOutcome(turnId, status, turn.error, turn.durationMs);
         if (outcome) show(outcome);
         break;
       }

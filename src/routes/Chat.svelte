@@ -6,7 +6,7 @@
   import { navigate, route } from "../router";
   import { taskOwner } from "../lib/home";
   import { projects } from "../lib/projects.svelte";
-  import { chatBlocks, latestThought } from "../lib/labels";
+  import { chatBlocks, latestThought, type ChatBlock } from "../lib/labels";
   import { models } from "../lib/models.svelte";
   import { replyOptions } from "../lib/runtime-controls";
   import { whenLabel } from "../../shared/schedules";
@@ -23,8 +23,10 @@
   import PlanCard from "../lib/components/PlanCard.svelte";
   import QuestionCard from "../lib/components/QuestionCard.svelte";
   import Steps from "../lib/components/Steps.svelte";
+  import SubagentBubble from "../lib/components/SubagentBubble.svelte";
   import ToolInputCard from "../lib/components/ToolInputCard.svelte";
   import TopBar from "../lib/components/TopBar.svelte";
+  import WorkedLine from "../lib/components/WorkedLine.svelte";
 
   let optionsOpen = $state(false);
   let skills = $state<Skill[]>([]);
@@ -114,6 +116,7 @@
   });
 
   const openTask = (id: string) => navigate("/thread/:id", { params: { id } });
+  const blockKey = (block: ChatBlock) => (block.kind === "message" ? block.message.id : block.id);
 
   // Keep the newest message in view as the transcript grows.
   function autoscroll(node: HTMLElement) {
@@ -198,9 +201,15 @@
       </p>
     {/if}
 
-    {#each blocks as block (block.kind === "steps" ? block.id : block.message.id)}
+    {#snippet chatBlock(block: ChatBlock)}
       {#if block.kind === "steps"}
         <Steps steps={block.steps} />
+      {:else if block.kind === "agent"}
+        <SubagentBubble agent={block.agent} onOpen={openTask} />
+      {:else if block.kind === "worked"}
+        <WorkedLine durationMs={block.durationMs} files={block.files} added={block.added} removed={block.removed}>
+          {#each block.blocks as inner (blockKey(inner))}{@render chatBlock(inner)}{/each}
+        </WorkedLine>
       {:else if block.message.kind === "plan"}
         <PlanCard
           message={block.message}
@@ -214,6 +223,10 @@
       {:else}
         <Message message={block.message} {taskId} />
       {/if}
+    {/snippet}
+
+    {#each blocks as block (blockKey(block))}
+      {@render chatBlock(block)}
     {/each}
 
     <!-- Why an agent will come back matters as much as when, so the note is always shown. -->

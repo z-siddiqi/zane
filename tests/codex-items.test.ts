@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { toolsOff } from "../services/anchor/src/engines/codex";
-import { answerResult, messageFromItem } from "../services/anchor/src/engines/codex/items";
+import { answerResult, messageFromItem, turnFromSnapshot } from "../services/anchor/src/engines/codex/items";
 import { chatBlocks } from "../src/lib/labels";
 
 test("tool screenshots stay visible when the tool output is folded", () => {
@@ -12,7 +12,7 @@ test("tool screenshots stay visible when the tool output is folded", () => {
   if (!tool) throw new Error("Missing screenshot");
   expect(tool.text).not.toContain("QUJD");
   expect(chatBlocks([tool])).toMatchObject([
-    { kind: "steps", steps: [{ body: expect.stringContaining("done") }] },
+    { kind: "steps", steps: [{ detail: expect.stringContaining("done") }] },
     { kind: "message", message: { images: ["data:image/jpeg;base64,QUJD"] } },
   ]);
 });
@@ -36,4 +36,14 @@ test("an agent's task gets only its tools", () => {
     apps: { app_stripe: { enabled: false }, app_sites: { enabled: false } },
     mcp_servers: { paper: { enabled: false }, stripe: { enabled: true } },
   });
+});
+
+test("subagent answers and finished turn durations come through for Chat", () => {
+  const heard = messageFromItem({
+    id: "w", type: "collabAgentToolCall", tool: "wait", receiverThreadIds: ["sub"],
+    agentsStates: { sub: { status: "completed", message: "Looks good" } },
+  });
+  expect(heard?.agents).toEqual([{ id: "sub", state: "done", answer: "Looks good" }]);
+  const turn = turnFromSnapshot({ id: "t", status: "completed", durationMs: 4200, items: [] });
+  expect(turn?.messages).toEqual([{ id: "worked-t", role: "tool", kind: "worked", text: "", durationMs: 4200 }]);
 });
