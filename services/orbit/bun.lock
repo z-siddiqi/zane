@@ -7,8 +7,10 @@
       "dependencies": {
         "@better-auth/passkey": "^1.7.29",
         "@pushforge/builder": "^1.1.0",
+        "@simplewebauthn/server": "^13.3.2",
         "better-auth": "^1.7.29",
         "hono": "^4.9.7",
+        "zod": "^4.5.4",
       },
       "devDependencies": {
         "wrangler": "4",

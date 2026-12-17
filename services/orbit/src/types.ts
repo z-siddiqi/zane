@@ -1,3 +1,5 @@
+import type { OrbitRelay } from "./relay/orbit-relay-do";
+
 export type Role = "client" | "anchor";
 
 export interface Env {
@@ -6,5 +8,5 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   DB: D1Database;
-  ORBIT_DO: DurableObjectNamespace;
+  ORBIT_DO: DurableObjectNamespace<OrbitRelay>;
 }

@@ -1,5 +1,5 @@
 -- The whole schema, run in full on every deploy (`d1 execute --file`). Keep every statement
--- idempotent: CREATE ... IF NOT EXISTS only, no ALTER or DROP.
+-- idempotent: CREATE ... IF NOT EXISTS, and clean-up that does nothing the second time.
 
 -- Auth: Better Auth's schema for core, passkey, device authorization and rate limiting
 -- (from its `compileMigrations`). Read and write on the D1 primary only: a stale read replica
@@ -93,14 +93,30 @@ CREATE INDEX IF NOT EXISTS "passkey_credentialID_idx" ON "passkey" ("credentialI
 CREATE UNIQUE INDEX IF NOT EXISTS "deviceCode_deviceCode_uidx" ON "deviceCode" ("deviceCode");
 CREATE UNIQUE INDEX IF NOT EXISTS "deviceCode_userCode_uidx" ON "deviceCode" ("userCode");
 
--- Push subscriptions (Web Push API), keyed by Better Auth's user id.
-CREATE TABLE IF NOT EXISTS push_subscriptions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT NOT NULL,
-  endpoint TEXT NOT NULL UNIQUE,
-  p256dh TEXT NOT NULL,
-  auth TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+-- Macs, which connect Anchor with a token of their own. Only its SHA-256 hash is kept.
+CREATE TABLE IF NOT EXISTS mac (
+  id TEXT NOT NULL PRIMARY KEY,
+  userId TEXT NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  tokenHash TEXT NOT NULL UNIQUE,
+  createdAt DATE NOT NULL,
+  expiresAt DATE NOT NULL,
+  lastSeenAt DATE
 );
 
-CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subscriptions(user_id);
+CREATE INDEX IF NOT EXISTS mac_userId_idx ON mac (userId);
+
+-- Push subscriptions (Web Push API). Each belongs to a browser session and goes with it.
+CREATE TABLE IF NOT EXISTS push_subscription (
+  endpoint TEXT NOT NULL PRIMARY KEY,
+  sessionId TEXT NOT NULL REFERENCES "session" ("id") ON DELETE CASCADE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS push_subscription_sessionId_idx ON push_subscription (sessionId);
+
+-- Macs used to hold web sessions, made by Bun's fetch, and push subscriptions had no session.
+-- Macs log in again; browsers send their subscription again when they next connect.
+DELETE FROM "session" WHERE "userAgent" LIKE 'Bun/%';
+DROP TABLE IF EXISTS push_subscriptions;

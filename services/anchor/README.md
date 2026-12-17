@@ -29,7 +29,8 @@ Requirements:
 | `ANCHOR_ORBIT_URL` | _(empty)_ | Orbit's Anchor WebSocket (`wss://…/ws/anchor`). Empty for local mode. |
 | `AUTH_URL` | _(empty)_ | Orbit's URL, for device login |
 | `ZANE_PROJECTS` | _(empty)_ | Project folders, comma separated |
-| `ZANE_CREDENTIALS_FILE` | _(empty)_ | Where the session token is saved; `zane` sets it to `~/.zane/credentials.json` |
+
+The Mac's Orbit credential is in the macOS Keychain (service `zane-anchor`, account `AUTH_URL`).
 
 ## Endpoints
 

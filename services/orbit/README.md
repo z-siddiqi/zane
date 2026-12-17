@@ -14,9 +14,9 @@ bun run dev
 
 ## Endpoints
 
-- `/auth/*`: Better Auth (passkeys, device login, sessions)
+- `/auth/*`: passkeys, device login, sessions and Macs; only the routes in `AUTH_PATHS` (`src/auth.ts`)
 - `GET /ws/client`: phones, with the session cookie
-- `GET /ws/anchor`: Anchor, with its bearer session token
+- `GET /ws/anchor`: Anchor, with its Mac's bearer token
 - Everything else: the web app from `../../dist`
 
 ## Secrets

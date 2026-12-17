@@ -4,6 +4,7 @@
 
   import AuthGate from "./lib/components/AuthGate.svelte";
   import DeleteTaskSheet from "./lib/components/DeleteTaskSheet.svelte";
+  import { access } from "./lib/access.svelte";
   import { account } from "./lib/account.svelte";
   import { anchors } from "./lib/anchors.svelte";
   import { auth } from "./lib/auth.svelte";
@@ -25,6 +26,7 @@
       socket.disconnect();
       tasks.clear();
       account.clear();
+      access.clear();
       anchors.list = [];
       projects.list = [];
       projects.scope = "all";
@@ -33,6 +35,10 @@
       tools.error = null;
       clearImages();
     };
+  });
+
+  $effect(() => {
+    if (socket.status === "reconnecting") untrack(() => void auth.recheck());
   });
 </script>
 

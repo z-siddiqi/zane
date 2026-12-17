@@ -1,5 +1,6 @@
-import { AUTH_URL } from "../config";
-import { saveSessionToken } from "./credentials";
+import { hostname } from "node:os";
+
+import { AUTH_URL, KEYCHAIN_ITEM } from "../config";
 
 // Must match ANCHOR_CLIENT_ID in Orbit.
 const CLIENT_ID = "zane-anchor";
@@ -19,23 +20,24 @@ interface TokenResponse {
   error_description?: string;
 }
 
-/** Device login (RFC 8628): the user approves a code on their phone, and Anchor gets a session. */
+/** Device login (RFC 8628): the user approves a code with their passkey, and this Mac gets its own token. */
 export async function deviceLogin(): Promise<string | null> {
   if (!AUTH_URL) {
     console.error("[anchor] AUTH_URL is required for device login");
     return null;
   }
 
-  const post = (path: string, body: Record<string, string>) =>
+  const post = (path: string, body: Record<string, string>, headers: Record<string, string> = {}) =>
     fetch(`${AUTH_URL}/auth${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     });
 
   console.log("\n  Sign in to connect to Orbit:\n");
 
   try {
+    const previous = await Bun.secrets.get(KEYCHAIN_ITEM);
     const codeRes = await post("/device/code", { client_id: CLIENT_ID });
     if (!codeRes.ok) {
       console.error(`[anchor] failed to request device code (${codeRes.status})`);
@@ -52,19 +54,37 @@ export async function deviceLogin(): Promise<string | null> {
     }
     console.log("  Waiting for approval...");
 
+    const request = {
+      grant_type: GRANT_TYPE,
+      device_code: code.device_code,
+      client_id: CLIENT_ID,
+      name: hostname().replace(/\.local$/, "").slice(0, 64) || "Mac",
+    };
     const deadline = Date.now() + code.expires_in * 1000;
     let interval = code.interval * 1000;
 
     while (Date.now() < deadline) {
       await Bun.sleep(interval);
 
-      const res = await post("/device/token", { grant_type: GRANT_TYPE, device_code: code.device_code, client_id: CLIENT_ID });
+      const res = await post("/mac/token", request);
       const data = (await res.json().catch(() => ({}))) as TokenResponse;
 
       if (data.access_token) {
-        const saved = await saveSessionToken(data.access_token);
-        if (!saved && import.meta.main) return null;
-        console.log(saved ? "  Approved! Credentials saved." : "  Approved for this session only.");
+        // Retire the old login only after the replacement is safe in Keychain.
+        let saved = false;
+        try {
+          await Bun.secrets.set({ ...KEYCHAIN_ITEM, value: data.access_token });
+          saved = true;
+        } catch (err) {
+          console.error("[anchor] could not save to the Keychain", err);
+        }
+        const unused = saved ? previous : data.access_token;
+        if (unused) {
+          const logout = await post("/mac/logout", {}, { authorization: `Bearer ${unused}` }).catch(() => null);
+          if (!logout?.ok) console.warn("[anchor] Couldn't revoke the unused Mac credential. Remove it in Settings.");
+        }
+        if (!saved) return null;
+        console.log("  Approved! Saved to your Keychain.");
         return data.access_token;
       }
       if (data.error === "authorization_pending") continue;

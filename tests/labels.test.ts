@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { chatBlocks, diffStats, latestThought } from "../src/lib/labels";
+import { chatBlocks, deviceLabel, diffStats, latestThought } from "../src/lib/labels";
 import type { Message } from "../src/lib/types";
 
 test("Chat folds adjacent tools, shows pending approvals and keeps reasoning out of the transcript", () => {
@@ -20,6 +20,12 @@ test("Chat folds adjacent tools, shows pending approvals and keeps reasoning out
     ] },
     { kind: "message", message: { id: "a" } },
   ]);
+});
+
+test("browsers are named by what they are, not everything they claim to be", () => {
+  expect(deviceLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1")).toBe("Safari on iPhone");
+  expect(deviceLabel("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0 Safari/537.36 Edg/140.0")).toBe("Edge on Mac");
+  expect(deviceLabel("")).toBe("Unknown browser");
 });
 
 test("diff totals exclude file headers", () => {

@@ -1,24 +1,44 @@
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
-import { bearer, deviceAuthorization } from "better-auth/plugins";
+import { deviceAuthorization } from "better-auth/plugins";
+import { access, ANCHOR_CLIENT_ID } from "./access";
 import type { Env } from "./types";
-
-/** The only client allowed to use device login: Anchor. */
-export const ANCHOR_CLIENT_ID = "zane-anchor";
 
 const DAY = 24 * 60 * 60;
 /** The Vite dev server, which proxies /auth and /ws to Orbit. */
 export const DEV_ORIGIN = "http://localhost:5173";
 const NAME_PATTERN = /^[a-z0-9._-]{1,32}$/i;
 
+/** Every auth route Orbit serves. Better Auth has more, including some that list or issue session tokens. */
+export const AUTH_PATHS = [
+  "/get-session",
+  "/sign-out",
+  "/passkey/generate-authenticate-options",
+  "/passkey/verify-authentication",
+  "/passkey/generate-register-options",
+  "/passkey/verify-registration",
+  "/passkey/list-user-passkeys",
+  "/passkey/confirm",
+  "/passkey/remove",
+  "/session/list",
+  "/session/revoke",
+  "/device",
+  "/device/code",
+  "/device/approve",
+  "/mac/token",
+  "/mac/logout",
+  "/mac/list",
+  "/mac/revoke",
+].map((path) => `/auth${path}`);
+
 // Zane accounts are a name plus passkeys. Better Auth requires an email, so each user gets a
 // placeholder on a reserved domain that is never shown or mailed.
 const placeholderEmail = (name: string) => `${name.toLowerCase()}@users.zane.invalid`;
 
 /**
- * Web sessions use an HttpOnly cookie; Anchor sends its session token as a bearer. Both are
- * checked with `auth.api.getSession`. `origin` is Orbit's own, which also serves the app.
+ * Web sessions use an HttpOnly cookie. Macs have credentials of their own (`credentials.ts`), which
+ * Better Auth doesn't accept. `origin` is Orbit's own, which also serves the app.
  */
 export function createAuth(env: Env, origin: string) {
   return betterAuth({
@@ -29,12 +49,23 @@ export function createAuth(env: Env, origin: string) {
     trustedOrigins: [DEV_ORIGIN],
     session: { expiresIn: 90 * DAY, updateAge: DAY },
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
+    databaseHooks: {
+      session: {
+        delete: {
+          // Signing out closes the session's sockets everywhere, as revoking it does.
+          after: async (session) => {
+            await env.ORBIT_DO.getByName(session.userId).dropCredential(session.id);
+          },
+        },
+      },
+    },
     rateLimit: {
       enabled: true,
       storage: "database",
       customRules: {
         "/device": { window: 60, max: 10 },
         "/device/approve": { window: 60, max: 10 },
+        "/passkey/confirm": { window: 60, max: 10 },
       },
     },
     plugins: [
@@ -70,7 +101,7 @@ export function createAuth(env: Env, origin: string) {
         verificationUri: "/device",
         validateClient: (clientId) => clientId === ANCHOR_CLIENT_ID,
       }),
-      bearer(),
+      access(env, [origin, DEV_ORIGIN]),
     ],
   });
 }

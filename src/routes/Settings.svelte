@@ -4,8 +4,10 @@
   import { config } from "../lib/config.svelte";
   import { pwa } from "../lib/pwa.svelte";
   import { socket } from "../lib/socket.svelte";
+  import { access } from "../lib/access.svelte";
   import { account } from "../lib/account.svelte";
   import { anchors } from "../lib/anchors.svelte";
+  import { deviceLabel } from "../lib/labels";
   import { notifications } from "../lib/notifications.svelte";
   import { tools } from "../lib/tools.svelte";
   import type { RateLimitWindow } from "../lib/types";
@@ -18,7 +20,6 @@
     { value: "dark", label: "Dark" },
   ];
   const accountLabels: Record<string, string> = { chatgpt: "ChatGPT", apiKey: "API key", amazonBedrock: "Amazon Bedrock" };
-  const platformLabels: Record<string, string> = { darwin: "macOS", linux: "Linux", win32: "Windows" };
   const resetOutcomes: Record<string, string> = {
     reset: "Limits reset.",
     nothingToReset: "Nothing to reset yet.",
@@ -47,6 +48,12 @@
   let confirmingReset = $state(false);
   let resetting = $state(false);
   let resetMessage = $state<string | null>(null);
+  /** The passkey, browser or Mac whose removal needs a second tap. */
+  let removing = $state<string | null>(null);
+
+  $effect(() => {
+    if (!auth.isLocalMode) void access.load();
+  });
 
   $effect(() => {
     if (connected) void account.refresh();
@@ -69,7 +76,6 @@
     if (date.toDateString() === new Date(Date.now() + DAY_MS).toDateString()) return `tomorrow ${time}`;
     return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
-
 
   async function useReset() {
     resetting = true;
@@ -108,6 +114,19 @@
 
 {#snippet chevron()}
   <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
+{/snippet}
+
+{#snippet removable(id: string, label: string, detail: string, verb: string, remove: () => Promise<void>)}
+  <span class="lines">
+    <span class="label">{label}</span>
+    <span class="muted truncate">{detail}</span>
+  </span>
+  {#if removing === id}
+    <button class="ghost" type="button" disabled={access.busy} onclick={() => (removing = null)}>Cancel</button>
+    <button class="pill" type="button" disabled={access.busy} onclick={() => remove().then(() => (removing = null))}>{verb}</button>
+  {:else}
+    <button class="pill dark" type="button" disabled={access.busy} aria-label="{verb} {label}" onclick={() => (removing = id)}>{verb}</button>
+  {/if}
 {/snippet}
 
 <div class="settings">
@@ -186,22 +205,92 @@
         </span>
         {@render chevron()}
       </a>
-      {#if !auth.isLocalMode && connected}
-        {#each anchors.list as anchor (anchor.id)}
-          <div class="row">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><line x1="2" y1="19" x2="22" y2="19" /></svg>
-            <span class="lines">
-              <span class="label">{anchor.hostname}</span>
-              <span class="muted truncate">{platformLabels[anchor.platform] ?? anchor.platform} · online since {when(Date.parse(anchor.connectedAt) / 1000)}</span>
-            </span>
-            <span class="dot" aria-label="Online"></span>
-          </div>
-        {:else}
-          <p class="note">No Mac connected. Run <code>zane start</code> on your Mac, then enter the code it shows at <a href="/device">/device</a>.</p>
-        {/each}
-      {/if}
     </div>
   </section>
+
+  {#if !auth.isLocalMode}
+    {#if access.error}<p class="alert" role="alert">{access.error}</p>{/if}
+    {#if access.loaded}
+      <section>
+        <h2>Macs</h2>
+        <div class="card">
+          {#each access.macs as mac (mac.id)}
+            {@const online = anchors.list.find((anchor) => anchor.id === mac.id)}
+            <div class="row">
+              <span class={["dot", { off: !online }]} aria-hidden="true"></span>
+              {@render removable(
+                mac.id,
+                mac.name,
+                online
+                  ? `Online since ${when(Date.parse(online.connectedAt) / 1000)}`
+                  : mac.lastSeenAt ? `Offline · last connected ${when(Date.parse(mac.lastSeenAt) / 1000)}` : "Not connected yet",
+                "Disconnect",
+                () => access.revoke("mac", mac.id)
+              )}
+            </div>
+          {:else}
+            <p class="note">No Mac connected. Run <code>zane start</code> on your Mac, then enter the code it shows at <a href="/device">/device</a>.</p>
+          {/each}
+        </div>
+      </section>
+
+      <section>
+        <h2>Passkeys</h2>
+        <div class="card">
+          {#each access.passkeys as passkey (passkey.id)}
+            {@const label = passkey.name ?? "Passkey"}
+            {@const added = `Added ${when(Date.parse(passkey.createdAt) / 1000)}`}
+            <div class="row">
+              {#if access.passkeys.length > 1}
+                {@render removable(passkey.id, label, added, "Remove", () => access.removePasskey(passkey.id))}
+              {:else}
+                <span class="lines">
+                  <span class="label">{label}</span>
+                  <span class="muted truncate">{added} · your only passkey</span>
+                </span>
+              {/if}
+            </div>
+          {/each}
+          <div class="row">
+            <span class="lines">
+              <span class="label">{access.canAddPasskey ? "Confirmed" : "Add a passkey"}</span>
+              <span class="muted truncate">{access.canAddPasskey ? "Now create the new passkey" : "Confirm with one you have first"}</span>
+            </span>
+            {#if access.canAddPasskey}
+              <button class="pill" type="button" disabled={access.busy} onclick={() => access.addPasskey()}>Create</button>
+            {:else}
+              <button class="pill dark" type="button" disabled={access.busy} onclick={() => access.confirmAddPasskey()}>Add</button>
+            {/if}
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Browsers</h2>
+        <div class="card">
+          {#each access.sessions as session (session.id)}
+            {@const label = deviceLabel(session.userAgent)}
+            <div class="row">
+              {#if session.current}
+                <span class="lines">
+                  <span class="label">{label}</span>
+                  <span class="muted truncate">This browser</span>
+                </span>
+              {:else}
+                {@render removable(
+                  session.id,
+                  label,
+                  `Last active ${when(Date.parse(session.lastSeenAt) / 1000)}`,
+                  "Sign out",
+                  () => access.revoke("session", session.id)
+                )}
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+  {/if}
 
   <section>
     <h2>This phone</h2>

@@ -25,10 +25,12 @@
 │   │   ├── delegation.ts         # agents handing work to other agents
 │   │   ├── http.ts               # local server (Hono): phone WebSocket, MCP, health
 │   │   ├── orbit.ts              # outbound connection to Orbit
-│   │   └── auth/                 # device login and saved credentials
+│   │   └── auth/                 # device login
 │   └── orbit/src/                # Cloudflare Worker
 │       ├── index.ts              # routes requests to auth, the relay or the web app
 │       ├── auth.ts               # Better Auth: passkeys, device login, sessions
+│       ├── access.ts             # passkey confirmation; managing passkeys, browsers and Macs
+│       ├── credentials.ts        # Mac tokens, expiry and revocation
 │       ├── ws/                   # WebSocket auth and upgrade
 │       ├── relay/                # the per-user Durable Object and request-id routing
 │       └── push.ts               # web push
@@ -52,5 +54,6 @@
   share one origin. There's no separate Pages project.
 - Anchor is Bun only and runs on macOS. It has no build step.
 - `bun run check` runs type checks for all three parts and the tests, `svelte-check`, lint and a build.
-  `bun test` runs the tests.
+  `bun test` runs the tests. Orbit's are in `services/orbit/tests`, beside its dependencies, and aren't
+  type checked: Cloudflare's types and Bun's clash.
 - `plans/` is gitignored and holds working design notes.

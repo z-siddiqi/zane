@@ -1,12 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { EVENTS } from "../../../../shared/api";
+import { checkCredential } from "../credentials";
 import { sendPush, type PushPayload, type VapidKeys } from "../push";
 import type { Env, Role } from "../types";
 import { asRecord, parseJsonMessage } from "../../../../shared/json";
 import { parseRoutedRpcId, routeClientRpcId, type RpcId } from "./rpc-route";
 
+const RECHECK_INTERVAL = 24 * 60 * 60 * 1000;
+
 interface AnchorMeta {
+  /** The Mac's credential id, as Settings lists it. */
   id: string;
   hostname: string;
   platform: string;
@@ -16,6 +20,8 @@ interface AnchorMeta {
 interface SocketAttachment {
   role: Role;
   userId: string;
+  /** The browser session or Mac this socket belongs to. */
+  credentialId: string;
   connectionId: string;
   threads: string[];
   anchor?: AnchorMeta;
@@ -38,37 +44,52 @@ export class OrbitRelay extends DurableObject<Env> {
   }
 
   /** Only reached through the gateway, which has checked the upgrade and set these headers. */
-  fetch(request: Request): Response {
+  async fetch(request: Request): Promise<Response> {
     const role = request.headers.get("x-orbit-role") as Role;
     const userId = request.headers.get("x-orbit-user-id")!;
+    const credentialId = request.headers.get("x-orbit-credential-id")!;
 
-    const id = new URL(request.url).searchParams.get(role === "client" ? "clientId" : "anchorId");
-    for (const old of id ? this.ctx.getWebSockets(id) : []) {
-      this.#remove(old, role);
-      old.close(1012, "superseded");
+    // A page or Mac that reconnects replaces its old socket. Tabs share a session, so pages have their own ids.
+    const clientId = role === "client" ? new URL(request.url).searchParams.get("clientId") : null;
+    const tags = clientId ? [credentialId, `client:${clientId}`] : [credentialId];
+    if (role === "anchor" || clientId) {
+      for (const old of this.ctx.getWebSockets(tags.at(-1))) this.#drop(old, 1012, "superseded");
     }
-    const connectionId = crypto.randomUUID();
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
     const attachment: SocketAttachment = {
       role,
       userId,
-      connectionId,
+      credentialId,
+      connectionId: crypto.randomUUID(),
       threads: [],
     };
     server.serializeAttachment(attachment);
-    this.ctx.acceptWebSocket(server, id ? [role, id] : [role]);
+    this.ctx.acceptWebSocket(server, tags);
     this.#register(server, attachment);
 
+    // Checked again now the socket is registered: a revocation either finds it here or shows up in the check.
+    if (!(await this.#recheck(server, attachment))) return new Response("Unauthorised", { status: 401 });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Closes a revoked session's or Mac's sockets. Called once its row is gone, so it can't reconnect. */
+  dropCredential(credentialId: string): void {
+    for (const socket of this.ctx.getWebSockets(credentialId)) this.#drop(socket, 1008, "Signed out");
+  }
+
+  /** Runs when the next credential expires, and at least daily while anything is connected. */
+  async alarm(): Promise<void> {
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = this.#attachment(socket);
+      if (attachment) await this.#recheck(socket, attachment);
+    }
   }
 
   async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer): Promise<void> {
     const attachment = this.#attachment(socket);
-    if (!attachment) {
-      socket.close(1008, "Missing socket attachment");
-      return;
-    }
+    // Dropped, but this message was already on its way.
+    if (!attachment) return;
     this.#userId = attachment.userId;
 
     const message = parseJsonMessage(typeof data === "string" ? data : new TextDecoder().decode(data));
@@ -109,17 +130,17 @@ export class OrbitRelay extends DurableObject<Env> {
       return true;
     }
     if (message.type === "orbit.push-subscribe" && attachment.role === "client") {
-      await this.#savePushSubscription(message);
+      await this.#savePushSubscription(attachment.credentialId, message);
       return true;
     }
     if (message.type === "orbit.push-unsubscribe" && attachment.role === "client") {
-      await this.#removePushSubscription(message);
+      await this.#removePushSubscription(attachment.credentialId, message);
       return true;
     }
     if (attachment.role !== "anchor" || message.type !== "anchor.hello") return false;
 
     const meta: AnchorMeta = {
-      id: typeof message.id === "string" && message.id ? message.id : crypto.randomUUID(),
+      id: attachment.credentialId,
       hostname: typeof message.hostname === "string" ? message.hostname : "unknown",
       platform: typeof message.platform === "string" ? message.platform : "unknown",
       connectedAt: typeof message.ts === "string" ? message.ts : new Date().toISOString(),
@@ -223,6 +244,31 @@ export class OrbitRelay extends DurableObject<Env> {
     return sockets;
   }
 
+  /** Closes a socket unless its credential still counts, and sets the alarm for the next check. */
+  async #recheck(socket: WebSocket, { role, credentialId }: SocketAttachment): Promise<boolean> {
+    const expiresAt = await checkCredential(this.env.DB, role, credentialId).catch((error) => {
+      console.error(JSON.stringify({ message: "credential check failed", error: String(error) }));
+      return null;
+    });
+    if (!expiresAt) {
+      this.#drop(socket, 1008, "Signed out");
+      return false;
+    }
+    const next = Math.min(expiresAt, Date.now() + RECHECK_INTERVAL);
+    const alarm = await this.ctx.storage.getAlarm();
+    if (!alarm || alarm > next) await this.ctx.storage.setAlarm(next);
+    return true;
+  }
+
+  /** Closes a socket and stops relaying for it at once, without waiting for the other end to close. */
+  #drop(socket: WebSocket, code: number, reason: string): void {
+    const attachment = this.#attachment(socket);
+    if (!attachment) return;
+    this.#remove(socket, attachment.role);
+    socket.serializeAttachment(null);
+    socket.close(code, reason);
+  }
+
   #remove(socket: WebSocket, role: Role): void {
     const sockets = role === "client" ? this.#clients : this.#anchors;
     for (const threadId of sockets.get(socket) ?? []) {
@@ -288,12 +334,12 @@ export class OrbitRelay extends DurableObject<Env> {
     if (!this.#userId || !publicKey || !privateKey || !subject) return;
     const vapid: VapidKeys = { publicKey, privateKey, subject };
     const { results } = await this.env.DB.prepare(
-      "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
-    ).bind(this.#userId).all<{ endpoint: string; p256dh: string; auth: string }>();
+      'SELECT endpoint, p256dh, auth FROM push_subscription JOIN "session" ON "session".id = sessionId WHERE userId = ? AND expiresAt > ?',
+    ).bind(this.#userId, new Date().toISOString()).all<{ endpoint: string; p256dh: string; auth: string }>();
     for (const subscription of results) {
       try {
         if (await sendPush(subscription, payload, vapid)) {
-          await this.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?")
+          await this.env.DB.prepare("DELETE FROM push_subscription WHERE endpoint = ?")
             .bind(subscription.endpoint).run();
         }
       } catch (error) {
@@ -302,18 +348,22 @@ export class OrbitRelay extends DurableObject<Env> {
     }
   }
 
-  async #savePushSubscription(message: Record<string, unknown>): Promise<void> {
-    if (!this.#userId) return;
+  /** Ties the subscription to the session, so revoking one deletes the other. */
+  async #savePushSubscription(sessionId: string, message: Record<string, unknown>): Promise<void> {
     if (typeof message.endpoint !== "string" || typeof message.p256dh !== "string" || typeof message.auth !== "string") return;
     await this.env.DB.prepare(
-      "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth",
-    ).bind(this.#userId, message.endpoint, message.p256dh, message.auth, Math.floor(Date.now() / 1_000)).run();
+      `INSERT INTO push_subscription (endpoint, sessionId, p256dh, auth) VALUES (?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET
+         sessionId = excluded.sessionId, p256dh = excluded.p256dh, auth = excluded.auth
+       WHERE (SELECT userId FROM session WHERE id = push_subscription.sessionId)
+           = (SELECT userId FROM session WHERE id = excluded.sessionId)`,
+    ).bind(message.endpoint, sessionId, message.p256dh, message.auth).run();
   }
 
-  async #removePushSubscription(message: Record<string, unknown>): Promise<void> {
-    if (!this.#userId || typeof message.endpoint !== "string") return;
-    await this.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?")
-      .bind(message.endpoint, this.#userId).run();
+  async #removePushSubscription(sessionId: string, message: Record<string, unknown>): Promise<void> {
+    if (typeof message.endpoint !== "string") return;
+    await this.env.DB.prepare("DELETE FROM push_subscription WHERE endpoint = ? AND sessionId = ?")
+      .bind(message.endpoint, sessionId).run();
   }
 }
 

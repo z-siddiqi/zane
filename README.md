@@ -47,7 +47,7 @@ See [architecture](docs/architecture.md) for the details.
 ### Requirements
 
 - macOS (Apple Silicon or Intel)
-- [Bun](https://bun.sh) 1.2 or later (`bun upgrade` to update)
+- [Bun](https://bun.sh) 1.2.21 or later (`bun upgrade` to update)
 - A recent [Codex CLI](https://github.com/openai/codex), installed and signed in
 
 ### Install
@@ -75,7 +75,7 @@ On first run:
 
 1. A device code appears in your terminal.
 2. A browser window opens for authentication.
-3. You sign in with your passkey.
+3. You sign in, then approve the code with your passkey.
 4. Anchor connects to Codex and Orbit, and is ready for your phone.
 
 To see your projects and their agents on Home, set `ZANE_PROJECTS` in `~/.zane/.env` (see [installation](docs/installation.md#projects-and-agents)).

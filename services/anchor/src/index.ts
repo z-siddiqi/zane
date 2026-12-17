@@ -1,5 +1,4 @@
-import { ORBIT_URL } from "./config";
-import { loadSessionToken } from "./auth/credentials";
+import { AUTH_URL, KEYCHAIN_ITEM, ORBIT_URL } from "./config";
 import { deviceLogin } from "./auth/device";
 import { connectOrbit, orbitConnected, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
 import { connectCodex, onAppServerMessage } from "./app-server";
@@ -48,7 +47,14 @@ if (ORBIT_URL) void startOrbit();
 else console.log("  Orbit:     disabled (local-only mode)\n");
 
 async function startOrbit() {
-  const token = await loadSessionToken() || await deviceLogin();
+  let saved: string | null = null;
+  try {
+    if (AUTH_URL) saved = await Bun.secrets.get(KEYCHAIN_ITEM);
+  } catch (err) {
+    console.error("[anchor] Couldn't read the Keychain. Unlock it, then restart Anchor. Local access stays available.", err);
+    return;
+  }
+  const token = saved || await deviceLogin();
   if (!token) {
     console.log("  Orbit:     not connected (login required)\n");
     return;

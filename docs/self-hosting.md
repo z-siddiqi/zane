@@ -19,7 +19,7 @@ One Cloudflare Worker, **Orbit**, which:
 - relays WebSocket traffic between your devices and Anchor through a Durable Object, and
 - sends push notifications.
 
-It also creates a **D1 database** named `zane` for accounts, sessions, passkeys, device codes,
+It also creates a **D1 database** named `zane` for accounts, sessions, passkeys, Macs, device codes,
 rate limits and push subscriptions.
 
 The wizard generates `BETTER_AUTH_SECRET` and a VAPID key pair for push, and sets them as Orbit's
@@ -68,11 +68,12 @@ If it fails, fix the reported issue and rerun `zane self-host`. The flow is desi
 `zane update` rebuilds the web app, applies the database migration and redeploys Orbit when
 self-host settings are present in `.env`.
 
-To redeploy by hand:
+To redeploy by hand (the migration is safe to run again, and has to come before the deploy):
 
 ```bash
 cd ~/.zane
 VAPID_PUBLIC_KEY=$(grep '^VAPID_PUBLIC_KEY=' .env | cut -d= -f2-) bun run build
+bun run migrate
 cd services/orbit && bunx wrangler deploy
 ```
 

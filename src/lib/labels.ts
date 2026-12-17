@@ -125,6 +125,16 @@ export function chatBlocks(messages: Message[], waitingOn: Set<string> = new Set
   return blocks;
 }
 
+/** "Safari on iPhone", from a browser's user agent. Order matters: Chrome and Edge also claim to be Safari. */
+export function deviceLabel(userAgent: string): string {
+  const match = (names: [RegExp, string][]) => names.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const browser = match([[/Edg/, "Edge"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari|AppleWebKit/, "Safari"]]);
+  const device = match([
+    [/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/Macintosh/, "Mac"], [/Windows/, "Windows"], [/Linux/, "Linux"],
+  ]);
+  return [browser, device].filter(Boolean).join(" on ") || "Unknown browser";
+}
+
 /** The newest reasoning line, as a subtitle for what the agent is doing now. */
 export function latestThought(messages: Message[]): string | null {
   const reasoning = messages.findLast((message) => message.kind === "reasoning");

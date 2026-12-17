@@ -54,7 +54,7 @@ export async function preflightOrbitConnection(headers: Record<string, string>):
 
     const body = (await res.text().catch(() => "")).trim();
     const detail = body || `HTTP ${res.status}`;
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       return { kind: "auth", detail };
     }
     if (res.status === 408 || res.status === 429) {
@@ -75,9 +75,7 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
   // Bun's WebSocket can send headers, which keeps the token out of the URL.
   let ws: WebSocket;
   try {
-    const url = new URL(ORBIT_URL);
-    url.searchParams.set("anchorId", hostname());
-    ws = new WebSocket(url, { headers });
+    ws = new WebSocket(ORBIT_URL, { headers });
   } catch (err) {
     console.error("[anchor] Cannot open Orbit socket. Check the configuration and restart Anchor.", err);
     return;
@@ -91,7 +89,6 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
     attempt = 0;
     sendToOrbit(JSON.stringify({
       type: "anchor.hello",
-      id: hostname(),
       ts: new Date().toISOString(),
       hostname: hostname(),
       platform: process.platform,
@@ -133,7 +130,15 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
     const backoff = Math.min(1_000 * 2 ** attempt, 30_000);
     const delay = backoff + Math.floor(backoff * 0.2 * Math.random());
     console.warn(`[anchor] reconnecting to orbit in ${delay}ms (${reason}; attempt ${attempt + 1})`);
-    setTimeout(() => connectOrbit(answerClient, headers, attempt + 1), delay);
+    setTimeout(async () => {
+      // A failed upgrade doesn't say why, so ask first: a revoked Mac shouldn't keep retrying.
+      const issue = await preflightOrbitConnection(headers);
+      if (issue?.kind === "auth") {
+        console.error("[anchor] Orbit no longer accepts this Mac. Run 'zane login', then restart Anchor. Local access stays available.");
+        return;
+      }
+      connectOrbit(answerClient, headers, attempt + 1);
+    }, delay);
   }
 
   ws.addEventListener("close", (event) => disconnected(`code=${event.code}${event.reason ? ` reason="${event.reason}"` : ""} clean=${event.wasClean}`));

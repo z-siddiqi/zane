@@ -7,18 +7,41 @@
 - A phone, or anything pretending to be one, doing more on the Mac than Zane allows.
 - Secrets ending up in logs.
 
+## Trusting Orbit
+
+Orbit authorises commands. Anchor runs whatever arrives over its Orbit socket, within the limits below,
+and has no independent way to tell that you sent it. So these can command your agents:
+
+- **Anyone with a live browser session.** If a session cookie is stolen, or a script runs in Zane's
+  page, the attacker can start tasks, read their output and answer approvals, as you could. That lasts
+  until you sign the browser out in Settings or the session goes 90 days without use. The attacker
+  can't connect a Mac, or add or remove a passkey, without your passkey. They can sign out your
+  browsers and disconnect your Macs.
+- **Whoever controls Orbit**: its code, its Cloudflare account, or Cloudflare itself. Self-hosting
+  makes that you.
+
+A stolen Mac credential can't send commands or open your account. It can pose as that Mac: receive what
+your phone sends, show it false results and send you notifications, until you disconnect it.
+
+There is deliberately no second layer, such as commands signed by the browser, that would hold if Orbit
+or a session were compromised. The limits under "What a phone can do" still apply to everyone.
+
 ## Controls
 
 ### Sign-in (Orbit)
 
 - Passkeys only, through Better Auth. See [auth.md](auth.md).
-- The web session is an HttpOnly cookie, so page scripts can't read it. Sessions last 90 days.
-- Anchor signs in with the OAuth device flow and keeps a session token in
-  `~/.zane/credentials.json` (mode `0600`).
-- Every WebSocket upgrade is checked with Better Auth. Browser sockets must come from Orbit's own
-  origin, so other sites can't open one with your cookie.
-- Better Auth's rate limiting is on, stored in D1, with tighter limits (10 a minute) on the device
-  login endpoints.
+- The web session is a secure HttpOnly cookie. No response gives page scripts a session token.
+- Each Mac has its own credential, kept in the macOS Keychain. It opens only Anchor's socket, and Orbit
+  stores only its hash.
+- Connecting a Mac, adding a passkey and removing one each need a fresh passkey check, verified by
+  Orbit. The last passkey can't be removed.
+- Browsers and Macs can be revoked one at a time in Settings. That closes their open sockets and, for
+  browsers, deletes their push subscription. Expiry does the same to sockets, and stops pushes.
+- Every WebSocket upgrade is checked. Browser sockets must come from Orbit's own origin, so other
+  sites can't open one with your cookie.
+- Better Auth stores rate limits in D1. Orbit limits device code lookup, device approval and
+  passkey confirmation to 10 requests per minute each. Code issuance and polling use the defaults.
 - Each user has their own Durable Object, so one user's traffic never reaches another's devices.
 
 ### What a phone can do (Anchor)
@@ -70,23 +93,27 @@
   trust, such as Tailscale.
 - Cloudflare terminates TLS, so Orbit could read the traffic it relays. There's no end-to-end
   encryption between phone and Mac.
-- `~/.zane/credentials.json` holds a 90-day session token in plain text. Anyone who reads it can
-  connect as your Anchor until the session expires or is revoked.
+- The Keychain limits Anchor's token to Bun, not to Zane: another script run by the same Bun, as you,
+  may be able to read it.
+- If Orbit can't reach the relay when you sign out, that session's other open sockets could last until
+  the daily check. Revoking in Settings reports the failure instead, and can be repeated.
+- A push already handed to the browser's push service can still arrive after a revocation.
 - Photos sent from the phone stay in `~/.local/share/zane/uploads`. Nothing deletes them.
 - Cloudflare Workers observability is on, so Orbit's logs (such as WebSocket upgrades with user ids)
   are kept by Cloudflare. Message contents aren't logged.
 
 ## Planned
 
-- A Settings screen listing signed-in devices, with a way to sign each out.
 - Delete old uploads.
 - Optional end-to-end encryption between phone and Mac.
 
 ## Operational guidance
 
-- Signing out in Settings ends that device's session only. Zane has no screen yet for revoking
-  another device's session, so a lost phone stays signed in until its session expires.
-- If the Mac's credentials leak, delete `~/.zane/credentials.json` and run `zane login`. The old
-  token stays valid until it expires.
+- Lost a phone? In Settings on another device, sign its browser out, then remove its passkey if it
+  doesn't sync to your other devices. Keep a second passkey, so losing one doesn't lock you out.
+- If a Mac is lost or its credential leaks, disconnect it in Settings. Run `zane login` to connect
+  it again.
+- Only approve a device code you can see in your own terminal. Approving someone else's connects
+  their computer to your account.
 - Don't share Anchor credentials between people; each person's Anchor should sign in as them.
 - Review `approvals_reviewer` in `~/.codex/config.toml`: it decides how often you're asked at all.

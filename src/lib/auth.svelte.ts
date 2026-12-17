@@ -4,6 +4,8 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/types";
 
+import { deviceLabel } from "./labels";
+
 const PENDING_SIGN_OUT = "zane_pending_sign_out";
 const LOCAL_MODE_KEY = "zane_local_mode";
 const HAS_ORBIT = import.meta.env.ZANE_HAS_ORBIT;
@@ -17,7 +19,7 @@ interface AuthUser {
 }
 
 /** Orbit's auth API, on the same origin. The session itself is an HttpOnly cookie. */
-async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(
     `/auth${path}`,
     body === undefined
@@ -29,6 +31,12 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
     throw new Error(data?.message ?? data?.error_description ?? `Request failed (${response.status}).`);
   }
   return data as T;
+}
+
+/** Proves the user is here, not just their session. Orbit then allows one change to who has access. */
+export async function confirmPasskey() {
+  const optionsJSON = await api<PublicKeyCredentialRequestOptionsJSON>("/passkey/generate-authenticate-options");
+  await api("/passkey/confirm", { response: await startAuthentication({ optionsJSON }) });
 }
 
 class AuthStore {
@@ -61,6 +69,13 @@ class AuthStore {
     }
   }
 
+  /** Orbit drops a revoked or expired session's socket. Offline, we can't tell, so nothing changes. */
+  async recheck() {
+    if (this.isLocalMode) return;
+    const data = await api<{ user: AuthUser } | null>("/get-session").catch(() => undefined);
+    if (data === null && !this.isLocalMode) this.#setUser(null);
+  }
+
   signIn() {
     return this.#attempt(async () => {
       const optionsJSON = await api<PublicKeyCredentialRequestOptionsJSON>("/passkey/generate-authenticate-options");
@@ -78,7 +93,11 @@ class AuthStore {
         `/passkey/generate-register-options?${query}`
       );
       const response = await startRegistration({ optionsJSON });
-      const data = await api<{ user: AuthUser }>("/passkey/verify-registration", { response, createSession: true });
+      const data = await api<{ user: AuthUser }>("/passkey/verify-registration", {
+        response,
+        name: deviceLabel(navigator.userAgent),
+        createSession: true,
+      });
       this.#setUser(data.user);
     });
   }
@@ -88,6 +107,7 @@ class AuthStore {
     return this.#attempt(async () => {
       // Checking the code first claims it for this session; only this session can approve it.
       await api(`/device?${new URLSearchParams({ user_code: userCode })}`);
+      await confirmPasskey();
       await api("/device/approve", { userCode });
     });
   }

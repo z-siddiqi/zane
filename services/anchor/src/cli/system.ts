@@ -1,14 +1,15 @@
 import { $ } from "bun";
-import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseEnv } from "node:util";
+
+import { KEYCHAIN_ITEM } from "../config";
 
 const home = resolve(process.env.ZANE_HOME || join(import.meta.dir, "../../../.."));
 const anchor = join(home, "services/anchor");
 const orbit = join(home, "services/orbit");
 const envFile = join(home, ".env");
-const credentials = join(home, "credentials.json");
 
 const env = existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {};
 const missingEnv = `Missing ${envFile}. Run the installer or copy .env.example.`;
@@ -25,7 +26,8 @@ export function start(entry: string) {
   if (!existsSync(envFile)) throw new Error(missingEnv);
   const path = join(anchor, "src", entry);
   if (!existsSync(path)) throw new Error(`Anchor service not found at ${path}.`);
-  process.env.ZANE_CREDENTIALS_FILE = credentials;
+  // Older versions kept a web session token here. Orbit no longer accepts it.
+  rmSync(join(home, "credentials.json"), { force: true });
   exec(process.execPath, "--env-file", envFile, path);
 }
 
@@ -50,7 +52,7 @@ export async function doctor(json: boolean) {
 
   check(existsSync(home), `ZANE_HOME ${home}`);
   check(existsSync(envFile), envFile);
-  check(true, `Bun ${Bun.version}`);
+  check(Bun.semver.satisfies(Bun.version, ">=1.2.21"), `Bun ${Bun.version} (1.2.21 or later, for the Keychain)`);
   const codex = Bun.which("codex");
   check(
     !!codex,
@@ -60,7 +62,8 @@ export async function doctor(json: boolean) {
   check(existsSync(join(anchor, "node_modules/citty")), "Anchor dependencies");
   if (env.ANCHOR_ORBIT_URL) {
     check(true, "ANCHOR_ORBIT_URL configured");
-    if (existsSync(credentials)) check(true, "Credentials file");
+    const saved = env.AUTH_URL && (await Bun.secrets.get({ ...KEYCHAIN_ITEM, name: env.AUTH_URL }).catch(() => null));
+    if (saved) check(true, "Mac credential in the Keychain");
     else note("Run 'zane login' or 'zane start' to authenticate.", "warn");
   } else note("Local-only mode");
 
@@ -165,6 +168,10 @@ export async function uninstall() {
   )
     throw new Error("Invalid ZANE_HOME.");
   if (!confirm(`Remove ${home} and Zane's PATH entries? [y/N]`)) return console.log("Cancelled.");
+  if (env.AUTH_URL) {
+    await Bun.secrets.delete({ ...KEYCHAIN_ITEM, name: env.AUTH_URL })
+      .catch((error) => console.warn("Couldn't remove Zane's Keychain item. Delete it in Keychain Access.", error));
+  }
   await $`rm -rf -- ${home}`;
   for (const name of [".zshrc", ".bashrc", ".bash_profile"]) {
     const rc = Bun.file(join(homedir(), name));

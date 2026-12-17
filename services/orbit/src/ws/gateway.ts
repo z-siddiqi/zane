@@ -1,4 +1,5 @@
 import { createAuth, DEV_ORIGIN } from "../auth";
+import { findMac } from "../credentials";
 import type { Env, Role } from "../types";
 
 const ROLES: Record<string, Role> = { "/ws/client": "client", "/ws/anchor": "anchor" };
@@ -14,9 +15,12 @@ export async function handleWsRequest(req: Request, env: Env): Promise<Response 
     return new Response("Origin not allowed", { status: 403 });
   }
 
-  // The web app sends its session cookie, Anchor a bearer token.
-  const userId = (await createAuth(env, url.origin).api.getSession({ headers: req.headers }))?.user.id;
-  if (!userId) {
+  // Browsers connect with their session cookie and Macs with their own token. Neither works for the other.
+  // An upgrade can't renew the cookie, so it doesn't renew the session either.
+  const credential = role === "anchor"
+    ? await findMac(env.DB, req.headers)
+    : (await createAuth(env, url.origin).api.getSession({ headers: req.headers, query: { disableRefresh: true } }))?.session;
+  if (!credential) {
     console.warn(`[orbit] ws auth failed: ${url.pathname}`);
     return new Response("Unauthorised", { status: 401 });
   }
@@ -25,11 +29,10 @@ export async function handleWsRequest(req: Request, env: Env): Promise<Response 
     return new Response("Upgrade required", { status: 426 });
   }
 
-  console.log(`[orbit] ws upgrade accepted: ${url.pathname} userId=${userId}`);
-  const id = env.ORBIT_DO.idFromName(userId);
-  const stub = env.ORBIT_DO.get(id);
+  console.log(`[orbit] ws upgrade accepted: ${url.pathname} userId=${credential.userId}`);
   const nextReq = new Request(req, { headers: new Headers(req.headers) });
   nextReq.headers.set("x-orbit-role", role);
-  nextReq.headers.set("x-orbit-user-id", userId);
-  return stub.fetch(nextReq);
+  nextReq.headers.set("x-orbit-user-id", credential.userId);
+  nextReq.headers.set("x-orbit-credential-id", credential.id);
+  return env.ORBIT_DO.getByName(credential.userId).fetch(nextReq);
 }

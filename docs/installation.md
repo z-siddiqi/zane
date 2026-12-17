@@ -5,7 +5,7 @@ Zane runs a local service, Anchor, on your Mac. Anchor connects to Orbit, which 
 ## Requirements
 
 - macOS (Apple Silicon or Intel)
-- [Bun](https://bun.sh) runtime
+- [Bun](https://bun.sh) 1.2.21 or later
 - A recent [Codex CLI](https://github.com/openai/codex), installed and signed in (`codex login`). Anchor uses Codex's app-server daemon (`codex app-server daemon`), and starts it if needed.
 
 ## Install
@@ -32,8 +32,8 @@ Add `~/.zane/bin` to your PATH.
 1. If you skipped deployment during install, run `zane self-host`
 2. Run `zane start`
 3. A device code is displayed in your terminal
-4. A browser window opens to enter the code
-5. Once authorised, credentials are saved to `~/.zane/credentials.json`
+4. A browser window opens to approve the code, confirmed with your passkey
+5. Once approved, this Mac's credential is saved in your Keychain
 
 ## Running
 
@@ -88,6 +88,9 @@ zane update
 ```
 
 This discards local changes in `~/.zane`, pulls the latest code, reinstalls dependencies, and redeploys Orbit when self-host settings are present. Restart `zane start` afterwards.
+
+**From before Macs had their own credentials:** each Mac has to log in once more, at the Mac. See
+[auth.md](auth.md#upgrading-from-shared-sessions).
 
 **From before v1.1.0:** an agent's tools and schedules moved out of its folder, where its tasks could
 change them. For each agent, move `tools.json` and `schedules.json` from

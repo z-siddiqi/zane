@@ -30,7 +30,7 @@
   {:else}
     <hgroup>
       <h1>Connect your Mac</h1>
-      <p>Enter the code <code>zane start</code> shows in your terminal.</p>
+      <p>Enter the code <code>zane start</code> shows in your terminal, then confirm with your passkey. Only enter a code from your own Mac.</p>
     </hgroup>
     <form class="stack" onsubmit={connect}>
       {#if auth.error}

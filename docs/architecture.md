@@ -117,9 +117,10 @@ Anchors. One Durable Object (`OrbitRelay`) per user holds that user's sockets.
   with `orbit.subscribe`); every other event goes to all the user's phones.
 - **Push:** when `zane.task.waiting` passes through, Orbit sends a web push to the user's devices.
 - **Sign-in:** Better Auth with passkeys (`auth.ts`). The web app uses an HttpOnly session cookie;
-  Anchor uses a bearer session token from device login. See [auth.md](auth.md).
+  each Mac has its own token from device login (`credentials.ts`). Managing them is in `access.ts`.
+  The relay closes a session's or Mac's sockets when it's revoked or expires. See [auth.md](auth.md).
 
-Storage is D1: Better Auth's tables, and push subscriptions.
+Storage is D1: Better Auth's tables, Macs, and push subscriptions.
 
 ## Web app
 
@@ -127,7 +128,8 @@ A static Svelte 5 app in `src/`, served by Orbit (or by Vite in local mode).
 
 - `lib/socket.svelte.ts`: the WebSocket, pending requests and reconnects. `App.svelte` closes it and clears user data when the session ends.
 - `lib/tasks.svelte.ts`: Home's task list and the open task. It manages the open task subscription and merges older pages with live updates.
-- Smaller stores: models, account, projects, tools, auth, Macs, notifications.
+- Smaller stores: models, account, projects, tools, auth, access (passkeys, browsers and Macs),
+  online Macs, notifications.
 - Pure helpers, tested without a browser: `home.ts` (who owns a task, Home's sections, usage),
   `labels.ts` (plain-language step titles), `runtime-controls.ts` (task options).
 - Screens in `routes/`: Home, Tasks (one agent's or folder's history), Chat (one task), Settings,
