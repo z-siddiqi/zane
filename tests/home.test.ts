@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { agentLines, inScope, weeklyLimit } from "../src/lib/home";
-import type { Project, TaskSummary } from "../src/lib/types";
+import type { Project, TaskSummary } from "../shared/api";
 
 const augur: Project = {
   name: "Augur",

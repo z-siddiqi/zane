@@ -1,4 +1,4 @@
-import type { AccountTokenUsageDailyBucket, Agent, Project, RateLimitSnapshot, TaskSummary } from "./types";
+import type { AccountTokenUsageDailyBucket, Agent, Project, RateLimitSnapshot, TaskSummary } from "../../shared/api";
 
 const DAY_MS = 86_400_000;
 const WEEK_MINS = 7 * 24 * 60;

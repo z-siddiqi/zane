@@ -93,7 +93,7 @@ export function view(task: OpenTask): TaskView {
   };
 }
 
-function shownRequests(task: OpenTask): Request[] {
+export function shownRequests(task: OpenTask): Request[] {
   return task.requests.map(({ turnId: _turnId, ...request }) => request);
 }
 

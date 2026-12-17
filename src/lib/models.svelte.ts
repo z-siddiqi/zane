@@ -1,4 +1,4 @@
-import type { ModelOption } from "./types";
+import type { ModelOption } from "../../shared/api";
 import { socket } from "./socket.svelte";
 
 class ModelsStore {

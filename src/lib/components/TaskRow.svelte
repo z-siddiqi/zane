@@ -1,6 +1,6 @@
 <script lang="ts">
   import { taskDate, taskTitle, type Owner } from "../home";
-  import type { TaskSummary } from "../types";
+  import type { TaskSummary } from "../../../shared/api";
   import AgentGlyph from "./AgentGlyph.svelte";
   import FolderIcon from "./FolderIcon.svelte";
 

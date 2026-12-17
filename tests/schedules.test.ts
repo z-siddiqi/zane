@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openDb } from "../services/anchor/src/db";
-import { readZaneTools } from "../services/anchor/src/rpc/projects";
+import { readTools } from "../services/anchor/src/rpc/projects";
 import { createSchedules } from "../services/anchor/src/schedules";
 import { nextRun, parseRepeat } from "../shared/schedules";
 
@@ -135,7 +135,7 @@ test("Zane's tools fail closed: only a valid zane list grants any", async () => 
   const tools = async (grants: string | null) => {
     if (grants === null) await rm(`${path}.json`, { force: true });
     else await Bun.write(`${path}.json`, grants);
-    return readZaneTools(path);
+    return (await readTools(path)).zane;
   };
   try {
     expect(await tools(null)).toEqual([]);

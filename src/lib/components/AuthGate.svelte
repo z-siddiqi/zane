@@ -15,15 +15,11 @@
   });
 </script>
 
-{#if auth.status === "loading"}
-  <div class="auth-shell">
-    <div class="auth-status">Checking session...</div>
-  </div>
-{:else if auth.status === "signed_in" || isPublic}
+{#if auth.status === "signed_in" || (isPublic && auth.status !== "loading")}
   {@render children()}
 {:else}
   <div class="auth-shell">
-    <div class="auth-status">Redirecting...</div>
+    <div class="auth-status">{auth.status === "loading" ? "Checking session..." : "Redirecting..."}</div>
   </div>
 {/if}
 

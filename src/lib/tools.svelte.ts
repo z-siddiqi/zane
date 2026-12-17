@@ -1,5 +1,5 @@
 import { socket } from "./socket.svelte";
-import type { Tool } from "./types";
+import type { Tool } from "../../shared/api";
 
 class ToolsStore {
   list = $state<Tool[]>([]);
@@ -31,11 +31,6 @@ class ToolsStore {
     } catch (err) {
       if (socket.isHealthy) this.error = err instanceof Error ? err.message : "Couldn't load tools.";
     }
-  }
-
-  async search(query: string): Promise<Tool[]> {
-    const { tools } = await socket.request("zane.tools.search", { query });
-    return tools;
   }
 
   async install(name: string) {

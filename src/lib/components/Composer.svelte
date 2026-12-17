@@ -4,13 +4,13 @@
   import { findTrigger, insertFile } from "../composer";
   import { DeliveryUnknownError } from "../socket.svelte";
   import { savePhoto } from "../images";
-  import type { Skill } from "../types";
+  import type { Skill } from "../../../shared/api";
 
   interface Props {
     label: string;
     placeholder: string;
     /** Extra condition for sending, such as Home needing a target. */
-    ready?: boolean;
+    ready: boolean;
     /** A turn is running: an empty composer offers Stop. */
     running?: boolean;
     skills?: Skill[];
@@ -23,7 +23,7 @@
     chip?: Snippet;
   }
 
-  const { label, placeholder, ready = true, running = false, skills = [], searchFiles, onSend, onStop, onOptions, chip }: Props = $props();
+  const { label, placeholder, ready, running = false, skills = [], searchFiles, onSend, onStop, onOptions, chip }: Props = $props();
 
   let text = $state("");
   let cursor = $state(0);

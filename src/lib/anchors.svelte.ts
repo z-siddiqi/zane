@@ -4,7 +4,6 @@ import { auth } from "./auth.svelte";
 interface AnchorInfo {
   id: string;
   hostname: string;
-  platform: string;
   connectedAt: string;
 }
 

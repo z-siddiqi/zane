@@ -1,6 +1,6 @@
 <script lang="ts">
   import { renderMarkdown } from "../markdown";
-  import type { Message } from "../types";
+  import type { Message } from "../../../shared/api";
 
   interface Props {
     message: Message;

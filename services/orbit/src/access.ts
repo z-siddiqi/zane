@@ -12,6 +12,7 @@ import { redeemDeviceCode } from "better-auth/plugins";
 import { z } from "zod";
 
 import { base64urlToBytes } from "../../../shared/base64url";
+import { isRecord } from "../../../shared/json";
 import { findMac, issueMac, revoke } from "./credentials";
 import type { Env } from "./types";
 
@@ -55,7 +56,7 @@ export function access(env: Env, origins: string[]) {
         "/passkey/confirm",
         {
           method: "POST",
-          body: z.object({ response: z.custom<AuthenticationResponseJSON>((value) => typeof value === "object" && value !== null && "id" in value && typeof value.id === "string") }),
+          body: z.object({ response: z.custom<AuthenticationResponseJSON>((value) => isRecord(value) && typeof value.id === "string") }),
           use: [sensitiveSessionMiddleware],
         },
         async (ctx) => {

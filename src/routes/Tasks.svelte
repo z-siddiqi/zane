@@ -2,12 +2,11 @@
   import { taskDate, taskOwner, taskTitle } from "../lib/home";
   import { projects } from "../lib/projects.svelte";
   import { route } from "../router";
-  import { EVENTS } from "../../shared/api";
+  import { EVENTS, type TaskSummary } from "../../shared/api";
   import { describeRepeat, whenLabel, type ScheduleView } from "../../shared/schedules";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
   import { tools } from "../lib/tools.svelte";
-  import type { TaskSummary } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import NewTaskComposer from "../lib/components/NewTaskComposer.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
@@ -101,9 +100,7 @@
       {#if owner.agent.job}<p class="job">{owner.agent.job}</p>{/if}
       <p class="muted">{toolNames.length ? `Tools: ${toolNames.join(", ")}` : "No tools"}</p>
     </div>
-  {/if}
 
-  {#if owner.agent}
     <section>
       <h2>Schedules</h2>
       {#each scheduled as schedule (schedule.id)}

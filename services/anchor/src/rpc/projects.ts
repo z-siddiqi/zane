@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 
 import type { Agent, Project, TaskOptions } from "../../../../shared/api";
 import { isRecord, type JsonObject } from "../../../../shared/json";
@@ -29,8 +30,7 @@ function parseDoc(text: string): { title: string | null; firstLine: string } {
 }
 
 async function subdirs(path: string): Promise<string[]> {
-  const entries = await readdir(path, { withFileTypes: true }).catch(() => []);
-  return entries
+  return (await readdir(path, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .map((entry) => join(path, entry.name))
     .sort((a, b) => a.localeCompare(b));
@@ -93,27 +93,21 @@ export function lockGrants<T>(agent: string, change: () => Promise<T>): Promise<
 const ZANE_TOOLS = ["notify_user", "wakeups"] as const;
 type ZaneTool = (typeof ZANE_TOOLS)[number];
 
-/** Unreadable grants give none. */
-export async function readZaneTools(agent: string): Promise<ZaneTool[]> {
-  const { zane } = await readGrants(agent).catch((err) => {
+/** An agent's tools, and which of Anchor's own it may use. Unreadable grants give none, rather than hiding the agent. */
+export async function readTools(agent: string): Promise<{ tools: string[]; zane: ZaneTool[] }> {
+  const { tools, zane } = await readGrants(agent).catch((err) => {
     console.warn(`[anchor] ${err instanceof Error ? err.message : err}`);
     return {} as JsonObject;
   });
-  return Array.isArray(zane) ? ZANE_TOOLS.filter((tool) => zane.includes(tool)) : [];
-}
-
-/** An unreadable grants file gives no tools, rather than hiding the agent. */
-async function readTools(path: string): Promise<string[]> {
-  const { tools } = await readGrants(path).catch((err) => {
-    console.warn(`[anchor] ${err instanceof Error ? err.message : err}`);
-    return {} as JsonObject;
-  });
-  return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string") : [];
+  return {
+    tools: Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string") : [],
+    zane: Array.isArray(zane) ? ZANE_TOOLS.filter((tool) => zane.includes(tool)) : [],
+  };
 }
 
 async function readAgent(path: string): Promise<Agent> {
   const { title, firstLine } = parseDoc(await readText(join(path, "AGENTS.md")));
-  return { name: title ?? basename(path), path, job: firstLine, tools: await readTools(path) };
+  return { name: title ?? basename(path), path, job: firstLine, tools: (await readTools(path)).tools };
 }
 
 async function readProject(path: string): Promise<Project> {
@@ -121,9 +115,9 @@ async function readProject(path: string): Promise<Project> {
   // A project is a repo itself, or a folder of repos.
   const repos = (await exists(join(path, ".git")))
     ? [path]
-    : (await Promise.all((await subdirs(path)).map(async (dir) => ((await exists(join(dir, ".git"))) ? dir : null))))
+    : (await Promise.all((await subdirs(path).catch(() => [])).map(async (dir) => ((await exists(join(dir, ".git"))) ? dir : null))))
       .filter((dir): dir is string => dir !== null);
-  const agents = await Promise.all((await subdirs(join(path, ".zane", "agents"))).map(readAgent));
+  const agents = await Promise.all((await subdirs(join(path, ".zane", "agents")).catch(() => [])).map(readAgent));
   return { name: parseDoc(brief).title ?? basename(path), path, brief, repos, agents };
 }
 
@@ -143,6 +137,12 @@ export async function taskContext(cwd: string): Promise<{ instructions?: string;
     .join("\n\n");
   const agent = project.agents.find((candidate) => candidate.path === path);
   return { instructions, ...(agent ? { tools: agent.tools, network: agent.tools.includes(INTERNET), zane: await zaneServer(path) } : {}) };
+}
+
+/** The folders inside `path` (home by default), for picking where a task runs. */
+export async function listFolders({ path }: Checked<"zane.folders.list">) {
+  const current = path || homedir();
+  return { dirs: (await subdirs(current)).map((dir) => basename(dir)), parent: dirname(current), current };
 }
 
 export async function listProjects() {

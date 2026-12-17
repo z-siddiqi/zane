@@ -15,7 +15,7 @@ import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../
 import type { AgentAccess, Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
 import { INTERNET } from "../../rpc/projects";
 import { listTools } from "../../rpc/tools";
-import { answerResult, errorNotice, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
+import { answerResult, errorNotice, list, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
 
 const PAGE_SIZE = 20;
 const SANDBOX = { "read-only": "readOnly", "workspace-write": "workspaceWrite" } as const;
@@ -40,9 +40,9 @@ export class CodexEngine implements Engine {
     this.#listeners.push(listener);
   }
 
-  async listTasks({ path, cursor, limit = 50 }: { path?: string; cursor?: string | null; limit?: number }) {
+  async listTasks({ path, cursor, limit }: { path?: string; cursor: string | null; limit: number }) {
     const page = await requestAppServer<{ data?: Json[]; nextCursor?: string | null }>("thread/list", {
-      cursor: cursor ?? null, limit, sortKey: "updated_at", ...(path ? { cwd: path } : {}),
+      cursor, limit, sortKey: "updated_at", ...(path ? { cwd: path } : {}),
     });
     return { tasks: (page.data ?? []).map((thread) => this.#remember(thread)), nextCursor: page.nextCursor ?? null };
   }
@@ -68,7 +68,7 @@ export class CodexEngine implements Engine {
       this.#running.set(taskId, running.id);
       // Stored history lacks what's still in progress; only the live thread has it.
       const live = await resume(taskId, true);
-      const turns = isRecord(live.thread) && Array.isArray(live.thread.turns) ? live.thread.turns.filter(isRecord) : [];
+      const turns = isRecord(live.thread) ? list(live.thread.turns) : [];
       const current = turnFromSnapshot(turns.find((turn) => turn.id === running.id) ?? {});
       if (current) page.turns[page.turns.indexOf(running)] = current;
     }
@@ -97,24 +97,23 @@ export class CodexEngine implements Engine {
     return { task, options: optionsFrom(started, options) };
   }
 
-  async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string> {
+  async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options: TurnOptions): Promise<void> {
     const content = [
       ...(input.text ? [{ type: "text", text: input.text, text_elements: [] }] : []),
       ...input.images.map((path) => ({ type: "localImage", path })),
     ];
     const running = this.#running.get(taskId);
     if (running) {
-      const steered = await requestAppServer<{ turnId?: string }>("turn/steer", {
+      await requestAppServer("turn/steer", {
         threadId: taskId, input: content, expectedTurnId: running, clientUserMessageId: input.clientId,
       });
-      return steered.turnId ?? running;
+      return;
     }
     const started = await requestAppServer<{ turn: { id: string } }>("turn/start", {
       threadId: taskId, input: content, clientUserMessageId: input.clientId, approvalPolicy: "on-request",
-      ...(options ? await this.#turnOptions(options) : {}),
+      ...await this.#turnOptions(options),
     });
     this.#running.set(taskId, started.turn.id);
-    return started.turn.id;
   }
 
   async stop(taskId: string): Promise<void> {
@@ -386,7 +385,7 @@ export class CodexEngine implements Engine {
  * Attaches to live events, retrying while Codex writes the rollout. Request turns for a live snapshot.
  * `config` only applies if this loads the thread: Codex doesn't store a thread's config with it.
  */
-async function resume(taskId: string, turns = false, config?: Json): Promise<Json> {
+async function resume(taskId: string, turns: boolean, config?: Json): Promise<Json> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await requestAppServer<Json>("thread/resume", { threadId: taskId, excludeTurns: !turns, ...(config ? { config } : {}) });
@@ -461,8 +460,4 @@ function optionsFrom(response: Json, fallback: TaskOptions = DEFAULT_OPTIONS): T
     sandbox: sandbox ? (/read/i.test(sandbox) ? "read-only" : "workspace-write") : fallback.sandbox,
     mode: mode === "plan" ? "plan" : fallback.mode,
   };
-}
-
-function list(value: unknown): Json[] {
-  return Array.isArray(value) ? value.filter(isRecord) : [];
 }

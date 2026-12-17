@@ -1,6 +1,6 @@
 import { socket } from "./socket.svelte";
 import type { Scope } from "./home";
-import type { Agent, Project } from "./types";
+import type { Agent, Project } from "../../shared/api";
 
 class ProjectsStore {
   list = $state<Project[]>([]);

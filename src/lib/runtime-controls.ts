@@ -1,10 +1,8 @@
-import { DEFAULT_OPTIONS } from "../../shared/api";
-import type { ModelOption, Personality, ReasoningEffort, TaskOptions } from "./types";
+import { DEFAULT_OPTIONS, type ModelOption, type Personality, type ReasoningEffort, type TaskOptions } from "../../shared/api";
 
 export interface RuntimeOption<T extends string = string> {
   value: T;
   label: string;
-  description?: string;
 }
 
 export const PERSONALITY_OPTIONS: RuntimeOption<Personality>[] = [
@@ -45,11 +43,7 @@ export function serviceTierOptionsForModel(model: ModelOption | null): RuntimeOp
   const options: RuntimeOption[] = [{ value: DEFAULT_OPTIONS.serviceTier, label: "Standard" }];
   for (const tier of model?.serviceTiers ?? []) {
     if (options.some((option) => option.value === tier.id)) continue;
-    options.push({
-      value: tier.id,
-      label: tier.name || formatRuntimeLabel(tier.id),
-      description: tier.description,
-    });
+    options.push({ value: tier.id, label: tier.name || formatRuntimeLabel(tier.id) });
   }
   return options;
 }

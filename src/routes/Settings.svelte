@@ -10,7 +10,7 @@
   import { deviceLabel, PASSKEY_PROVIDERS } from "../lib/labels";
   import { notifications } from "../lib/notifications.svelte";
   import { tools } from "../lib/tools.svelte";
-  import type { RateLimitWindow } from "../lib/types";
+  import type { RateLimitWindow } from "../../shared/api";
   import TopBar from "../lib/components/TopBar.svelte";
 
   const DAY_MS = 24 * 60 * 60 * 1000;

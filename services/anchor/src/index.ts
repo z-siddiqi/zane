@@ -1,7 +1,7 @@
 import { AUTH_URL, KEYCHAIN_ITEM, ORBIT_URL } from "./config";
 import { deviceLogin } from "./auth/device";
-import { connectOrbit, orbitConnected, preflightOrbitConnection, sendToOrbit, subscribeToThread } from "./orbit";
-import { connectCodex, onAppServerMessage } from "./app-server";
+import { connectOrbit, orbitConnected, preflightOrbitConnection, sendToOrbit } from "./orbit";
+import { connectCodex } from "./app-server";
 import { CodexEngine } from "./engines/codex";
 import { serveLocal } from "./http";
 import { createDelegation } from "./delegation";
@@ -10,7 +10,6 @@ import { createRouter } from "./rpc/router";
 import { createSchedules, startTicker } from "./schedules";
 import { createTasks } from "./tasks";
 import { createWakeups } from "./wakeups";
-import { extractThreadId } from "./utils";
 
 function broadcast(message: unknown) {
   const payload = JSON.stringify(message);
@@ -29,12 +28,6 @@ const cantPush = () => (!ORBIT_URL ? "this Mac runs Zane in local mode, without 
   : orbitConnected() ? null : "Anchor isn't connected to Orbit right now");
 const server = serveLocal(answerClient, createMcp({ engine, broadcast, cantPush, wakeups, delegation }));
 
-if (ORBIT_URL) {
-  onAppServerMessage((message) => {
-    const threadId = extractThreadId(message);
-    if (threadId) subscribeToThread(threadId);
-  });
-}
 startTicker(async () => {
   await Promise.all([schedules.tick(), wakeups.tick()]);
 });

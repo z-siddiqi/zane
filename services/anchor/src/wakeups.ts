@@ -14,10 +14,6 @@ interface Pending extends Wakeup {
   taskId: string;
 }
 
-interface WakeupOptions {
-  db?: Database;
-}
-
 /** Only an explicit missing thread drops a wake-up; anything else could be temporary. */
 const isGone = (err: unknown) => err instanceof Error && /\bthread not found\b|\bno such thread\b/i.test(err.message);
 
@@ -26,7 +22,7 @@ export function createWakeups(
   send: (taskId: string, text: string) => Promise<void>,
   engine: Pick<Engine, "onEvent" | "readTask">,
   broadcast: (message: unknown) => void,
-  { db = zaneDb() }: WakeupOptions = {},
+  { db = zaneDb() }: { db?: Database } = {},
 ) {
   const changed = (taskId: string) => broadcast({ method: EVENTS.wakeupsChanged, params: { taskId } });
 

@@ -20,11 +20,11 @@
   const picked = (option: Scope) => (typeof option === "string" ? option === scope : typeof scope !== "string" && option.path === scope.path);
 </script>
 
-<dialog tabindex="-1" {@attach sheet(open)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Show">
+<dialog {@attach sheet(open)} onclose={onClose} aria-label="Show">
   <div class="body">
     {#each options as option (option.name)}
       <button class={["option", { picked: picked(option.scope) }]} type="button" aria-pressed={picked(option.scope)} onclick={() => onPick(option.scope)}>
-        <span class="name">{option.name}</span>
+        <span class="name truncate">{option.name}</span>
         {#if picked(option.scope)}
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="5 12 10 17 19 7" /></svg>
         {/if}

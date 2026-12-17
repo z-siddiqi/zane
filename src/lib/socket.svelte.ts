@@ -1,4 +1,4 @@
-import { asRecord, parseJsonMessage, type JsonObject } from "../../shared/json";
+import { isRecord, parseJsonMessage, type JsonObject } from "../../shared/json";
 import type { Method, Params, Results } from "../../services/anchor/src/rpc/methods";
 
 const HEARTBEAT_INTERVAL = 30_000;
@@ -175,7 +175,7 @@ class SocketStore {
     this.#pendingRpc.delete(id);
     clearTimeout(pending.timeout);
     if (msg.error) {
-      const message = asRecord(msg.error)?.message;
+      const message = isRecord(msg.error) ? msg.error.message : null;
       pending.reject(new Error(typeof message === "string" ? message : "Request failed"));
     } else {
       pending.resolve(msg.result);

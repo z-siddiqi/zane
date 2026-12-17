@@ -30,7 +30,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet(!!task, reset)} onclose={close} onclick={(e) => e.target === e.currentTarget && close()} aria-labelledby="delete-title">
+<dialog {@attach sheet(!!task, reset)} onclose={close} aria-labelledby="delete-title">
   {#if task}
     <div class="body">
       <h2 id="delete-title">Delete this task?</h2>

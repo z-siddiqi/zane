@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { DEFAULT_OPTIONS, EVENTS } from "../../shared/api";
+  import { DEFAULT_OPTIONS, EVENTS, type Answer, type Delegations, type Skill, type TaskOptions, type TaskSummary, type Wakeup } from "../../shared/api";
   import { config } from "../lib/config.svelte";
   import { navigate, route } from "../router";
   import { taskOwner } from "../lib/home";
@@ -12,7 +12,6 @@
   import { whenLabel } from "../../shared/schedules";
   import { socket } from "../lib/socket.svelte";
   import { tasks } from "../lib/tasks.svelte";
-  import type { Answer, Delegations, Skill, TaskOptions, TaskSummary, Wakeup } from "../lib/types";
   import AgentGlyph from "../lib/components/AgentGlyph.svelte";
   import FolderIcon from "../lib/components/FolderIcon.svelte";
   import ApprovalCard from "../lib/components/ApprovalCard.svelte";

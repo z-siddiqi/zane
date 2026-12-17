@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { EVENTS } from "../../../shared/api";
 import { nextRun, parseRepeat, type Schedule, type ScheduleView } from "../../../shared/schedules";
-import { asRecord } from "../../../shared/json";
+import { isRecord } from "../../../shared/json";
 import { zaneDb } from "./db";
 import type { Engine } from "./engine";
 import type { Handlers } from "./rpc/methods";
@@ -22,14 +22,14 @@ interface ScheduleOptions {
 }
 
 function parseSchedule(raw: unknown): Schedule | null {
-  const r = asRecord(raw);
-  const repeat = parseRepeat(r?.repeat);
-  const id = typeof r?.id === "string" && ID.test(r.id) ? r.id : "";
-  const name = typeof r?.name === "string" ? r.name.trim() : "";
-  const prompt = typeof r?.prompt === "string" ? r.prompt.trim() : "";
-  const check = typeof r?.check === "string" ? r.check.trim() : "";
+  if (!isRecord(raw)) return null;
+  const repeat = parseRepeat(raw.repeat);
+  const id = typeof raw.id === "string" && ID.test(raw.id) ? raw.id : "";
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const prompt = typeof raw.prompt === "string" ? raw.prompt.trim() : "";
+  const check = typeof raw.check === "string" ? raw.check.trim() : "";
   if (!repeat || !id || !name || !prompt) return null;
-  return { id, name, prompt, repeat, ...(r?.paused === true ? { paused: true } : {}), ...(check ? { check } : {}) };
+  return { id, name, prompt, repeat, ...(raw.paused === true ? { paused: true } : {}), ...(check ? { check } : {}) };
 }
 
 async function readSchedules(agent: string): Promise<Schedule[]> {

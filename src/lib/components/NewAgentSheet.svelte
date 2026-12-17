@@ -2,7 +2,7 @@
   import { sheet } from "../sheet";
   import { projects } from "../projects.svelte";
   import { tools } from "../tools.svelte";
-  import type { Agent, Project } from "../types";
+  import type { Agent, Project } from "../../../shared/api";
   import AgentGlyph from "./AgentGlyph.svelte";
 
   interface Props {
@@ -48,7 +48,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet(open, reset)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-labelledby="new-agent-title">
+<dialog {@attach sheet(open, reset)} onclose={onClose} aria-labelledby="new-agent-title">
   <form onsubmit={create}>
     <div class="top">
       <h1 id="new-agent-title">New agent</h1>

@@ -4,7 +4,7 @@ import { EVENTS } from "../../../../shared/api";
 import { checkCredential } from "../credentials";
 import { sendPush, type PushPayload, type VapidKeys } from "../push";
 import type { Env, Role } from "../types";
-import { asRecord, parseJsonMessage } from "../../../../shared/json";
+import { isRecord, parseJsonMessage } from "../../../../shared/json";
 import { parseRoutedRpcId, routeClientRpcId, type RpcId } from "./rpc-route";
 
 const RECHECK_INTERVAL = 24 * 60 * 60 * 1000;
@@ -13,7 +13,6 @@ interface AnchorMeta {
   /** The Mac's credential id, as Settings lists it. */
   id: string;
   hostname: string;
-  platform: string;
   connectedAt: string;
 }
 
@@ -34,7 +33,6 @@ export class OrbitRelay extends DurableObject<Env> {
   #anchorMeta = new Map<WebSocket, AnchorMeta>();
   #threadClients = new Map<string, Set<WebSocket>>();
   #threadAnchors = new Map<string, Set<WebSocket>>();
-  #userId: string | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -90,14 +88,13 @@ export class OrbitRelay extends DurableObject<Env> {
     const attachment = this.#attachment(socket);
     // Dropped, but this message was already on its way.
     if (!attachment) return;
-    this.#userId = attachment.userId;
 
     const message = parseJsonMessage(typeof data === "string" ? data : new TextDecoder().decode(data));
     if (!message) return;
     if (await this.#handleControl(socket, attachment, message)) return;
 
-    if (attachment.role === "client") this.#routeClient(attachment, message);
-    else this.#routeAnchor(socket, data, message);
+    if (attachment.role === "client") this.#routeClient(socket, attachment, message);
+    else this.#routeAnchor(socket, attachment.userId, data, message);
   }
 
   webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean): void {
@@ -142,8 +139,7 @@ export class OrbitRelay extends DurableObject<Env> {
     const meta: AnchorMeta = {
       id: attachment.credentialId,
       hostname: typeof message.hostname === "string" ? message.hostname : "unknown",
-      platform: typeof message.platform === "string" ? message.platform : "unknown",
-      connectedAt: typeof message.ts === "string" ? message.ts : new Date().toISOString(),
+      connectedAt: new Date().toISOString(),
     };
     this.#anchorMeta.set(socket, meta);
     this.#writeAttachment(socket, { anchor: meta });
@@ -151,15 +147,11 @@ export class OrbitRelay extends DurableObject<Env> {
     return true;
   }
 
-  #routeClient(attachment: SocketAttachment, message: Record<string, unknown>): void {
+  #routeClient(socket: WebSocket, attachment: SocketAttachment, message: Record<string, unknown>): void {
     const anchor = this.#selectAnchor(extractTaskId(message));
     if (!anchor) {
       if (isRpcId(message.id)) {
-        const client = this.#clientConnections.get(attachment.connectionId);
-        if (client) this.#send(client, JSON.stringify({
-          id: message.id,
-          error: { code: -32001, message: "No Anchor is connected" },
-        }));
+        this.#send(socket, JSON.stringify({ id: message.id, error: { code: -32001, message: "No Anchor is connected" } }));
       }
       return;
     }
@@ -169,7 +161,7 @@ export class OrbitRelay extends DurableObject<Env> {
     this.#send(anchor, JSON.stringify(outgoing));
   }
 
-  #routeAnchor(socket: WebSocket, data: string | ArrayBuffer, message: Record<string, unknown>): void {
+  #routeAnchor(socket: WebSocket, userId: string, data: string | ArrayBuffer, message: Record<string, unknown>): void {
     if (!this.#anchorMeta.has(socket)) return;
     const routed = parseRoutedRpcId(message.id);
     if (!message.method && routed) {
@@ -178,8 +170,8 @@ export class OrbitRelay extends DurableObject<Env> {
       return;
     }
     const method = typeof message.method === "string" ? message.method : null;
-    if (method === EVENTS.taskWaiting) this.ctx.waitUntil(this.#pushTask("waiting", asRecord(message.params) ?? {}));
-    if (method === EVENTS.notify) this.ctx.waitUntil(this.#pushTask("notify", asRecord(message.params) ?? {}));
+    const params = isRecord(message.params) ? message.params : {};
+    if (method === EVENTS.taskWaiting || method === EVENTS.notify) this.ctx.waitUntil(this.#pushTask(userId, method, params));
     // A task's updates go to the phones that have it open; everything else is for every phone.
     const taskId = method === EVENTS.taskUpdated ? extractTaskId(message) : null;
     if (taskId) this.#sendMany(this.#threadClients.get(taskId), data);
@@ -187,7 +179,6 @@ export class OrbitRelay extends DurableObject<Env> {
   }
 
   #register(socket: WebSocket, attachment: SocketAttachment): void {
-    this.#userId ??= attachment.userId;
     const sockets = attachment.role === "client" ? this.#clients : this.#anchors;
     sockets.set(socket, new Set(attachment.threads));
     if (attachment.role === "client") {
@@ -316,26 +307,26 @@ export class OrbitRelay extends DurableObject<Env> {
   }
 
   /** Tells the user's devices about a task: it's waiting on them, or its agent has news. */
-  #pushTask(type: "waiting" | "notify", params: Record<string, unknown>): Promise<void> {
-    const taskId = typeof params.taskId === "string" ? params.taskId : "";
-    return this.#push({
-      type,
-      title: typeof params.title === "string" && params.title ? params.title : type === "waiting" ? "Waiting on you" : "Zane",
-      body: typeof params.text === "string" && params.text ? params.text : type === "waiting" ? "A task needs your answer" : "",
+  #pushTask(userId: string, method: string, params: Record<string, unknown>): Promise<void> {
+    const taskId = String(params.taskId);
+    return this.#push(userId, {
+      type: method === EVENTS.taskWaiting ? "waiting" : "notify",
+      title: String(params.title || "Waiting on you"),
+      body: String(params.text || "A task needs your answer"),
       threadId: taskId,
-      actionUrl: taskId ? `/thread/${taskId}` : "/app",
+      actionUrl: `/thread/${taskId}`,
     });
   }
 
-  async #push(payload: PushPayload): Promise<void> {
+  async #push(userId: string, payload: PushPayload): Promise<void> {
     const publicKey = this.env.VAPID_PUBLIC_KEY?.trim();
     const privateKey = this.env.VAPID_PRIVATE_KEY?.trim();
     const subject = this.env.VAPID_SUBJECT?.trim();
-    if (!this.#userId || !publicKey || !privateKey || !subject) return;
+    if (!publicKey || !privateKey || !subject) return;
     const vapid: VapidKeys = { publicKey, privateKey, subject };
     const { results } = await this.env.DB.prepare(
       'SELECT endpoint, p256dh, auth FROM push_subscription JOIN "session" ON "session".id = sessionId WHERE userId = ? AND expiresAt > ?',
-    ).bind(this.#userId, new Date().toISOString()).all<{ endpoint: string; p256dh: string; auth: string }>();
+    ).bind(userId, new Date().toISOString()).all<{ endpoint: string; p256dh: string; auth: string }>();
     for (const subscription of results) {
       try {
         if (await sendPush(subscription, payload, vapid)) {
@@ -369,7 +360,7 @@ export class OrbitRelay extends DurableObject<Env> {
 
 /** The task a Zane message is about. */
 function extractTaskId(message: Record<string, unknown>): string | null {
-  const taskId = asRecord(message.params)?.taskId;
+  const taskId = isRecord(message.params) ? message.params.taskId : null;
   return typeof taskId === "string" && taskId ? taskId : null;
 }
 

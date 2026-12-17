@@ -75,7 +75,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet(open, reset)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-labelledby="schedule-title">
+<dialog {@attach sheet(open, reset)} onclose={onClose} aria-labelledby="schedule-title">
   <form onsubmit={submit}>
     <div class="top">
       <h1 id="schedule-title">{schedule ? "Schedule" : "New schedule"}</h1>

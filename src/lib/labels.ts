@@ -1,4 +1,4 @@
-import type { Message, MessageKind, Subagent } from "./types";
+import type { Message, MessageKind, Subagent } from "../../shared/api";
 
 /** Transcript items shown as steps rather than as conversation. */
 const STEP_KINDS = new Set<MessageKind>(["command", "file", "mcp", "web", "review", "collab", "agentActivity", "result", "hook", "sleep", "wait", "terminal"]);

@@ -3,7 +3,7 @@ import type { Engine } from "./engine";
 import { UPLOADS } from "./rpc/images";
 import { taskContext } from "./rpc/projects";
 import type { Handlers } from "./rpc/methods";
-import { applyEvent, messages, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
+import { applyEvent, messages, shownRequests, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
 
 // Zane's side of every task, whatever engine runs it: the rules a task starts under, each open
 // task's state, and the updates phones get. Engines only translate their protocol into events.
@@ -89,7 +89,6 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
   /** `title` names the task; only Anchor's own tasks (scheduled runs) pass one. */
   async function start(params: StartTask, title?: string): Promise<{ taskId: string }> {
     const { cwd, text, images: photos } = params;
-    if (!cwd.trim()) throw new Error("Pick a folder or agent first.");
     if (!text.trim() && !photos.length) throw new Error("Nothing to send.");
     const options = { ...DEFAULT_OPTIONS, ...params.options };
     const { task, options: started } = await engine.startTask({ cwd, options, title, ...(await taskContext(cwd)) });
@@ -212,10 +211,9 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
 
   /** A summary with what the task is waiting for, when it's open here. */
   function withRequest(summary: TaskSummary): TaskSummary {
-    const request = open.get(summary.id)?.requests[0];
-    if (!request) return summary;
-    const { turnId: _turnId, ...shown } = request;
-    return { ...summary, state: "waiting", request: shown };
+    const task = open.get(summary.id);
+    const request = task && shownRequests(task)[0];
+    return request ? { ...summary, state: "waiting", request } : summary;
   }
 
   /** Tells every phone a task's summary changed, so Home's lists stay current. */

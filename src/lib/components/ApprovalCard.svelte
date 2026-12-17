@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Request } from "../types";
+  import type { Request } from "../../../shared/api";
 
   interface Props {
     approval: NonNullable<Request["approval"]>;

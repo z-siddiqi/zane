@@ -1,4 +1,4 @@
-import { asRecord, type JsonObject } from "../../../shared/json";
+import { isRecord, type JsonObject } from "../../../shared/json";
 
 interface Pending {
   /** Only unsent requests retain their payload. */
@@ -56,8 +56,8 @@ export class CodexRequests {
     if (!request) return;
     clearTimeout(request.timer);
     this.#pending.delete(message.id);
-    const error = asRecord(message.error);
-    if (message.error) request.reject(new Error(typeof error?.message === "string" ? error.message : "Codex request failed"));
+    const error = isRecord(message.error) && typeof message.error.message === "string" ? message.error.message : "Codex request failed";
+    if (message.error) request.reject(new Error(error));
     else request.resolve(message.result);
   }
 

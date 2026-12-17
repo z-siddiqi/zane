@@ -1,8 +1,7 @@
-import { asRecord, type JsonObject } from "../../../../shared/json";
-import { listFolders } from "./fs";
+import { isRecord, type JsonObject } from "../../../../shared/json";
 import { readImage, saveImage } from "./images";
 import { methods, type Handlers, type Method } from "./methods";
-import { createAgent, listProjects } from "./projects";
+import { createAgent, listFolders, listProjects } from "./projects";
 import { installTool, searchTools, toolsList } from "./tools";
 
 export type AnswerClient = (message: JsonObject) => Promise<JsonObject | null>;
@@ -27,7 +26,7 @@ export function createRouter(handlers: Handlers): AnswerClient {
     const method = (typeof message.method === "string" ? message.method : "") as Method;
     const handler = Object.hasOwn(methods, method) ? (all[method] as ((params: unknown) => Promise<unknown>) | undefined) : undefined;
     if (!handler) return { id, error: { code: -32601, message: `${method || "That"} isn't a Zane method` } };
-    const params = methods[method].safeParse(asRecord(message.params) ?? {});
+    const params = methods[method].safeParse(isRecord(message.params) ? message.params : {});
     if (!params.success) {
       const issue = params.error.issues[0];
       return { id, error: { code: -32602, message: `${issue.path.join(".") || "params"}: ${issue.message}` } };

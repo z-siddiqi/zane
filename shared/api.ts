@@ -62,7 +62,6 @@ export interface Question {
   id: string;
   header: string;
   question: string;
-  isOther?: boolean;
   isSecret?: boolean;
   options?: { label: string; description: string }[];
 }

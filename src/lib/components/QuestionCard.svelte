@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Request } from "../types";
+  import type { Request } from "../../../shared/api";
 
   interface Props {
     request: Required<Pick<Request, "questions">>;

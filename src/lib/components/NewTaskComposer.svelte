@@ -6,7 +6,7 @@
   import { newTaskOptions } from "../runtime-controls";
   import { socket } from "../socket.svelte";
   import { tasks } from "../tasks.svelte";
-  import type { TaskOptions } from "../types";
+  import type { TaskOptions } from "../../../shared/api";
   import Composer from "./Composer.svelte";
   import ComposerOptions from "./ComposerOptions.svelte";
 

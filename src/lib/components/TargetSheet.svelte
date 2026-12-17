@@ -38,7 +38,7 @@
   }
 </script>
 
-<dialog tabindex="-1" {@attach sheet(open)} onclose={close} onclick={(e) => e.target === e.currentTarget && close()} aria-label="Who should do it?">
+<dialog {@attach sheet(open)} onclose={close} aria-label="Who should do it?">
   <div class="body">
     {#if folder}
       <section aria-label="Folders">

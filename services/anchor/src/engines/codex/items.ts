@@ -47,7 +47,7 @@ export function messageFromItem(item: Json): Message | null {
       };
     }
     case "fileChange": {
-      const changes = Array.isArray(item.changes) ? item.changes.filter(isRecord) : [];
+      const changes = list(item.changes);
       const text = changes.map((change) => `${str(change.path)}\n${str(change.diff)}`).join("\n\n");
       return { id, role: "tool", kind: "file", text, ...(status ? { status } : {}), ...running };
     }
@@ -80,7 +80,7 @@ export function messageFromItem(item: Json): Message | null {
       return text ? { id, role: "tool", kind: "plan", text } : null;
     }
     case "hookPrompt": {
-      const fragments = Array.isArray(item.fragments) ? item.fragments.filter(isRecord) : [];
+      const fragments = list(item.fragments);
       return { id, role: "tool", kind: "hook", text: fragments.map((part) => str(part.text)).join("\n") };
     }
     case "functionCallOutput": {
@@ -88,7 +88,7 @@ export function messageFromItem(item: Json): Message | null {
       const images: string[] = [];
       const lines = [name];
       if (typeof item.output === "string") lines.push(item.output);
-      const parts = Array.isArray(item.output) ? item.output.filter(isRecord) : [];
+      const parts = list(item.output);
       for (const part of parts) {
         switch (part.type) {
           case "input_text":
@@ -160,7 +160,7 @@ export function turnFromSnapshot(turn: Json): TurnSnapshot | null {
   const id = str(turn.id);
   if (!id) return null;
   const status = turnStatus(turn.status) ?? "completed";
-  const items = Array.isArray(turn.items) ? turn.items.filter(isRecord) : [];
+  const items = list(turn.items);
   const messages = items.flatMap((item, index) => {
     const message = messageFromItem(item);
     if (!message) return [];
@@ -295,12 +295,11 @@ function stripPlanTags(text: string): string {
 }
 
 function json(value: unknown): string {
-  if (value == null || value === "") return "";
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
+  return value == null || value === "" ? "" : JSON.stringify(value, null, 2);
+}
+
+export function list(value: unknown): Json[] {
+  return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
 export function str(value: unknown): string {

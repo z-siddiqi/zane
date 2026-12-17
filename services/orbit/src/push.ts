@@ -1,7 +1,7 @@
 import { base64urlToBytes, bytesToBase64url } from "../../../shared/base64url";
 import { buildPushHTTPRequest } from "@pushforge/builder";
 
-export interface PushSubscription {
+interface PushSubscription {
   endpoint: string;
   p256dh: string;
   auth: string;

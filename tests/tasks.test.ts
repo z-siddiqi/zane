@@ -31,7 +31,7 @@ test("task start rejects empty input, filters attachments and enforces access li
   const { codex, handlers } = session();
   const start = mock(async ({ options }: TaskSpec) => ({ task, options }));
   codex.startTask = start;
-  const send = mock(async () => "turn");
+  const send = mock(async () => {});
   codex.send = send;
   const answer = createRouter(handlers);
   const launch = async (params: object) => (await answer({ id: 1, method: "zane.task.start", params }))?.error;
@@ -55,7 +55,6 @@ test("Codex replaces the pending message and finishes the streamed reply in plac
   let clientId = "";
   codex.send = async (_, input) => {
     clientId = input.clientId;
-    return params.turnId;
   };
   const photo = join(UPLOADS, "a.jpg");
   const sending = once(phone, EVENTS.taskUpdated);

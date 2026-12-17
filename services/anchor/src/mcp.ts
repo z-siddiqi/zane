@@ -12,7 +12,7 @@ import { PORT } from "./config";
 import { zaneDb } from "./db";
 import type { Delegation } from "./delegation";
 import type { Engine, ZaneServer } from "./engine";
-import { readZaneTools } from "./rpc/projects";
+import { readTools } from "./rpc/projects";
 import type { Wakeups } from "./wakeups";
 
 /** Tokens an agent's threads may still hold: a turn running across a restart keeps its old one. */
@@ -24,8 +24,7 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 const current = new Map<string, string>();
 
 /** Anchor's MCP server as an agent sees it, with a token for that agent. */
-export async function zaneServer(agent: string): Promise<ZaneServer> {
-  const path = resolve(agent);
+export async function zaneServer(path: string): Promise<ZaneServer> {
   let token = current.get(path);
   if (!token) {
     token = randomBytes(32).toString("hex");
@@ -68,7 +67,7 @@ export function createMcp({ engine, broadcast, cantPush, wakeups, delegation }: 
     }
 
     // Only the tools the agent's grants allow exist for it, checked on every request.
-    const allowed = await readZaneTools(agent);
+    const allowed = (await readTools(agent)).zane;
     const server = new McpServer({ name: "zane", version: "1.0.0" });
     if (allowed.includes("notify_user")) server.registerTool("notify_user", {
       description: "Push a notification to the user's phone, for something they'd want to know now. Keep it terse.",

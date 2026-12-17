@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { chatBlocks, deviceLabel, diffStats, durationLabel, latestThought } from "../src/lib/labels";
-import type { Message } from "../src/lib/types";
+import type { Message } from "../shared/api";
 
 test("Chat groups steps into lines, shows subagents as bubbles and folds finished turns", () => {
   const messages: Message[] = [

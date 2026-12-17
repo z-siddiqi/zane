@@ -18,7 +18,7 @@ class FakeSocket {
     this.tags = [credentialId];
     this.#attachment = {
       role, userId: "u", credentialId, connectionId: credentialId, threads: [],
-      anchor: role === "anchor" ? { id: credentialId, hostname: "mac", platform: "darwin", connectedAt: "" } : undefined,
+      anchor: role === "anchor" ? { id: credentialId, hostname: "mac", connectedAt: "" } : undefined,
     };
   }
   serializeAttachment(value: unknown) { this.#attachment = structuredClone(value); }

@@ -1,6 +1,5 @@
-import { EVENTS } from "../../shared/api";
+import { EVENTS, type AccountInfo, type AccountTokenUsageDailyBucket, type AccountView, type RateLimitsResponse } from "../../shared/api";
 import { socket } from "./socket.svelte";
-import type { AccountInfo, AccountTokenUsageDailyBucket, AccountView, RateLimitsResponse } from "./types";
 
 class AccountStore {
   info = $state<AccountInfo | null>(null);

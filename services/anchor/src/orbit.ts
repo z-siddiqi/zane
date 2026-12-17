@@ -1,17 +1,28 @@
 import { hostname } from "node:os";
 
-import { parseJsonMessage } from "../../../shared/json";
+import { isRecord, parseJsonMessage, type JsonObject } from "../../../shared/json";
+import { onAppServerMessage } from "./app-server";
 import { ORBIT_URL } from "./config";
 import type { AnswerClient } from "./rpc/router";
-import { extractThreadId } from "./utils";
 
 const MAX_SUBSCRIBED_THREADS = 1000;
 const subscribedThreads = new Set<string>();
 let orbitSocket: WebSocket | null = null;
 
-interface PreflightIssue {
-  kind: "auth" | "config" | "network";
-  detail: string;
+function extractThreadId(message: JsonObject): string | null {
+  const params = isRecord(message.params) ? message.params : {};
+  for (const id of [params.taskId, params.threadId, isRecord(params.thread) ? params.thread.id : null]) {
+    if (typeof id === "string" && id.trim()) return id;
+  }
+  return null;
+}
+
+// Orbit routes a phone's messages to the Mac subscribed to that thread.
+if (ORBIT_URL) {
+  onAppServerMessage((message) => {
+    const threadId = extractThreadId(message);
+    if (threadId) subscribeToThread(threadId);
+  });
 }
 
 export function orbitConnected(): boolean {
@@ -41,7 +52,7 @@ export function subscribeToThread(threadId: string): void {
   sendToOrbit(JSON.stringify({ type: "orbit.subscribe", threadId }));
 }
 
-export async function preflightOrbitConnection(headers: Record<string, string>): Promise<PreflightIssue | null> {
+export async function preflightOrbitConnection(headers: Record<string, string>): Promise<{ kind: "auth" | "config" | "network"; detail: string } | null> {
   const url = URL.parse(ORBIT_URL);
   if (!url || !["ws:", "wss:"].includes(url.protocol) || url.hash || url.username || url.password) {
     return { kind: "config", detail: "invalid ANCHOR_ORBIT_URL" };
@@ -54,16 +65,10 @@ export async function preflightOrbitConnection(headers: Record<string, string>):
 
     const body = (await res.text().catch(() => "")).trim();
     const detail = body || `HTTP ${res.status}`;
-    if (res.status === 401) {
-      return { kind: "auth", detail };
-    }
-    if (res.status === 408 || res.status === 429) {
-      return { kind: "network", detail };
-    }
-    if (res.status >= 400 && res.status < 500) {
-      return { kind: "config", detail };
-    }
-    return { kind: "network", detail };
+    const { status } = res;
+    if (status === 401) return { kind: "auth", detail };
+    const config = status >= 400 && status < 500 && status !== 408 && status !== 429;
+    return { kind: config ? "config" : "network", detail };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return { kind: "network", detail };
@@ -87,12 +92,7 @@ export function connectOrbit(answerClient: AnswerClient, headers: Record<string,
   ws.addEventListener("open", () => {
     if (orbitSocket !== ws) return ws.close();
     attempt = 0;
-    sendToOrbit(JSON.stringify({
-      type: "anchor.hello",
-      ts: new Date().toISOString(),
-      hostname: hostname(),
-      platform: process.platform,
-    }));
+    sendToOrbit(JSON.stringify({ type: "anchor.hello", hostname: hostname() }));
     console.log("[anchor] connected to orbit");
     heartbeat = setInterval(() => {
       if (ws.readyState !== WebSocket.OPEN) return;

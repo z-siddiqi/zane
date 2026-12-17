@@ -6,7 +6,7 @@
     serviceTierOptionsForModel,
     type RuntimeOption,
   } from "../runtime-controls";
-  import type { ModelOption, TaskOptions } from "../types";
+  import type { ModelOption, TaskOptions } from "../../../shared/api";
 
   interface Props {
     open: boolean;
@@ -43,7 +43,7 @@
   </fieldset>
 {/snippet}
 
-<dialog tabindex="-1" {@attach sheet(open)} onclose={onClose} onclick={(e) => e.target === e.currentTarget && onClose()} aria-label="Task options">
+<dialog {@attach sheet(open)} onclose={onClose} aria-label="Task options">
   <div class="body">
     {#if models.length}
       <fieldset>

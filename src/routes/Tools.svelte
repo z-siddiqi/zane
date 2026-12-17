@@ -1,7 +1,7 @@
 <script lang="ts">
   import { socket } from "../lib/socket.svelte";
   import { tools } from "../lib/tools.svelte";
-  import type { Tool } from "../lib/types";
+  import type { Tool } from "../../shared/api";
   import TopBar from "../lib/components/TopBar.svelte";
 
   const SEARCH_DELAY_MS = 250;
@@ -26,7 +26,7 @@
     const timer = setTimeout(async () => {
       searching = true;
       try {
-        const found = await tools.search(q);
+        const { tools: found } = await socket.request("zane.tools.search", { query: q });
         if (query.trim() === q) results = found;
       } catch (err) {
         error = err instanceof Error ? err.message : "Couldn't search.";

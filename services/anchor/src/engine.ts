@@ -65,7 +65,7 @@ export type TaskEvent =
   | { type: "reset" };
 
 export interface Engine {
-  listTasks(filter: { path?: string; cursor?: string | null; limit?: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
+  listTasks(filter: { path?: string; cursor: string | null; limit: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
   readTask(taskId: string): Promise<TaskSummary>;
   /**
    * Attaches to a task so its events flow, and returns its newest turns. `agentFor` gives the access
@@ -75,7 +75,7 @@ export interface Engine {
   olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
   /** Starts or steers a turn. The recorded message echoes `clientId` to replace the sending copy. */
-  send(taskId: string, input: { text: string; images: string[]; clientId: string }, options?: TurnOptions): Promise<string>;
+  send(taskId: string, input: { text: string; images: string[]; clientId: string }, options: TurnOptions): Promise<void>;
   stop(taskId: string): Promise<void>;
   /** Deletes the task and its history for good. */
   delete(taskId: string): Promise<void>;
