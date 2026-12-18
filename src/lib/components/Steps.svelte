@@ -37,11 +37,11 @@
           {#if step.removed}<span class="removed">−{step.removed}</span>{/if}
         </span>
       </button>
-      {#if step.output}
-        <pre class={["output", step.state]}>{step.output}</pre>
-      {/if}
+      <!-- Open, the details already include the latest output. -->
       {#if open.has(step.id) && step.detail}
         <pre>{step.detail}</pre>
+      {:else if step.output}
+        <pre class={["output", step.state]}>{step.output}</pre>
       {/if}
     </li>
   {/each}
