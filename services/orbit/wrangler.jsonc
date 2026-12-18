@@ -17,13 +17,8 @@
 
   "observability": { "enabled": true },
 
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "zane",
-      "database_id": "18a74ed9-eb94-4994-99f3-b4ebe5162046"
-    }
-  ],
+  // No database_id: deploy connects to the account's "zane" database, or creates it.
+  "d1_databases": [{ "binding": "DB", "database_name": "zane", "migrations_dir": "../../migrations" }],
 
   "durable_objects": {
     "bindings": [{ "name": "ORBIT_DO", "class_name": "OrbitRelay" }]

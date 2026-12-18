@@ -12,7 +12,7 @@ mock.module("cloudflare:workers", () => ({
 }));
 
 export const ORIGIN = "https://zane.test";
-export const MIGRATION = readFileSync(join(import.meta.dir, "../../../migrations/001_create_tables.sql"), "utf8");
+export const MIGRATION = readFileSync(join(import.meta.dir, "../../../migrations/0001_create_tables.sql"), "utf8");
 
 /** An in-memory database with Zane's schema, behind the parts of D1's API that Orbit uses. */
 export function createDb() {

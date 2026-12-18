@@ -33,5 +33,5 @@ bun run dev
 3. Apply the schema:
 
 ```bash
-bunx wrangler d1 execute zane --remote --file ../../migrations/001_create_tables.sql
+bunx wrangler d1 execute zane --remote --file ../../migrations/0001_create_tables.sql
 ```

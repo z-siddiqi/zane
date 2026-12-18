@@ -1,5 +1,5 @@
--- The whole schema, run in full on every deploy (`d1 execute --file`). Keep every statement
--- idempotent: CREATE ... IF NOT EXISTS, and clean-up that does nothing the second time.
+-- Applied by `wrangler d1 migrations apply`. Idempotent because databases from before
+-- migrations were tracked already ran it. Change the schema in a new numbered file.
 
 -- Auth: Better Auth's schema for core, passkey, device authorization and rate limiting
 -- (from its `compileMigrations`). Read and write on the D1 primary only: a stale read replica
