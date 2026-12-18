@@ -31,6 +31,9 @@
     flex-shrink: 0;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* Rows stay a fifth of the face, so a face with fewer rows sits in the middle. */
+    grid-auto-rows: calc((100% - 4px) / 5);
+    align-content: center;
     gap: 1px;
     padding: calc(var(--size) * 0.18);
     /* Scales with the tile, so small glyphs stay rounded squares: 12px at 44, 6px at 22. */
