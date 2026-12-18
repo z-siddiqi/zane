@@ -82,7 +82,6 @@
     line-height: 20px;
   }
 
-
   .dot.online {
     background: var(--green);
   }

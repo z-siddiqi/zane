@@ -60,6 +60,11 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;

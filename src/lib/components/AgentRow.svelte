@@ -34,17 +34,12 @@
     border-radius: var(--radius-lg);
     background: transparent;
     color: var(--text);
-    font: inherit;
     text-align: left;
-    cursor: pointer;
   }
-
-
 
   .title {
     font-size: var(--text-md);
     font-weight: 500;
     line-height: 20px;
   }
-
 </style>

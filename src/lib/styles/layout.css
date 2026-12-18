@@ -1,13 +1,7 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--stack-gap, var(--space-md));
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--row-gap, var(--space-sm));
+  gap: 10px;
 }
 
 .visually-hidden {
@@ -47,11 +41,6 @@
   min-height: var(--touch);
   padding: 0 18px;
   font-size: var(--text-base);
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .field {
@@ -165,6 +154,15 @@ svg.icon {
   background: var(--faint);
 }
 
+/* Line counts in a diff. */
+.added {
+  color: var(--green);
+}
+
+.removed {
+  color: var(--red);
+}
+
 /* A text button beside a sheet's title or a row's control. */
 .ghost {
   flex-shrink: 0;
@@ -174,11 +172,119 @@ svg.icon {
   background: none;
   color: var(--muted);
   font-size: var(--text-md);
-  cursor: pointer;
 }
 
 dialog :is(h1, h2) {
   margin: 0;
   font-size: var(--text-xl);
   font-weight: 600;
+}
+
+/* The amber "Waiting on you" cards: approvals, questions and tool requests. */
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-xl);
+  background: var(--amber-surface);
+  overflow-wrap: anywhere;
+}
+
+.ask .label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--amber);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.ask .dot {
+  background: var(--amber);
+}
+
+.ask p {
+  margin: 0;
+  color: var(--amber-text);
+  font-size: var(--text-md);
+}
+
+.ask code {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+}
+
+.ask fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ask legend {
+  padding: 0 0 var(--space-xs);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.ask .options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.ask .options button,
+.ask .open {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--amber-button);
+  color: var(--text);
+  font-size: var(--text-base);
+  text-align: left;
+  text-decoration: none;
+}
+
+.ask .options .chosen {
+  background: var(--green);
+  color: var(--on-green);
+}
+
+.ask .actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.ask .actions button {
+  flex: 1;
+  height: var(--touch);
+  border: 0;
+  border-radius: var(--radius-full);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.ask .send {
+  background: var(--green);
+  color: var(--on-green);
+  font-weight: 600;
+}
+
+.ask .deny {
+  background: transparent;
+  color: var(--amber-text);
+}
+
+.ask .stop {
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber-text);
+  font-size: var(--text-sm);
+  text-decoration: underline;
 }

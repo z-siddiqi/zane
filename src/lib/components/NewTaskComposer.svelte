@@ -5,7 +5,6 @@
   import { models } from "../models.svelte";
   import { newTaskOptions } from "../runtime-controls";
   import { socket } from "../socket.svelte";
-  import { tasks } from "../tasks.svelte";
   import type { TaskOptions } from "../../../shared/api";
   import Composer from "./Composer.svelte";
   import ComposerOptions from "./ComposerOptions.svelte";
@@ -23,19 +22,21 @@
 
   async function start(text: string, images: string[]) {
     if (!cwd) throw new Error("Pick a folder or agent first.");
-    const { taskId } = await tasks.start({ cwd, text, images, options: settings });
+    const { taskId } = await socket.request("zane.task.start", { cwd, text, images, options: settings });
     navigate("/thread/:id", { params: { id: taskId } });
   }
 </script>
 
-<Composer
-  label="Start a task"
-  {placeholder}
-  {chip}
-  ready={!!cwd && socket.isHealthy}
-  onSend={start}
-  onOptions={() => (optionsOpen = true)}
-/>
+<div class="composer">
+  <Composer
+    label="Start a task"
+    {placeholder}
+    {chip}
+    ready={!!cwd && socket.isHealthy}
+    onSend={start}
+    onOptions={() => (optionsOpen = true)}
+  />
+</div>
 
 <ComposerOptions
   open={optionsOpen}
@@ -44,3 +45,13 @@
   onChange={(update) => (picks = { ...picks, ...update })}
   onClose={() => (optionsOpen = false)}
 />
+
+<style>
+  .composer {
+    position: sticky;
+    bottom: 0;
+    margin: auto calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
+    padding: var(--space-sm) 12px max(var(--space-sm), env(safe-area-inset-bottom));
+    background: var(--bg);
+  }
+</style>

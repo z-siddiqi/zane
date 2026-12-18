@@ -22,7 +22,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<section class="card" aria-label="Waiting on you">
+<section class="ask" aria-label="Waiting on you">
   <span class="label"><span class="dot"></span>Waiting on you</span>
   {#if approval.command}
     <code>$ {approval.command}</code>
@@ -34,7 +34,7 @@
     <p>{approval.description}</p>
   {/if}
   <div class="actions">
-    <button class="allow" type="button" onclick={() => onAllow(false)}>Allow</button>
+    <button class="send" type="button" onclick={() => onAllow(false)}>Allow</button>
     <button class="always" type="button" onclick={() => onAllow(true)}>Always</button>
     <button class="deny" type="button" onclick={onDeny}>Deny</button>
   </div>
@@ -42,80 +42,12 @@
 </section>
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
+  .ask {
     gap: 12px;
-    padding: 14px;
-    border-radius: var(--radius-xl);
-    background: var(--amber-surface);
-  }
-
-  .label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    color: var(--amber);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .dot {
-    background: var(--amber);
-  }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: var(--text-md);
-    overflow-wrap: anywhere;
-  }
-
-  p {
-    margin: 0;
-    color: var(--amber-text);
-    font-size: var(--text-md);
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--space-sm);
-  }
-
-  .actions button {
-    flex: 1;
-    height: var(--touch);
-    border: 0;
-    border-radius: var(--radius-full);
-    font-size: var(--text-base);
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .allow {
-    background: var(--green);
-    color: var(--on-green);
-    font-weight: 600;
   }
 
   .always {
     background: var(--amber-button);
     color: var(--text);
   }
-
-  .deny {
-    background: transparent;
-    color: var(--amber-text);
-  }
-
-  .stop {
-    align-self: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--amber-text);
-    font-size: var(--text-sm);
-    text-decoration: underline;
-    cursor: pointer;
-  }
-
 </style>

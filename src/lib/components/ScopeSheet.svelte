@@ -52,11 +52,9 @@
     border-radius: var(--radius-lg);
     background: transparent;
     color: var(--text);
-    font: inherit;
     font-size: var(--text-lg);
     font-weight: 500;
     text-align: left;
-    cursor: pointer;
   }
 
   .picked {
@@ -66,9 +64,6 @@
   .name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   svg {

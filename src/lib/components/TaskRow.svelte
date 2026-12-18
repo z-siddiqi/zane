@@ -39,7 +39,6 @@
     gap: 12px;
     min-height: 56px;
     padding: 8px var(--space-xs);
-    box-sizing: border-box;
     color: var(--text);
     text-decoration: none;
   }
@@ -67,14 +66,11 @@
     background: var(--amber);
   }
 
-
-
   .title {
     font-size: var(--text-md);
     font-weight: 500;
     line-height: 20px;
   }
-
 
   .date {
     flex-shrink: 0;

@@ -45,10 +45,6 @@
 </AuthShell>
 
 <style>
-  form {
-    --stack-gap: 10px;
-  }
-
   svg {
     width: 18px;
     height: 18px;

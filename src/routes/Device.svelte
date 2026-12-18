@@ -52,10 +52,6 @@
 </AuthShell>
 
 <style>
-  form {
-    --stack-gap: 10px;
-  }
-
   code {
     color: var(--text);
     font-family: var(--font-mono);

@@ -19,7 +19,7 @@
   }
 </script>
 
-<form class="card" aria-label="Question" onsubmit={submit}>
+<form class="ask" aria-label="Question" onsubmit={submit}>
   <span class="label"><span class="dot"></span>Waiting on you</span>
   {#each request.questions as question (question.id)}
     <fieldset>
@@ -50,98 +50,20 @@
       {/if}
     </fieldset>
   {/each}
-  <button class="send" type="submit" disabled={!complete}>Send answer</button>
+  <div class="actions">
+    <button class="send" type="submit" disabled={!complete}>Send answer</button>
+  </div>
 </form>
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 14px;
-    border-radius: var(--radius-xl);
-    background: var(--amber-surface);
-  }
-
-  .label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    color: var(--amber);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .dot {
-    background: var(--amber);
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  legend {
-    padding: 0 0 var(--space-xs);
-    font-size: var(--text-base);
-    font-weight: 500;
-  }
-
-  p {
-    margin: 0;
-    color: var(--amber-text);
-    font-size: var(--text-md);
-  }
-
-  .options {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-  }
-
   .options button {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 10px 14px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--amber-button);
-    color: var(--text);
-    font-size: var(--text-base);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .options .chosen {
-    background: var(--green);
-    color: var(--on-green);
   }
 
   .description {
-    color: inherit;
     font-size: var(--text-sm);
     opacity: 0.8;
-  }
-
-
-  .send {
-    height: var(--touch);
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--green);
-    color: var(--on-green);
-    font-size: var(--text-base);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .send:disabled {
-    opacity: 0.4;
-    cursor: default;
   }
 </style>

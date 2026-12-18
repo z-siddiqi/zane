@@ -135,11 +135,6 @@
     font-weight: 600;
   }
 
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
   .approved {
     color: var(--green);
     font-size: var(--text-sm);

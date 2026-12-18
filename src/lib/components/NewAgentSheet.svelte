@@ -125,8 +125,6 @@
     justify-content: space-between;
   }
 
-
-
   .name {
     display: flex;
     align-items: flex-end;
@@ -162,10 +160,8 @@
     border-radius: var(--radius-full);
     background: var(--bg);
     color: var(--muted);
-    font: inherit;
     font-size: var(--text-md);
     font-weight: 500;
-    cursor: pointer;
   }
 
   .tool {
@@ -184,7 +180,6 @@
   .check {
     width: 18px;
     height: 18px;
-    box-sizing: border-box;
     display: grid;
     place-items: center;
     border: 1.5px solid currentColor;
@@ -214,21 +209,13 @@
     line-height: 18px;
   }
 
-
   .create {
     height: 48px;
     border: 0;
     border-radius: var(--radius-full);
     background: var(--green);
     color: var(--on-green);
-    font: inherit;
     font-size: 16px;
     font-weight: 600;
-    cursor: pointer;
-  }
-
-  .create:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
 </style>

@@ -1,6 +1,6 @@
 import { SvelteSet } from "svelte/reactivity";
 
-import { EVENTS, type Answer, type StartTask, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
+import { EVENTS, type Answer, type TaskOptions, type TaskSummary, type TaskUpdate, type TaskView } from "../../shared/api";
 import { socket } from "./socket.svelte";
 
 /**
@@ -83,10 +83,6 @@ class TasksStore {
     const known = new Set(view.messages.map((message) => message.id));
     const older = page.messages.filter((message) => !known.has(message.id));
     this.current = { ...view, messages: [...older, ...view.messages], olderCursor: page.olderCursor };
-  }
-
-  start(task: StartTask) {
-    return socket.request("zane.task.start", task);
   }
 
   /** Replies to the open task: a new turn, or more input for the running one. */

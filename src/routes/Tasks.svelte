@@ -111,8 +111,8 @@
             {#if waiting}<span class="badge" role="img" aria-label="Last run waiting on you"></span>{/if}
           </span>
           <span class="lines">
-            <span class="title">{schedule.name}</span>
-            <span class="muted when">
+            <span class="title truncate">{schedule.name}</span>
+            <span class="muted truncate">
               {describeRepeat(schedule.repeat)} · {schedule.paused ? "paused" : schedule.nextRunAt ? `next ${whenLabel(schedule.nextRunAt)}` : "never"}
             </span>
           </span>
@@ -131,7 +131,7 @@
       <SwipeRow label={taskTitle(task)} onDelete={() => (tasks.confirming = task)}>
         <a class="task" href="/thread/{task.id}">
           {#if runs.has(task.id)}<span class="run-mark" role="img" aria-label="Scheduled run">{@render clock()}</span>{/if}
-          <span class="title">{taskTitle(task)}</span>
+          <span class="title truncate">{taskTitle(task)}</span>
           {#if task.state !== "idle"}
             <span class={["dot", task.state]} role="img" aria-label={task.state === "waiting" ? "Waiting on you" : "Working"}></span>
           {:else}
@@ -151,12 +151,7 @@
 
   {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
-  <div class="composer">
-    <NewTaskComposer
-      cwd={path}
-      placeholder={owner.agent ? `Ask ${owner.name}…` : `Start a task in ${owner.name}…`}
-    />
-  </div>
+  <NewTaskComposer cwd={path} placeholder={owner.agent ? `Ask ${owner.name}…` : `Start a task in ${owner.name}…`} />
 </div>
 
 {#snippet clock()}
@@ -174,7 +169,6 @@
     flex-direction: column;
     gap: 16px;
     padding: 0 var(--space-md) var(--space-md);
-    box-sizing: border-box;
   }
 
   .page > :global(header) {
@@ -219,7 +213,6 @@
     gap: 12px;
     min-height: 48px;
     padding: 6px var(--space-xs);
-    box-sizing: border-box;
     color: var(--text);
     text-decoration: none;
   }
@@ -227,10 +220,7 @@
   .title {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
     font-size: var(--text-base);
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .date {
@@ -246,9 +236,7 @@
     border: 0;
     background: none;
     color: var(--text);
-    font: inherit;
     text-align: left;
-    cursor: pointer;
   }
 
   .clock-tile {
@@ -283,18 +271,13 @@
     line-height: 20px;
   }
 
-  .when {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
   .paused .title,
   .paused .clock-tile {
     color: var(--muted);
   }
 
-  .add {
+  .add,
+  .more {
     align-self: flex-start;
     display: flex;
     align-items: center;
@@ -304,9 +287,7 @@
     border: 0;
     background: none;
     color: var(--muted);
-    font: inherit;
     font-size: var(--text-md);
-    cursor: pointer;
   }
 
   .add svg {
@@ -331,26 +312,5 @@
 
   .dot.waiting {
     background: var(--amber);
-  }
-
-  .more {
-    align-self: flex-start;
-    min-height: var(--touch);
-    padding: 0 var(--space-xs);
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--text-md);
-    cursor: pointer;
-  }
-
-
-  .composer {
-    position: sticky;
-    bottom: 0;
-    margin: auto calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
-    padding: var(--space-sm) 12px max(var(--space-sm), env(safe-area-inset-bottom));
-    background: var(--bg);
   }
 </style>

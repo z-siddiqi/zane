@@ -98,27 +98,25 @@
     {/each}
   </section>
 
-  <div class="composer">
-    <NewTaskComposer
-      cwd={target?.path}
-      placeholder={target?.agent ? `Ask ${target.name}…` : target ? `Start a task in ${target.name}…` : "Start a task…"}
-    >
-      {#snippet chip()}
-        <button class="to" type="button" onclick={() => (targetsOpen = true)}>
-          <span class="prefix">To</span>
-          {#if target?.agent}
-            <AgentGlyph name={target.name} size={22} ground="bg" />
-          {:else if target}
-            <FolderIcon size={26} />
-          {/if}
-          <span class="name">
-            {target ? [target.name, target.agent && target.project?.name].filter(Boolean).join(" · ") : "Pick an agent or folder"}
-          </span>
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
-        </button>
-      {/snippet}
-    </NewTaskComposer>
-  </div>
+  <NewTaskComposer
+    cwd={target?.path}
+    placeholder={target?.agent ? `Ask ${target.name}…` : target ? `Start a task in ${target.name}…` : "Start a task…"}
+  >
+    {#snippet chip()}
+      <button class="to" type="button" onclick={() => (targetsOpen = true)}>
+        <span class="prefix">To</span>
+        {#if target?.agent}
+          <AgentGlyph name={target.name} size={22} ground="bg" />
+        {:else if target}
+          <FolderIcon size={26} />
+        {/if}
+        <span class="name truncate">
+          {target ? [target.name, target.agent && target.project?.name].filter(Boolean).join(" · ") : "Pick an agent or folder"}
+        </span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+      </button>
+    {/snippet}
+  </NewTaskComposer>
 </div>
 
 <ScopeSheet
@@ -176,11 +174,9 @@
     border: 0;
     background: none;
     color: var(--text);
-    font: inherit;
     font-size: 1.5rem;
     font-weight: 600;
     letter-spacing: -0.01em;
-    cursor: pointer;
   }
 
   .scope svg {
@@ -210,7 +206,6 @@
     color: var(--text);
   }
 
-
   .alert button {
     margin-left: var(--space-sm);
     padding: 0;
@@ -219,7 +214,6 @@
     color: inherit;
     font-weight: 600;
     text-decoration: underline;
-    cursor: pointer;
   }
 
   .tasks {
@@ -235,14 +229,6 @@
   }
 
   /* Full-width bar under the list, so it never covers the last rows. */
-  .composer {
-    position: sticky;
-    bottom: 0;
-    margin: auto calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
-    padding: var(--space-sm) 12px max(var(--space-sm), env(safe-area-inset-bottom));
-    background: var(--bg);
-  }
-
   .to {
     flex: 1;
     min-width: 0;
@@ -257,7 +243,6 @@
     color: var(--text);
     font-size: var(--text-md);
     text-align: left;
-    cursor: pointer;
   }
 
   .to .prefix {
@@ -265,10 +250,7 @@
   }
 
   .to .name {
-    overflow: hidden;
     font-weight: 500;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .to svg {

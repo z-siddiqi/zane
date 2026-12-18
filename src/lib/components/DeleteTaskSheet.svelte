@@ -65,11 +65,6 @@
     font-size: 16px;
   }
 
-  button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
   .delete {
     background: var(--red);
     color: var(--bg);

@@ -56,7 +56,7 @@
   }
 </script>
 
-<form class="card" aria-label="Tool request" onsubmit={submit} {@attach (node) => node.scrollIntoView({ block: "nearest" })}>
+<form class="ask" aria-label="Tool request" onsubmit={submit} {@attach (node) => node.scrollIntoView({ block: "nearest" })}>
   <span class="label"><span class="dot"></span>Waiting on you</span>
   <p class="message"><strong>{input.tool}</strong> {input.message}</p>
 
@@ -114,51 +114,6 @@
 </form>
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 14px;
-    border-radius: var(--radius-xl);
-    background: var(--amber-surface);
-    overflow-wrap: anywhere;
-  }
-
-  .label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    color: var(--amber);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .dot {
-    background: var(--amber);
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  legend {
-    padding: 0 0 var(--space-xs);
-    font-size: var(--text-base);
-    font-weight: 500;
-  }
-
-  p {
-    margin: 0;
-    color: var(--amber-text);
-    font-size: var(--text-md);
-  }
-
   .message {
     white-space: pre-wrap;
   }
@@ -170,76 +125,5 @@
 
   .error {
     color: var(--red);
-  }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: var(--text-md);
-  }
-
-  .options {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-  }
-
-  .options button,
-  .open {
-    padding: 10px 14px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--amber-button);
-    color: var(--text);
-    font-size: var(--text-base);
-    text-align: left;
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  .options .chosen {
-    background: var(--green);
-    color: var(--on-green);
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--space-sm);
-  }
-
-  .actions button {
-    flex: 1;
-    height: var(--touch);
-    border: 0;
-    border-radius: var(--radius-full);
-    font-size: var(--text-base);
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .send {
-    background: var(--green);
-    color: var(--on-green);
-    font-weight: 600;
-  }
-
-  .deny {
-    background: transparent;
-    color: var(--amber-text);
-  }
-
-  .stop {
-    align-self: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--amber-text);
-    font-size: var(--text-sm);
-    text-decoration: underline;
-    cursor: pointer;
-  }
-
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
   }
 </style>

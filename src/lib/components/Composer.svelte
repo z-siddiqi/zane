@@ -274,11 +274,6 @@
     color: var(--on-green);
   }
 
-  .send:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
   .attach {
     margin-left: calc(-1 * var(--space-sm));
   }
@@ -300,7 +295,6 @@
     border: 0;
     border-radius: var(--radius-md);
     overflow: hidden;
-    cursor: pointer;
   }
 
   .photo img {
@@ -351,7 +345,6 @@
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     text-align: left;
-    cursor: pointer;
   }
 
   .suggestions .active {

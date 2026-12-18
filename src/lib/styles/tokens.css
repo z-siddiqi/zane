@@ -25,7 +25,6 @@
   --text-base: 0.9375rem;
   --text-lg: 1rem;
   --text-xl: 1.0625rem;
-  --text-2xl: 1.25rem;
 
   /* Sizes */
   --touch: 44px;
@@ -46,7 +45,6 @@
   --faint: #a69c90;
   --green: #1e8a50;
   --on-green: #ffffff;
-  --green-surface: rgba(30, 138, 80, 0.12);
   --amber: #a86400;
   --amber-text: #7a5420;
   --amber-surface: #fbeed8;
@@ -74,7 +72,6 @@
   --faint: #5c544b;
   --green: #5cd08b;
   --on-green: #10261a;
-  --green-surface: rgba(92, 208, 139, 0.14);
   --amber: #f2b45c;
   --amber-text: #d9c3a5;
   --amber-surface: #2e2418;

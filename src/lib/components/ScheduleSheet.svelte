@@ -155,11 +155,6 @@
     justify-content: space-between;
   }
 
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
   .run {
     height: 34px;
     padding: 0 14px;
@@ -277,7 +272,7 @@
     color: var(--text);
     font: inherit;
     font-size: 16px;
-    font-family: var(--font-mono, inherit);
+    font-family: var(--font-mono);
     text-align: right;
   }
 

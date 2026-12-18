@@ -365,7 +365,6 @@
     border-radius: var(--radius-full);
     background: var(--surface);
     color: var(--muted);
-    cursor: pointer;
   }
 
   .bin svg {
@@ -381,7 +380,6 @@
     font-size: inherit;
     font-weight: 600;
     text-decoration: underline;
-    cursor: pointer;
   }
 
   .shimmer {

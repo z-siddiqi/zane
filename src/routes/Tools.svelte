@@ -255,7 +255,6 @@
   p.muted {
     margin: 0;
     padding: 0 var(--space-xs);
-    white-space: normal;
   }
 
   .ready {
@@ -273,11 +272,9 @@
     padding: 0 16px;
     border: 0;
     border-radius: var(--radius-full);
-    font: inherit;
     font-size: var(--text-md);
     font-weight: 600;
     text-decoration: none;
-    cursor: pointer;
   }
 
   .add {
@@ -285,15 +282,9 @@
     color: var(--bg);
   }
 
-  .add:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
   .sign-in {
     background: var(--amber-surface);
     color: var(--amber);
     font-weight: 500;
   }
-
 </style>

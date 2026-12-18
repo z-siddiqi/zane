@@ -104,15 +104,12 @@
     text-align: left;
   }
 
-
   .other {
     height: 44px;
     border: 0;
     border-radius: var(--radius-full);
     background: var(--bg);
     color: var(--text);
-    font: inherit;
     font-size: var(--text-md);
-    cursor: pointer;
   }
 </style>

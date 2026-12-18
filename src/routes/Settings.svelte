@@ -388,7 +388,6 @@
     flex-direction: column;
     gap: 24px;
     padding: 0 var(--space-md) calc(32px + env(safe-area-inset-bottom));
-    box-sizing: border-box;
   }
 
   section {
@@ -458,7 +457,6 @@
     gap: 12px;
     min-height: 56px;
     padding: 6px var(--space-md);
-    box-sizing: border-box;
     color: var(--text);
     text-decoration: none;
   }
@@ -489,8 +487,7 @@
     color: var(--text);
   }
 
-  .icon,
-  .chevron {
+  .icon {
     stroke: var(--muted);
   }
 
@@ -550,11 +547,6 @@
 
   .dot.busy {
     background: var(--amber);
-  }
-
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
 
   .pill {

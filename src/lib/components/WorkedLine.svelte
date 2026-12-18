@@ -51,7 +51,6 @@
     font-size: var(--text-md);
     line-height: 21px;
     text-align: left;
-    cursor: pointer;
   }
 
   svg {
@@ -73,14 +72,6 @@
   .removed {
     font-family: var(--font-mono);
     font-size: var(--text-code);
-  }
-
-  .added {
-    color: var(--green);
-  }
-
-  .removed {
-    color: var(--red);
   }
 
   .work {

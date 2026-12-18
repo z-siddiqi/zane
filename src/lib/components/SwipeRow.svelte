@@ -125,10 +125,8 @@
     border: 0;
     background: var(--red);
     color: var(--bg);
-    font: inherit;
     font-size: var(--text-sm);
     font-weight: 600;
-    cursor: pointer;
   }
 
   .content {

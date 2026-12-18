@@ -59,7 +59,6 @@
     font-size: var(--text-md);
     line-height: 20px;
     text-align: left;
-    cursor: pointer;
   }
 
   .answer {

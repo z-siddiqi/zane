@@ -23,7 +23,6 @@
     border-radius: var(--radius-lg);
     background: var(--surface);
     color: var(--muted);
-    text-decoration: none;
   }
 
   .head {
@@ -52,13 +51,5 @@
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: 18px;
-  }
-
-  .added {
-    color: var(--green);
-  }
-
-  .removed {
-    color: var(--red);
   }
 </style>

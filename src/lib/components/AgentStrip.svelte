@@ -60,9 +60,7 @@
     border: 0;
     background: none;
     color: var(--text);
-    font: inherit;
     text-decoration: none;
-    cursor: pointer;
   }
 
   .face {
@@ -91,7 +89,6 @@
     height: 56px;
     display: grid;
     place-items: center;
-    box-sizing: border-box;
     border: 1.5px dashed var(--faint);
     color: var(--muted);
   }
