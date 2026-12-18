@@ -1,6 +1,6 @@
 import { defineCommand, runCommand, runMain, type ArgsDef, type ParsedArgs } from "citty";
 
-import { config, doctor, selfHost, start, uninstall, update, version } from "./system";
+import { config, doctor, login, selfHost, serviceOff, serviceOn, setup, start, uninstall, update, version } from "./system";
 
 const json = { type: "boolean", description: "Print JSON" } as const;
 
@@ -26,11 +26,19 @@ function command<const T extends ArgsDef>(
 const main = defineCommand({
   meta: { name: "zane", description: "Run Zane on this Mac" },
   subCommands: {
-    start: command("start", "Start Anchor", {}, () => start("index.ts")),
-    login: command("login", "Refresh credentials, then restart Anchor to use them", {}, () => start("auth/device.ts")),
+    setup: command("setup", "Choose Cloudflare or local mode, and how Anchor runs", {}, setup),
+    start: command("start", "Start Anchor", {}, start),
+    service: defineCommand({
+      meta: { name: "service", description: "Run Anchor in the background, starting at login" },
+      subCommands: {
+        on: command("on", "Run Anchor in the background", {}, serviceOn),
+        off: command("off", "Stop running Anchor in the background", {}, serviceOff),
+      },
+    }),
+    login: command("login", "Refresh credentials, restarting background Anchor", {}, login),
     doctor: command("doctor", "Check prerequisites and configuration", { json }, (args) => doctor(!!args.json)),
     config: command("config", "Open .env in your editor", {}, config),
-    update: command("update", "Replace local changes and update Zane", {}, update),
+    update: command("update", "Update to the latest release, replacing local changes", {}, update),
     "self-host": command("self-host", "Run the self-host setup wizard", {}, selfHost),
     uninstall: command("uninstall", "Remove Zane from your system", {}, uninstall),
     version: command("version", "Print version", { json }, async (args) => {

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Installed by `zane service on`, which fills in the paths. -->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.zane.anchor</string>
+
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/bash</string>
+      <string>__HOME__/bin/zane</string>
+      <string>start</string>
+    </array>
+
+    <!-- launchd starts with a bare PATH. This is the PATH of the shell that ran `zane service on`. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>PATH</key>
+      <string>__PATH__</string>
+    </dict>
+
+    <key>WorkingDirectory</key>
+    <string>__HOME__</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- 0077: logs readable by you only. -->
+    <key>Umask</key>
+    <integer>63</integer>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/logs/anchor.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__HOME__/logs/anchor.error.log</string>
+  </dict>
+</plist>

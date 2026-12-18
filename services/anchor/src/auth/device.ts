@@ -104,8 +104,5 @@ export async function deviceLogin(): Promise<string | null> {
   }
 }
 
-// A running Anchor already owns the local port. Login only updates its credentials.
-if (import.meta.main) {
-  if (await deviceLogin()) console.log("Restart Anchor to use the new credentials.");
-  else process.exitCode = 1;
-}
+// Run by `zane login`. A running Anchor already owns the local port, so login only updates its credentials.
+if (import.meta.main && !(await deviceLogin())) process.exitCode = 1;
