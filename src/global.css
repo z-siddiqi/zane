@@ -1,5 +1,54 @@
-@import "./lib/styles/tokens.css";
-@import "./lib/styles/layout.css";
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
+
+/* The app's Direction A colours. Dark is the design; light mirrors it in warm paper tones. */
+:root {
+  --bg: #161412;
+  --surface: #211e1b;
+  --surface-2: #2c2824;
+  --text: #f3eee7;
+  --muted: #a39a8f;
+  --green: #5cd08b;
+  --red: #f08a7a;
+  --amber: #f2b45c;
+  --glyph-0: #e58a6b;
+  --glyph-1: #7fb4e8;
+  --glyph-2: #c79be8;
+  --glyph-3: #e88ab8;
+  --glyph-4: #d9a77e;
+  --glyph-blush-0: #d3665e;
+  --glyph-blush-1: #cc9dba;
+  --glyph-blush-2: #e993ba;
+  --glyph-blush-3: #d5668c;
+  --glyph-blush-4: #f09890;
+  --font-sans: "Geist", system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4efe8;
+    --surface: #fffcf7;
+    --surface-2: #ece5db;
+    --text: #1f1b17;
+    --muted: #6f665c;
+    --green: #1e8a50;
+    --red: #b4432f;
+    --amber: #a86400;
+    --glyph-0: #c2553a;
+    --glyph-1: #2f6fae;
+    --glyph-2: #8a5cc2;
+    --glyph-3: #b8487f;
+    --glyph-4: #946048;
+    --glyph-blush-0: #a53f38;
+    --glyph-blush-1: #99587e;
+    --glyph-blush-2: #be5086;
+    --glyph-blush-3: #9f3861;
+    --glyph-blush-4: #c25255;
+    color-scheme: light;
+  }
+}
 
 * {
   box-sizing: border-box;
@@ -8,53 +57,22 @@
 html,
 body {
   margin: 0;
-  padding: 0;
   height: 100%;
-  font-family: var(--font-mono);
-  color: var(--cli-text);
-  background: var(--cli-bg);
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
 }
 
 #app {
   height: 100%;
 }
 
-
-/* Smooth theme transitions */
-*,
-*::before,
-*::after {
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
+input,
+button {
+  font: inherit;
 }
 
 /* Prevent iOS Safari auto-zoom on focus (requires >= 16px) */
-input,
-textarea,
-select {
+input {
   font-size: 1rem;
-}
-
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--cli-border);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--cli-text-muted);
 }

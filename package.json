@@ -16,6 +16,7 @@
     ]
   },
   "dependencies": {
+    "@fontsource/geist": "^5.3.0",
     "sv-router": "^0.13.0",
     "svelte": "^5.0.0"
   },

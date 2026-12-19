@@ -1,36 +1,37 @@
 <script lang="ts">
-  import { theme } from "../lib/theme.svelte";
+  import AgentGlyph from "../lib/components/AgentGlyph.svelte";
+  import Logo from "../lib/components/Logo.svelte";
 
-  const themeIcons = { system: "◐", light: "○", dark: "●" } as const;
+  const CREW = [
+    { name: "Site", mood: "waiting" },
+    { name: "Ops", mood: "working" },
+    { name: "Writer", mood: "idle" },
+    { name: "Analyst", mood: "idle" },
+    { name: "Inbox", mood: "idle" },
+  ] as const;
+  let email = $state("");
+  let busy = $state(false);
+  let message = $state<string | null>(null);
+  let error = $state<string | null>(null);
 
-  let waitlistEmail = $state("");
-  let waitlistBusy = $state(false);
-  let waitlistMessage = $state<string | null>(null);
-  let waitlistError = $state<string | null>(null);
-
-  async function joinWaitlist() {
-    if (waitlistBusy || !waitlistEmail.trim()) return;
-    waitlistBusy = true;
-    waitlistError = null;
-    waitlistMessage = null;
-
+  async function join(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy || !email.trim()) return;
+    busy = true;
+    error = null;
     try {
       const res = await fetch("/waitlist", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: waitlistEmail.trim() }),
+        body: JSON.stringify({ email: email.trim() }),
       });
-      const data = await res.json() as { ok?: boolean; message?: string; error?: string };
-      if (data.ok) {
-        waitlistMessage = data.message ?? "You're on the list.";
-        waitlistEmail = "";
-      } else {
-        waitlistError = data.error ?? "Something went wrong.";
-      }
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (data.ok) message = data.message ?? "You're on the list.";
+      else error = data.error ?? "Something went wrong.";
     } catch {
-      waitlistError = "Unable to reach server.";
+      error = "Unable to reach the server.";
     } finally {
-      waitlistBusy = false;
+      busy = false;
     }
   }
 </script>
@@ -39,281 +40,294 @@
   <title>Zane</title>
 </svelte:head>
 
-<div class="landing stack">
-  <header class="landing-header">
-    <div class="brand">zane</div>
-    <button type="button" class="icon-btn" onclick={() => theme.cycle()} title="Theme: {theme.current}">
-      <span class="icon-glyph">{themeIcons[theme.current]}</span>
-    </button>
+<div class="landing">
+  <header>
+    <span class="brand"><Logo cell={5} />Zane</span>
+    <a class="button secondary" href="https://github.com/z-siddiqi/zane" target="_blank" rel="noopener">GitHub</a>
   </header>
 
-  <main class="hero stack">
-    <div class="hero-copy stack">
-      <h1>Remote control for your local Codex.</h1>
-      <p>
-        Zane lets you start and supervise Codex CLI sessions running on your Mac from a handheld web client.
-      </p>
-      <a class="primary-btn hero-cta" href="https://github.com/z-siddiqi/zane" target="_blank" rel="noopener">Self host</a>
-      <div class="waitlist stack">
-        {#if waitlistMessage}
-          <p class="waitlist-message">{waitlistMessage}</p>
+  <main>
+    <section class="hero">
+      <div class="crew" aria-hidden="true">
+        {#each CREW as { name, mood } (name)}
+          <span class={["face", mood]}><AgentGlyph {name} {mood} size={56} /></span>
+        {/each}
+      </div>
+      <h1>Codex agents that work while you're away.</h1>
+      <p>Give each project a few agents. They run through Codex on your Mac and ping your phone when they need you.</p>
+
+      <div class="actions">
+        <a class="button" href="https://github.com/z-siddiqi/zane" target="_blank" rel="noopener">Self host</a>
+        {#if message}
+          <p class="note" role="status">{message}</p>
         {:else}
-          <span class="waitlist-label">or join the waitlist</span>
-          <div class="waitlist-row">
-            <input
-              type="email"
-              class="waitlist-input"
-              placeholder="you@example.com"
-              bind:value={waitlistEmail}
-              onkeydown={(e) => { if (e.key === "Enter") joinWaitlist(); }}
-            />
-            <button
-              class="waitlist-submit"
-              type="button"
-              onclick={joinWaitlist}
-              disabled={waitlistBusy || !waitlistEmail.trim()}
-            >
-              {waitlistBusy ? "..." : "Join"}
-            </button>
-          </div>
-          {#if waitlistError}
-            <p class="waitlist-error">{waitlistError}</p>
-          {/if}
+          <form class="waitlist" onsubmit={join}>
+            <label class="hidden" for="email">Email</label>
+            <input id="email" type="email" placeholder="you@example.com" autocomplete="email" bind:value={email} />
+            <button type="submit" disabled={busy || !email.trim()}>{busy ? "Joining…" : "Join the waitlist"}</button>
+          </form>
         {/if}
       </div>
-    </div>
+      {#if error}
+        <p class="error" role="alert">{error}</p>
+      {:else if !message}
+        <p class="note">The waitlist is for the hosted version.</p>
+      {/if}
+    </section>
+
+    <ul class="features">
+      <li>
+        <AgentGlyph name="Inbox" size={40} ground="bg" />
+        <div><strong>On a schedule</strong><span>Agents check in hourly, daily or weekly, and skip the run when there's nothing new.</span></div>
+      </li>
+      <li>
+        <AgentGlyph name="Ops" mood="working" size={40} ground="bg" />
+        <div><strong>On your Mac</strong><span>The work runs in Codex on your machine, not in the cloud.</span></div>
+      </li>
+      <li>
+        <AgentGlyph name="Site" mood="waiting" size={40} ground="bg" />
+        <div><strong>On your phone</strong><span>Get a push when an agent needs you, then approve or reply right there.</span></div>
+      </li>
+    </ul>
   </main>
 
-  <section class="features">
-    <div class="feature">
-      <span class="feature-label">Anchor</span>
-      <p>A lightweight daemon on your Mac that spawns and manages Codex CLI sessions. Your code never leaves the machine.</p>
-    </div>
-    <div class="feature">
-      <span class="feature-label">Orbit</span>
-      <p>A Cloudflare relay that connects your devices to Anchor over a secure tunnel. No port-forwarding, no VPN.</p>
-    </div>
-    <div class="feature">
-      <span class="feature-label">Handheld</span>
-      <p>Approve file writes, review diffs, and steer tasks from your phone or any browser — wherever you are.</p>
-    </div>
-  </section>
-
-  <footer class="landing-footer">
-    <a class="footer-link" href="https://github.com/z-siddiqi/zane" target="_blank" rel="noopener">GitHub</a>
-  </footer>
+  <footer>Open source under MIT</footer>
 </div>
 
 <style>
   .landing {
-    min-height: 100vh;
-    background: var(--cli-bg);
-    color: var(--cli-text);
-    font-family: var(--font-mono);
-    padding: var(--space-lg) var(--space-md);
+    min-height: 100dvh;
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    padding: 1rem 1rem 1.5rem;
   }
 
-  .landing-header {
+  header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
   }
 
   .brand {
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--cli-prefix-agent);
-  }
-
-  .icon-btn {
-    background: transparent;
-    border: 1px solid var(--cli-border);
-    color: var(--cli-text);
-    border-radius: var(--radius-sm);
-    padding: var(--space-xs) var(--space-sm);
-    display: inline-flex;
+    flex: 1;
+    display: flex;
     align-items: center;
-    justify-content: center;
-    cursor: pointer;
+    gap: 10px;
+    padding: 0 4px;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
-  .icon-glyph {
-    display: block;
-    font-size: var(--text-sm);
-    line-height: 1;
-    font-family: var(--font-mono);
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2rem;
   }
 
   .hero {
-    align-items: center;
-    text-align: center;
-    padding-top: clamp(2rem, 8vh, 5rem);
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0 4px;
   }
 
-  .hero-copy {
-    max-width: 720px;
-    --stack-gap: var(--space-lg);
+  .crew {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 0.5rem;
   }
 
-  .hero h1 {
+  /* The same ring and badge as the app's agent strip. */
+  .face {
+    position: relative;
+    border-radius: 15px;
+  }
+
+  .working {
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--green);
+  }
+
+  .waiting::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 12px;
+    height: 12px;
+    border: 3px solid var(--bg);
+    border-radius: 50%;
+    background: var(--amber);
+  }
+
+  h1 {
     margin: 0;
-    font-size: clamp(2rem, 4vw, 3.5rem);
+    font-size: clamp(2.125rem, 5vw, 3.5rem);
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 
   .hero p {
     margin: 0;
-    color: var(--cli-text-dim);
-    line-height: 1.6;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.45;
   }
 
-  .primary-btn {
-    padding: var(--space-xs) var(--space-sm);
-    border-radius: var(--radius-sm);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: 1;
-    cursor: pointer;
-    border: 1px solid var(--cli-border);
-    background: var(--color-btn-primary-bg, var(--cli-prefix-agent));
-    color: var(--color-btn-primary-text, var(--cli-bg));
-    text-decoration: none;
+  .hero .note,
+  .hero .error {
+    font-size: 0.8125rem;
   }
 
-  .primary-btn:hover {
-    opacity: 0.9;
+  .hero .error {
+    color: var(--red);
   }
 
-  /* Features */
-  .features {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-lg);
-    max-width: 720px;
-    margin: 0 auto;
-    padding-top: clamp(2rem, 6vh, 4rem);
-  }
-
-  @media (min-width: 640px) {
-    .features {
-      grid-template-columns: repeat(3, 1fr);
-    }
-  }
-
-  .feature {
+  .actions {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: 10px;
+    margin-top: 0.5rem;
   }
 
-  .feature-label {
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--cli-prefix-agent);
+  .button {
+    height: 52px;
+    padding: 0 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--bg);
     font-weight: 600;
-  }
-
-  .feature p {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--cli-text-dim);
-    line-height: 1.5;
-  }
-
-  /* Footer */
-  .landing-footer {
-    margin-top: auto;
-    padding-top: clamp(2rem, 6vh, 4rem);
-    padding-bottom: var(--space-lg);
-    text-align: center;
-  }
-
-  .footer-link {
-    font-size: var(--text-xs);
-    color: var(--cli-text-muted);
     text-decoration: none;
-    letter-spacing: 0.04em;
   }
 
-  .footer-link:hover {
-    color: var(--cli-text-dim);
-  }
-
-  /* Waitlist */
-  .hero-cta {
-    align-self: center;
+  .button.secondary {
+    height: 44px;
+    padding: 0 18px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.9375rem;
+    font-weight: 500;
   }
 
   .waitlist {
-    --stack-gap: var(--space-sm);
-    align-items: center;
-    margin-top: calc(-1 * var(--space-xs));
-  }
-
-  .waitlist-label {
-    font-size: var(--text-xs);
-    color: var(--cli-text-muted);
-    letter-spacing: 0.04em;
-  }
-
-  .waitlist-row {
+    height: 52px;
     display: flex;
-    align-items: stretch;
-    border: 1px solid var(--cli-border);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    max-width: 320px;
-    width: 100%;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 4px 4px 20px;
+    border-radius: 999px;
+    background: var(--surface);
   }
 
-  .waitlist-input {
+  .waitlist input {
     flex: 1;
     min-width: 0;
-    padding: var(--space-sm) var(--space-md);
-    border: none;
-    background: transparent;
-    color: var(--cli-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    border: 0;
     outline: none;
+    background: transparent;
+    color: var(--text);
   }
 
-  .waitlist-input::placeholder {
-    color: var(--cli-text-muted);
-  }
-
-  .waitlist-submit {
-    padding: var(--space-sm) var(--space-md);
-    border: none;
-    border-left: 1px solid var(--cli-border);
-    background: var(--cli-bg-hover);
-    color: var(--cli-text-dim);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    cursor: pointer;
+  .waitlist button {
+    height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.9375rem;
+    font-weight: 500;
     white-space: nowrap;
+    cursor: pointer;
   }
 
-  .waitlist-submit:hover:not(:disabled) {
-    background: var(--cli-selection);
-    color: var(--cli-text);
+  .waitlist button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
-  .waitlist-submit:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .waitlist-message {
+  .actions .note {
+    align-self: center;
     margin: 0;
-    font-size: var(--text-sm);
-    color: var(--cli-prefix-agent);
+    color: var(--green);
   }
 
-  .waitlist-error {
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .features {
     margin: 0;
-    font-size: var(--text-xs);
-    color: var(--cli-error);
+    padding: 4px 0;
+    list-style: none;
+    display: grid;
+    border-radius: 20px;
+    background: var(--surface);
+  }
+
+  li {
+    display: flex;
+    gap: 12px;
+    padding: 14px 1rem;
+  }
+
+  strong {
+    display: block;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  li span {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  footer {
+    align-self: center;
+    padding: 0.5rem;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  @media (min-width: 768px) {
+    .landing {
+      padding: 1.5rem 40px;
+    }
+
+    .actions {
+      flex-direction: row;
+    }
+
+    .waitlist {
+      flex: 0 1 380px;
+    }
+
+    .features {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      padding: 0;
+      background: none;
+    }
+
+    li {
+      flex-direction: column;
+      padding: 20px;
+      border-radius: 20px;
+      background: var(--surface);
+    }
   }
 </style>
