@@ -19,6 +19,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
+      icon: "/icons/icon.png",
+      badge: "/icons/badge.png",
       tag,
       data: { actionUrl: data.actionUrl || "/app" },
     })
