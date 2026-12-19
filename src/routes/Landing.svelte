@@ -2,9 +2,19 @@
   import { auth } from "../lib/auth.svelte";
   import { config } from "../lib/config.svelte";
   import { pwa } from "../lib/pwa.svelte";
+  import AgentGlyph from "../lib/components/AgentGlyph.svelte";
+  import Logo from "../lib/components/Logo.svelte";
 
   const isSignedIn = $derived(auth.status === "signed_in");
   const hasConfiguredUrl = $derived(Boolean(config.url.trim()));
+
+  const CREW = [
+    { name: "Site", mood: "waiting" },
+    { name: "Ops", mood: "working" },
+    { name: "Writer", mood: "idle" },
+    { name: "Analyst", mood: "idle" },
+    { name: "Inbox", mood: "idle" },
+  ] as const;
 </script>
 
 <svelte:head>
@@ -13,12 +23,12 @@
 
 <div class="landing">
   <header>
-    <span class="brand">Zane</span>
+    <span class="brand"><Logo cell={5} />Zane</span>
     {#if pwa.canInstall && !pwa.isStandalone}
       <button class="button small secondary" type="button" onclick={() => pwa.install()}>Install app</button>
     {/if}
     {#if isSignedIn && auth.isLocalMode && !hasConfiguredUrl}
-      <a class="button small secondary" href="/settings">Configure connection</a>
+      <a class="button small secondary" href="/settings">Connect</a>
     {:else if isSignedIn}
       <a class="button small secondary" href="/app">Go to app</a>
     {:else}
@@ -28,8 +38,13 @@
 
   <main>
     <section class="hero">
-      <h1>Remote control for your local Codex.</h1>
-      <p>Start and supervise Codex sessions running on your Mac from your phone.</p>
+      <div class="crew" aria-hidden="true">
+        {#each CREW as { name, mood } (name)}
+          <span class={["face", mood]}><AgentGlyph {name} {mood} size={56} /></span>
+        {/each}
+      </div>
+      <h1>Codex agents that work while you're away.</h1>
+      <p>Give each project a few agents. They run through Codex on your Mac and ping your phone when they need you.</p>
       {#if auth.isLocalMode}
         <div class="actions">
           {#if hasConfiguredUrl}
@@ -50,16 +65,16 @@
 
     <ul class="features">
       <li>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></svg>
-        <div><strong>Anchor</strong><span>Runs on your Mac and drives Codex. Your code never leaves it.</span></div>
+        <AgentGlyph name="Inbox" size={40} ground="bg" />
+        <div><strong>On a schedule</strong><span>Agents check in hourly, daily or weekly, and skip the run when there's nothing new.</span></div>
       </li>
       <li>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" /></svg>
-        <div><strong>Orbit</strong><span>Relays between your phone and Mac. No port forwarding or VPN.</span></div>
+        <AgentGlyph name="Ops" mood="working" size={40} ground="bg" />
+        <div><strong>On your Mac</strong><span>The work runs in Codex on your machine, not in the cloud.</span></div>
       </li>
       <li>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5" /><path d="M11 18h2" /></svg>
-        <div><strong>Your phone</strong><span>Approve changes, review diffs and steer tasks from anywhere.</span></div>
+        <AgentGlyph name="Site" mood="waiting" size={40} ground="bg" />
+        <div><strong>On your phone</strong><span>Get a push when an agent needs you, then approve or reply right there.</span></div>
       </li>
     </ul>
   </main>
@@ -82,10 +97,14 @@
     display: flex;
     align-items: center;
     gap: var(--space-sm);
+    white-space: nowrap;
   }
 
   .brand {
     flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     padding: 0 4px;
     font-size: 1.5rem;
     font-weight: 600;
@@ -106,6 +125,34 @@
     flex-direction: column;
     gap: var(--space-md);
     padding: 0 4px;
+  }
+
+  .crew {
+    display: flex;
+    gap: 12px;
+    margin-bottom: var(--space-sm);
+  }
+
+  /* The same ring and badge as the agent strip. */
+  .face {
+    position: relative;
+    border-radius: 15px;
+  }
+
+  .working {
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--green);
+  }
+
+  .waiting::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 12px;
+    height: 12px;
+    border: 3px solid var(--bg);
+    border-radius: var(--radius-full);
+    background: var(--amber);
   }
 
   h1 {
@@ -147,12 +194,6 @@
     display: flex;
     gap: 12px;
     padding: 14px var(--space-md);
-  }
-
-  svg {
-    width: 22px;
-    height: 22px;
-    stroke: var(--muted);
   }
 
   strong {

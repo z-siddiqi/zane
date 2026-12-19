@@ -22,7 +22,7 @@
       aria-label="{agent.name}, {STATE_LABELS[state]}"
     >
       <span class={["face", state]}>
-        <AgentGlyph name={agent.name} size={56} />
+        <AgentGlyph name={agent.name} size={56} mood={state} />
       </span>
       <span class="name" aria-hidden="true">{agent.name}</span>
     </a>
