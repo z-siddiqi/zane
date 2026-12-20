@@ -29,6 +29,7 @@
       access.clear();
       anchors.list = [];
       projects.list = [];
+      projects.loaded = false;
       projects.scope = "all";
       models.options = [];
       tools.list = [];

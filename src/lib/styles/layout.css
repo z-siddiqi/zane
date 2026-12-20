@@ -128,6 +128,12 @@ textarea.input {
   line-height: 18px;
 }
 
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--line);
+}
+
 /* Line icons on a 24×24 grid; set a size or colour where one differs. */
 svg.icon {
   flex-shrink: 0;

@@ -8,6 +8,8 @@ import { deviceLabel } from "./labels";
 
 const PENDING_SIGN_OUT = "zane_pending_sign_out";
 const LOCAL_MODE_KEY = "zane_local_mode";
+/** Opens the app before Orbit confirms the session, which stays in the cookie. */
+const USER_KEY = "zane_user";
 const HAS_ORBIT = import.meta.env.ZANE_HAS_ORBIT;
 const LOCAL_USER: AuthUser = { id: "local", name: "local" };
 
@@ -58,6 +60,12 @@ class AuthStore {
 
     // An offline sign-out must not restore the old cookie on reload.
     if (globalThis.localStorage?.getItem(PENDING_SIGN_OUT)) return this.signOut();
+
+    const remembered = rememberedUser();
+    if (remembered) {
+      this.#setUser(remembered);
+      return this.recheck();
+    }
 
     this.status = "loading";
     try {
@@ -136,7 +144,14 @@ class AuthStore {
   }
 
   #setUser(user: AuthUser | null) {
-    if (user && !this.isLocalMode) globalThis.localStorage?.removeItem(PENDING_SIGN_OUT);
+    if (!this.isLocalMode) {
+      if (user) {
+        globalThis.localStorage?.removeItem(PENDING_SIGN_OUT);
+        globalThis.localStorage?.setItem(USER_KEY, JSON.stringify(user));
+      } else {
+        globalThis.localStorage?.removeItem(USER_KEY);
+      }
+    }
     this.user = user;
     this.status = user ? "signed_in" : "signed_out";
   }
@@ -154,6 +169,14 @@ class AuthStore {
     } finally {
       this.busy = false;
     }
+  }
+}
+
+function rememberedUser(): AuthUser | null {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(USER_KEY) ?? "null");
+  } catch {
+    return null;
   }
 }
 

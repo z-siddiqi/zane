@@ -4,6 +4,7 @@ import type { Agent, Project } from "../../shared/api";
 
 class ProjectsStore {
   list = $state<Project[]>([]);
+  loaded = $state(false);
   scope = $state<Scope>("all");
 
   constructor() {
@@ -18,6 +19,7 @@ class ProjectsStore {
     } catch (error) {
       console.warn("Failed to list projects:", error);
     }
+    this.loaded = true;
   }
 
   /** Writes the agent's AGENTS.md on the Mac and returns it. */

@@ -5,9 +5,10 @@
     levels: number[];
     weeks: number;
     weeklyPercent: number | null;
+    loading: boolean;
   }
 
-  const { name, levels, weeks, weeklyPercent }: Props = $props();
+  const { name, levels, weeks, weeklyPercent, loading }: Props = $props();
 </script>
 
 <section class="card" aria-label="Your Mac">
@@ -16,8 +17,13 @@
       <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></svg>
     </span>
     <span class="text">
-      <span class="name">{name ?? "Your Mac"}</span>
-      <span class="status"><span class={["dot", { online: !!name }]}></span>{name ? "Online" : "Offline"}</span>
+      {#if loading}
+        <span class="skeleton name-line"></span>
+        <span class="skeleton status-line"></span>
+      {:else}
+        <span class="name">{name ?? "Your Mac"}</span>
+        <span class="status"><span class={["dot", { online: !!name }]}></span>{name ? "Online" : "Offline"}</span>
+      {/if}
     </span>
   </div>
   <div class="heat" style:--weeks={weeks} aria-hidden="true">
@@ -65,6 +71,18 @@
   .text {
     display: flex;
     flex-direction: column;
+  }
+
+  .name-line {
+    width: 96px;
+    height: 16px;
+    margin: 3px 0;
+  }
+
+  .status-line {
+    width: 56px;
+    height: 12px;
+    margin: 4px 0;
   }
 
   .name {

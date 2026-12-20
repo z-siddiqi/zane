@@ -77,8 +77,8 @@
     </p>
   {/if}
 
-  {#if projects.list.length && scope !== "other"}
-    <AgentStrip {agents} onNew={() => (newAgentOpen = true)} />
+  {#if !projects.loaded || (projects.list.length && scope !== "other")}
+    <AgentStrip {agents} loading={!projects.loaded} onNew={() => (newAgentOpen = true)} />
   {/if}
 
   <MacCard
@@ -86,15 +86,25 @@
     levels={heatLevels(account.dailyUsage, WEEKS)}
     weeks={WEEKS}
     weeklyPercent={weeklyLimit(account.limits?.rateLimits ?? null)}
+    loading={!tasks.loaded}
   />
 
-  <section class="tasks" aria-label="Tasks">
+  <section class="tasks" aria-label="Tasks" aria-busy={!tasks.loaded}>
     {#each shown as task (task.id)}
       <SwipeRow label={taskTitle(task)} onDelete={() => (tasks.confirming = task)}>
         <TaskRow {task} owner={taskOwner(task, projects.list)} showProject={scope === "all"} />
       </SwipeRow>
     {:else}
-      <p class="empty">No tasks yet.</p>
+      {#if tasks.loaded}
+        <p class="empty">No tasks yet.</p>
+      {:else}
+        {#each [0, 1, 2, 3] as i (i)}
+          <span class="placeholder" aria-hidden="true">
+            <span class="skeleton tile"></span>
+            <span class="lines"><span class="skeleton title"></span><span class="skeleton place"></span></span>
+          </span>
+        {/each}
+      {/if}
     {/each}
   </section>
 
@@ -219,6 +229,35 @@
   .tasks {
     display: flex;
     flex-direction: column;
+  }
+
+  .placeholder {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px var(--space-xs);
+  }
+
+  .tile {
+    width: 36px;
+    height: 36px;
+  }
+
+  .lines {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .title {
+    width: 180px;
+    height: 12px;
+  }
+
+  .place {
+    width: 90px;
+    height: 10px;
   }
 
   .empty {

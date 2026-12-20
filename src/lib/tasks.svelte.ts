@@ -10,6 +10,7 @@ import { socket } from "./socket.svelte";
 class TasksStore {
   /** Recent tasks, newest first. */
   list = $state<TaskSummary[]>([]);
+  loaded = $state(false);
   /** The open task. */
   current = $state<TaskView | null>(null);
   error = $state<string | null>(null);
@@ -42,6 +43,7 @@ class TasksStore {
     } catch (err) {
       if (socket.isHealthy) console.warn("Couldn't load recent tasks", err);
     }
+    if (version === this.#listVersion) this.loaded = true;
   }
 
   async open(taskId: string): Promise<void> {
@@ -69,6 +71,7 @@ class TasksStore {
     this.#listVersion++;
     this.close();
     this.list = [];
+    this.loaded = false;
     this.deleted.clear();
     this.confirming = null;
   }
