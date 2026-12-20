@@ -116,6 +116,7 @@
   <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
 {/snippet}
 
+<!-- Buttons that can show a passkey prompt keep focus and stay enabled: browsers only show the prompt to a focused page. -->
 {#snippet removable(id: string, label: string, detail: string, verb: string, remove: () => Promise<void>)}
   <span class="lines">
     <span class="label">{label}</span>
@@ -123,7 +124,7 @@
   </span>
   {#if removing === id}
     <button class="ghost" type="button" disabled={access.busy} onclick={() => (removing = null)}>Cancel</button>
-    <button class="pill" type="button" disabled={access.busy} onclick={() => remove().then(() => (removing = null))}>{verb}</button>
+    <button class="pill" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); remove().then(() => (removing = null)); }}>{verb}</button>
   {:else}
     <button class="pill dark" type="button" disabled={access.busy} aria-label="{verb} {label}" onclick={() => (removing = id)}>{verb}</button>
   {/if}
@@ -257,9 +258,9 @@
               <span class="muted truncate">{access.canAddPasskey ? "Now create the new passkey" : "Confirm with one you have first"}</span>
             </span>
             {#if access.canAddPasskey}
-              <button class="pill" type="button" disabled={access.busy} onclick={() => access.addPasskey()}>Create</button>
+              <button class="pill" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); access.addPasskey(); }}>Create</button>
             {:else}
-              <button class="pill dark" type="button" disabled={access.busy} onclick={() => access.confirmAddPasskey()}>Add</button>
+              <button class="pill dark" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); access.confirmAddPasskey(); }}>Add</button>
             {/if}
           </div>
         </div>

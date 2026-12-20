@@ -10,6 +10,8 @@
 
   async function connect(event: SubmitEvent) {
     event.preventDefault();
+    // Browsers only show the passkey prompt to a focused page, so the tapped button keeps focus.
+    event.submitter?.focus({ preventScroll: true });
     if (await auth.approveDevice(userCode)) {
       success = true;
       setTimeout(() => (window.location.href = "/app"), 1500);
@@ -44,7 +46,7 @@
         autocomplete="off"
         spellcheck="false"
       />
-      <button class="button" type="submit" disabled={auth.busy || userCode.length !== 9}>
+      <button class="button" type="submit" disabled={userCode.length !== 9} aria-busy={auth.busy}>
         {auth.busy ? "Connecting..." : "Connect"}
       </button>
     </form>

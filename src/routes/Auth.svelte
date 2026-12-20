@@ -12,6 +12,8 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
+    // Browsers only show the passkey prompt to a focused page, so the tapped button keeps focus.
+    event.submitter?.focus({ preventScroll: true });
     if (!registering) void auth.signIn();
     else if (username.trim()) void auth.register(username.trim());
   }
@@ -33,7 +35,7 @@
     {#if registering}
       <input class="field" placeholder="Username" aria-label="Username" autocomplete="username" bind:value={username} />
     {/if}
-    <button class="button" type="submit" disabled={auth.busy || (registering && !username.trim())}>
+    <button class="button" type="submit" disabled={registering && !username.trim()} aria-busy={auth.busy}>
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3m-4 4 3 3m-1-5 2 2" /></svg>
       {auth.busy ? "Working..." : registering ? "Create passkey" : "Sign in with passkey"}
     </button>
