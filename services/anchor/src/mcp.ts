@@ -43,7 +43,7 @@ interface McpDeps {
   broadcast: (message: unknown) => void;
   /** Why the phone can't get a push right now, if it can't. */
   cantPush: () => string | null;
-  wakeups: Pick<Wakeups, "add" | "list" | "cancel">;
+  wakeups: Pick<Wakeups, "add" | "all" | "cancel">;
   delegation: Delegation;
 }
 
@@ -101,10 +101,14 @@ export function createMcp({ engine, broadcast, cantPush, wakeups, delegation }: 
       });
 
       server.registerTool("list_wakeups", {
-        description: "This task's pending wake-ups.",
+        description: "Your pending wake-ups, including ones set in your other tasks.",
       }, async (extra) => {
-        const task = await caller(extra._meta);
-        const pending = await wakeups.list(task.id);
+        await caller(extra._meta);
+        const pending = [];
+        for (const wakeup of wakeups.all()) {
+          const task = await engine.readTask(wakeup.taskId).catch(() => null);
+          if (task && resolve(task.cwd) === agent) pending.push(wakeup);
+        }
         return text(pending.length ? pending.map((w) => `${w.id}: ${whenLabel(w.at)}, ${w.note}`).join("\n") : "None.");
       });
 

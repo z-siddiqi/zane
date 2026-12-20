@@ -50,6 +50,10 @@ export function createWakeups(
     return db.query<Wakeup, [string]>("SELECT id, at, note FROM wakeups WHERE task_id = ? ORDER BY at").all(taskId);
   }
 
+  function all(): Pending[] {
+    return db.query<Pending, []>("SELECT task_id AS taskId, id, at, note FROM wakeups ORDER BY at").all();
+  }
+
   async function add(taskId: string, at: number, note: string): Promise<Wakeup> {
     const now = Date.now();
     if (!(at >= now + MIN_DELAY_MS - 1000)) throw new Error("A wake-up must be at least a minute away.");
@@ -102,7 +106,7 @@ export function createWakeups(
     "zane.wakeups.cancel": ({ taskId, id }) => cancel(taskId, id),
   } satisfies Handlers;
 
-  return { handlers, tick, list, add, cancel };
+  return { handlers, tick, list, all, add, cancel };
 }
 
 export type Wakeups = ReturnType<typeof createWakeups>;
