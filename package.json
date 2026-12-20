@@ -7,6 +7,7 @@
     "build": "bunx --bun vite build",
     "preview": "bunx --bun vite preview --port 4173",
     "deploy": "bun run build && cd services/orbit && bunx wrangler deploy && bunx wrangler d1 migrations apply zane --remote --force",
+    "deploy:site": "bunx --bun vite build site && cd site && bun --env-file=../.env x wrangler pages deploy dist --project-name getzane --branch main",
     "migrate": "cd services/orbit && bunx wrangler d1 migrations apply zane --remote --force",
     "typecheck": "bunx --bun tsc --noEmit && bunx --bun tsc --noEmit -p services/anchor/tsconfig.json && bunx --bun tsc --noEmit -p services/orbit/tsconfig.json && bunx --bun tsc --noEmit -p tests/tsconfig.json",
     "check": "plutil -lint -s services/anchor/com.zane.anchor.plist && bun run typecheck && bunx --bun svelte-check --threshold error && bun run lint && bun run build",

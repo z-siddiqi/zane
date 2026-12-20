@@ -1,0 +1,8 @@
+name = "getzane"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zane-waitlist"
+database_id = "2e68657f-ac5b-4fbd-878f-32f21072f9f9"
+migrations_dir = "migrations"
