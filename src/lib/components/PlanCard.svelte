@@ -39,7 +39,7 @@
   </details>
   {#if pending}
     <div class="actions">
-      <button type="button" {disabled} onclick={onApprove}>Approve</button>
+      <button class="button small green" type="button" {disabled} onclick={onApprove}>Approve</button>
       <span>or reply with changes</span>
     </div>
   {:else if latest}
@@ -122,17 +122,6 @@
     gap: 12px;
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-
-  button {
-    height: var(--touch);
-    padding: 0 20px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--green);
-    color: var(--on-green);
-    font-size: var(--text-base);
-    font-weight: 600;
   }
 
   .approved {

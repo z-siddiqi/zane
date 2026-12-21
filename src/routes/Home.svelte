@@ -65,7 +65,7 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
       {#if waitingElsewhere}<span class="elsewhere" role="img" aria-label="Something elsewhere is waiting on you"></span>{/if}
     </button>
-    <a class="round" href="/settings" aria-label="Settings">
+    <a class="icon-button" href="/settings" aria-label="Settings">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="17" x2="20" y2="17" /><circle cx="9" cy="7" r="2.2" /><circle cx="15" cy="17" r="2.2" /></svg>
     </a>
   </header>
@@ -73,7 +73,7 @@
   {#if socket.status === "error" || socket.status === "disconnected"}
     <p class="alert" role="alert">
       {socket.error ?? "Not connected."}
-      <button type="button" onclick={() => socket.connect(config.url)}>Reconnect</button>
+      <button class="link" type="button" onclick={() => socket.connect(config.url)}>Reconnect</button>
     </p>
   {/if}
 
@@ -204,26 +204,6 @@
     flex-shrink: 0;
     border-radius: var(--radius-full);
     background: var(--amber);
-  }
-
-  .round {
-    width: var(--touch);
-    height: var(--touch);
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-full);
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  .alert button {
-    margin-left: var(--space-sm);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font-weight: 600;
-    text-decoration: underline;
   }
 
   .tasks {

@@ -123,10 +123,10 @@
     <span class="muted truncate">{detail}</span>
   </span>
   {#if removing === id}
-    <button class="ghost" type="button" disabled={access.busy} onclick={() => (removing = null)}>Cancel</button>
-    <button class="pill" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); remove().then(() => (removing = null)); }}>{verb}</button>
+    <button class="button compact quiet" type="button" disabled={access.busy} onclick={() => (removing = null)}>Cancel</button>
+    <button class="button compact" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); remove().then(() => (removing = null)); }}>{verb}</button>
   {:else}
-    <button class="pill dark" type="button" disabled={access.busy} aria-label="{verb} {label}" onclick={() => (removing = id)}>{verb}</button>
+    <button class="button compact secondary" type="button" disabled={access.busy} aria-label="{verb} {label}" onclick={() => (removing = id)}>{verb}</button>
   {/if}
 {/snippet}
 
@@ -183,10 +183,10 @@
               {/if}
             </span>
             {#if confirmingReset}
-              <button class="ghost" type="button" disabled={resetting} onclick={() => (confirmingReset = false)}>Cancel</button>
-              <button class="pill" type="button" disabled={resetting} onclick={useReset}>{resetting ? "Resetting…" : "Reset"}</button>
+              <button class="button compact quiet" type="button" disabled={resetting} onclick={() => (confirmingReset = false)}>Cancel</button>
+              <button class="button compact" type="button" disabled={resetting} onclick={useReset}>{resetting ? "Resetting…" : "Reset"}</button>
             {:else}
-              <button class="pill" type="button" onclick={() => ((confirmingReset = true), (resetMessage = null))}>Use one</button>
+              <button class="button compact" type="button" onclick={() => ((confirmingReset = true), (resetMessage = null))}>Use one</button>
             {/if}
           </div>
         {/if}
@@ -258,9 +258,9 @@
               <span class="muted truncate">{access.canAddPasskey ? "Now create the new passkey" : "Confirm with one you have first"}</span>
             </span>
             {#if access.canAddPasskey}
-              <button class="pill" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); access.addPasskey(); }}>Create</button>
+              <button class="button compact" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); access.addPasskey(); }}>Create</button>
             {:else}
-              <button class="pill dark" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); access.confirmAddPasskey(); }}>Add</button>
+              <button class="button compact secondary" type="button" aria-busy={access.busy} onclick={(event) => { event.currentTarget.focus(); access.confirmAddPasskey(); }}>Add</button>
             {/if}
           </div>
         </div>
@@ -328,7 +328,7 @@
               type="button"
               role="radio"
               aria-checked={theme.current === option.value}
-              class={{ on: theme.current === option.value }}
+              class="button compact quiet"
               onclick={() => theme.set(option.value)}
             >{option.label}</button>
           {/each}
@@ -341,9 +341,9 @@
     <h2>Connection</h2>
     <div class="card padded">
       {#if auth.canToggleLocalMode}
-        <div class="segments wide" role="radiogroup" aria-label="Connection">
-          <button type="button" role="radio" aria-checked={!auth.isLocalMode} class={{ on: !auth.isLocalMode }} onclick={() => setMode(false)}>Through Orbit</button>
-          <button type="button" role="radio" aria-checked={auth.isLocalMode} class={{ on: auth.isLocalMode }} onclick={() => setMode(true)}>Direct to Mac</button>
+        <div class="segments" role="radiogroup" aria-label="Connection">
+          <button type="button" role="radio" aria-checked={!auth.isLocalMode} class="button compact quiet" onclick={() => setMode(false)}>Through Orbit</button>
+          <button type="button" role="radio" aria-checked={auth.isLocalMode} class="button compact quiet" onclick={() => setMode(true)}>Direct to Mac</button>
         </div>
       {/if}
       {#if auth.isLocalMode}
@@ -362,7 +362,7 @@
         <div class="status">
           <span class={["dot", { off: !connected, busy: connecting }]} aria-hidden="true"></span>
           <span class="muted truncate">{connected ? "Connected" : connecting ? "Connecting…" : "Not connected"}</span>
-          <button class="pill dark" type="button" onclick={toggleConnection}>
+          <button class="button compact secondary" type="button" onclick={toggleConnection}>
             {connected ? "Disconnect" : connecting ? "Cancel" : "Connect"}
           </button>
         </div>
@@ -550,24 +550,6 @@
     background: var(--amber);
   }
 
-  .pill {
-    flex-shrink: 0;
-    height: 36px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--text);
-    color: var(--bg);
-    font-size: var(--text-md);
-    font-weight: 600;
-  }
-
-  .pill.dark {
-    background: var(--bg);
-    color: var(--text);
-    font-weight: 500;
-  }
-
   .switch {
     position: relative;
     width: 48px;
@@ -598,35 +580,6 @@
   .switch.on span {
     background: var(--bg);
     transform: translateX(20px);
-  }
-
-  .segments {
-    display: flex;
-    flex-shrink: 0;
-    padding: 3px;
-    border-radius: var(--radius-full);
-    background: var(--bg);
-  }
-
-  .segments button {
-    height: 30px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: none;
-    color: var(--muted);
-    font-size: var(--text-md);
-    font-weight: 500;
-  }
-
-  .segments button.on {
-    background: var(--text);
-    color: var(--bg);
-  }
-
-  .segments.wide button {
-    flex: 1;
-    height: 32px;
   }
 
   .url input {

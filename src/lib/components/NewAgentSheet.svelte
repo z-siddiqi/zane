@@ -52,7 +52,7 @@
   <form onsubmit={create}>
     <div class="top">
       <h1 id="new-agent-title">New agent</h1>
-      <button class="ghost" type="button" onclick={onClose}>Cancel</button>
+      <button class="button compact quiet" type="button" onclick={onClose}>Cancel</button>
     </div>
 
     <div class="name">
@@ -67,7 +67,7 @@
       <legend>Project</legend>
       <div class="pills">
         {#each projects.list as option (option.path)}
-          <button type="button" class={{ on: option.path === projectPath }} aria-pressed={option.path === projectPath} onclick={() => (projectPath = option.path)}>
+          <button type="button" class="button compact secondary" aria-pressed={option.path === projectPath} onclick={() => (projectPath = option.path)}>
             {option.name}
           </button>
         {/each}
@@ -82,7 +82,7 @@
             {@const on = picked.includes(tool.name)}
             <button
               type="button"
-              class={["tool", { on }]}
+              class="button compact secondary tool"
               aria-pressed={on}
               onclick={() => (picked = on ? picked.filter((name) => name !== tool.name) : [...picked, tool.name])}
             >
@@ -104,7 +104,7 @@
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-    <button class="create" type="submit" disabled={saving || !project || !name.trim() || !job.trim()}>
+    <button class="button green" type="submit" disabled={saving || !project || !name.trim() || !job.trim()}>
       {saving ? "Creating…" : "Create agent"}
     </button>
   </form>
@@ -153,20 +153,7 @@
     gap: var(--space-sm);
   }
 
-  .pills button {
-    min-height: 40px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--bg);
-    color: var(--muted);
-    font-size: var(--text-md);
-    font-weight: 500;
-  }
-
-  .tool {
-    display: flex;
-    align-items: center;
+  .pills .tool {
     gap: 6px;
     padding-left: 10px;
   }
@@ -187,11 +174,6 @@
     font-size: 11px;
   }
 
-  .pills .on {
-    background: var(--text);
-    color: var(--bg);
-  }
-
   legend,
   label > span {
     color: var(--muted);
@@ -207,15 +189,5 @@
     color: var(--muted);
     font-size: var(--text-sm);
     line-height: 18px;
-  }
-
-  .create {
-    height: 48px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--green);
-    color: var(--on-green);
-    font-size: 16px;
-    font-weight: 600;
   }
 </style>

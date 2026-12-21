@@ -36,8 +36,8 @@
       <h2 id="delete-title">Delete this task?</h2>
       <p>“{taskTitle(task)}” and its history will be deleted. This can’t be undone.</p>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button class="delete" type="button" disabled={busy} onclick={remove}>{busy ? "Deleting…" : "Delete task"}</button>
-      <button class="cancel" type="button" onclick={close}>Cancel</button>
+      <button class="button danger" type="button" disabled={busy} onclick={remove}>{busy ? "Deleting…" : "Delete task"}</button>
+      <button class="button secondary" type="button" onclick={close}>Cancel</button>
     </div>
   {/if}
 </dialog>
@@ -56,24 +56,5 @@
     font-size: var(--text-base);
     line-height: 21px;
     overflow-wrap: anywhere;
-  }
-
-  button {
-    height: 48px;
-    border: 0;
-    border-radius: var(--radius-full);
-    font-size: 16px;
-  }
-
-  .delete {
-    background: var(--red);
-    color: var(--bg);
-    font-weight: 600;
-  }
-
-  .cancel {
-    background: var(--surface-2);
-    color: var(--text);
-    font-weight: 500;
   }
 </style>

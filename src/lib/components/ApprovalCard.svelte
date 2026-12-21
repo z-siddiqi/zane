@@ -34,9 +34,9 @@
     <p>{approval.description}</p>
   {/if}
   <div class="actions">
-    <button class="send" type="button" onclick={() => onAllow(false)}>Allow</button>
-    <button class="always" type="button" onclick={() => onAllow(true)}>Always</button>
-    <button class="deny" type="button" onclick={onDeny}>Deny</button>
+    <button class="button small green" type="button" onclick={() => onAllow(false)}>Allow</button>
+    <button class="button small always" type="button" onclick={() => onAllow(true)}>Always</button>
+    <button class="button small quiet" type="button" onclick={onDeny}>Deny</button>
   </div>
   <button class="stop" type="button" onclick={onStop}>Stop the task instead</button>
 </section>

@@ -13,14 +13,15 @@
   white-space: nowrap;
 }
 
-/* Pill buttons, inputs and alerts for the pages outside the app. */
+/* Pill buttons: .button with a size (.small, .compact) and a colour (.secondary, .green, .danger, .quiet). */
 .button {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  min-height: 52px;
-  padding: 0 var(--space-xl);
+  min-height: 48px;
+  padding: 0 var(--space-lg);
   border: 0;
   border-radius: var(--radius-full);
   background: var(--text);
@@ -31,16 +32,82 @@
   cursor: pointer;
 }
 
-.button.secondary {
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 500;
-}
-
 .button.small {
   min-height: var(--touch);
   padding: 0 18px;
   font-size: var(--text-base);
+}
+
+.button.compact {
+  min-height: 36px;
+  padding: 0 var(--space-md);
+  font-size: var(--text-md);
+}
+
+.icon-button {
+  flex-shrink: 0;
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* A tint rather than a surface colour, so it shows on pages, cards and sheets alike. */
+:is(.button, .icon-button).secondary {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  font-weight: 500;
+}
+
+:is(.button, .icon-button).green {
+  background: var(--green);
+  color: var(--on-green);
+}
+
+:is(.button, .icon-button).danger {
+  background: var(--red);
+  color: var(--bg);
+}
+
+:is(.button, .icon-button).quiet {
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Chips and segments: the chosen one fills in. */
+.button:is([aria-pressed="true"], [aria-checked="true"]) {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.segments {
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+}
+
+.segments .button {
+  flex: 1;
+}
+
+/* A text button inside a sentence. */
+.link {
+  padding: 0 var(--space-xs);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
 }
 
 .field {
@@ -169,17 +236,6 @@ svg.icon {
   color: var(--red);
 }
 
-/* A text button beside a sheet's title or a row's control. */
-.ghost {
-  flex-shrink: 0;
-  height: 36px;
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: var(--text-md);
-}
-
 dialog :is(h1, h2) {
   margin: 0;
   font-size: var(--text-xl);
@@ -265,23 +321,11 @@ dialog :is(h1, h2) {
   gap: var(--space-sm);
 }
 
-.ask .actions button {
+.ask .actions .button {
   flex: 1;
-  height: var(--touch);
-  border: 0;
-  border-radius: var(--radius-full);
-  font-size: var(--text-base);
-  font-weight: 500;
 }
 
-.ask .send {
-  background: var(--green);
-  color: var(--on-green);
-  font-weight: 600;
-}
-
-.ask .deny {
-  background: transparent;
+.ask .button.quiet {
   color: var(--amber-text);
 }
 

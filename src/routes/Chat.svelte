@@ -169,7 +169,7 @@
       {#if owner?.agent}<AgentGlyph name={agent} size={40} />{:else}<FolderIcon size={40} />{/if}
     {/snippet}
     {#snippet trailing()}
-      <button class="bin" type="button" aria-label="Delete task" disabled={!task} onclick={confirmDelete}>
+      <button class="icon-button bin" type="button" aria-label="Delete task" disabled={!task} onclick={confirmDelete}>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 20 7" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
       </button>
     {/snippet}
@@ -177,7 +177,7 @@
 
   <div class="transcript" {@attach autoscroll}>
     {#if view?.olderCursor}
-      <button class="quiet" type="button" disabled={loadingOlder} onclick={older}>
+      <button class="link" type="button" disabled={loadingOlder} onclick={older}>
         {loadingOlder ? "Loading…" : "Load earlier"}
       </button>
     {/if}
@@ -185,7 +185,7 @@
     {#if delegations.from}
       <p class="wakeup">
         From {delegations.from.agent} ·
-        <button class="quiet" type="button" onclick={() => openTask(delegations.from!.taskId)}>Open</button>
+        <button class="link" type="button" onclick={() => openTask(delegations.from!.taskId)}>Open</button>
       </p>
     {/if}
 
@@ -193,7 +193,7 @@
       <p class="empty">
         {#if tasks.error}
           Couldn't load this task: {tasks.error}
-          <button class="quiet" type="button" onclick={() => tasks.open(taskId)}>Retry</button>
+          <button class="link" type="button" onclick={() => tasks.open(taskId)}>Retry</button>
         {:else}
           {view ? "No messages yet." : "Loading…"}
         {/if}
@@ -233,7 +233,7 @@
       <div class="wakeup">
         <p>
           Continues {whenLabel(wakeup.at)} ·
-          <button class="quiet" type="button" onclick={() => attempt(socket.request("zane.wakeups.cancel", { taskId, id: wakeup.id }), "Couldn't cancel.")}>Cancel</button>
+          <button class="link" type="button" onclick={() => attempt(socket.request("zane.wakeups.cancel", { taskId, id: wakeup.id }), "Couldn't cancel.")}>Cancel</button>
         </p>
         <p class="note">{wakeup.note}</p>
       </div>
@@ -244,7 +244,7 @@
         <span class="shimmer" aria-hidden="true">●</span>
         <span>
           {delegated.agent} {delegated.state === "waiting" ? "needs you" : "is working"} ·
-          <button class="quiet" type="button" onclick={() => openTask(delegated.taskId)}>Open</button>
+          <button class="link" type="button" onclick={() => openTask(delegated.taskId)}>Open</button>
         </span>
       </p>
     {/each}
@@ -273,7 +273,7 @@
       <p class="failed" role="alert">
         {error ?? (socket.status === "reconnecting" ? "Reconnecting…" : socket.error)}
         {#if socket.status === "error"}
-          <button class="quiet" type="button" onclick={() => socket.connect(config.url)}>Retry</button>
+          <button class="link" type="button" onclick={() => socket.connect(config.url)}>Retry</button>
         {/if}
       </p>
     {/if}
@@ -356,30 +356,12 @@
   }
 
   .bin {
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--surface);
     color: var(--muted);
   }
 
   .bin svg {
     width: 18px;
     height: 18px;
-  }
-
-  .quiet {
-    padding: 0 var(--space-xs);
-    border: 0;
-    background: none;
-    color: inherit;
-    font-size: inherit;
-    font-weight: 600;
-    text-decoration: underline;
   }
 
   .shimmer {

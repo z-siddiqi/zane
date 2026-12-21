@@ -51,7 +51,7 @@
         {/each}
       </section>
       {#if folderError}<p class="error">{folderError}</p>{/if}
-      <button class="other" type="button" onclick={() => folder && pickFolder(folder.current)}>Use this folder</button>
+      <button class="button small secondary" type="button" onclick={() => folder && pickFolder(folder.current)}>Use this folder</button>
     {:else}
       {#each projects.list as project (project.path)}
         <section aria-label={project.name}>
@@ -68,7 +68,7 @@
         </section>
       {/each}
       {#if folderError}<p class="error">{folderError}</p>{/if}
-      <button class="other" type="button" onclick={() => browse()}>Another folder…</button>
+      <button class="button small secondary" type="button" onclick={() => browse()}>Another folder…</button>
     {/if}
   </div>
 </dialog>
@@ -102,14 +102,5 @@
     white-space: nowrap;
     direction: rtl;
     text-align: left;
-  }
-
-  .other {
-    height: 44px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--bg);
-    color: var(--text);
-    font-size: var(--text-md);
   }
 </style>

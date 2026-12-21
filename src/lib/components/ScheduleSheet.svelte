@@ -80,11 +80,11 @@
     <div class="top">
       <h1 id="schedule-title">{schedule ? "Schedule" : "New schedule"}</h1>
       {#if schedule}
-        <button class="run" type="button" disabled={busy} onclick={() => act(() => socket.request("zane.schedules.run", { path, id: schedule.id }), "Couldn't start a run.")}>
+        <button class="button compact secondary run" type="button" disabled={busy} onclick={() => act(() => socket.request("zane.schedules.run", { path, id: schedule.id }), "Couldn't start a run.")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20" /></svg>Run now
         </button>
       {:else}
-        <button class="ghost" type="button" onclick={onClose}>Cancel</button>
+        <button class="button compact quiet" type="button" onclick={onClose}>Cancel</button>
       {/if}
     </div>
 
@@ -100,15 +100,15 @@
 
     <fieldset>
       <legend>Repeat</legend>
-      <div class="kinds">
+      <div class="segments">
         {#each KINDS as option (option.type)}
-          <button type="button" class={{ on: kind === option.type }} aria-pressed={kind === option.type} onclick={() => (kind = option.type)}>{option.name}</button>
+          <button type="button" class="button compact quiet" aria-pressed={kind === option.type} onclick={() => (kind = option.type)}>{option.name}</button>
         {/each}
       </div>
       {#if kind === "weekly"}
         <div class="days">
           {#each WEEKDAYS as day (day)}
-            <button type="button" class={{ on: days.includes(day) }} aria-pressed={days.includes(day)} aria-label={DAY_NAMES[day]} onclick={() => toggle(day)}>{DAY_LETTERS[day]}</button>
+            <button type="button" class="button compact secondary" aria-pressed={days.includes(day)} aria-label={DAY_NAMES[day]} onclick={() => toggle(day)}>{DAY_LETTERS[day]}</button>
           {/each}
         </div>
       {/if}
@@ -132,10 +132,10 @@
 
     <div class="actions">
       {#if schedule}
-        <button class="delete" type="button" disabled={busy} onclick={() => act(() => socket.request("zane.schedules.delete", { path, id: schedule.id }), "Couldn't delete the schedule.")}>Delete</button>
-        <button class="pause" type="button" disabled={!ready} onclick={() => save(!schedule.paused)}>{schedule.paused ? "Resume" : "Pause"}</button>
+        <button class="button quiet delete" type="button" disabled={busy} onclick={() => act(() => socket.request("zane.schedules.delete", { path, id: schedule.id }), "Couldn't delete the schedule.")}>Delete</button>
+        <button class="button secondary" type="button" disabled={!ready} onclick={() => save(!schedule.paused)}>{schedule.paused ? "Resume" : "Pause"}</button>
       {/if}
-      <button class="save" type="submit" disabled={!ready}>Save</button>
+      <button class="button green save" type="submit" disabled={!ready}>Save</button>
     </div>
   </form>
 </dialog>
@@ -153,20 +153,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-  }
-
-  .run {
-    height: 34px;
-    padding: 0 14px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: 500;
   }
 
   .run svg {
@@ -201,49 +187,14 @@
     padding-bottom: 8px;
   }
 
-  .kinds {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
-    padding: 4px;
-    border-radius: var(--radius-lg);
-    background: var(--bg);
-  }
-
-  .kinds button {
-    height: 36px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--text-md);
-    font-weight: 500;
-  }
-
-  .kinds .on {
-    background: var(--surface-2);
-    color: var(--text);
-  }
-
   .days {
     display: flex;
     gap: 4px;
   }
 
-  .days button {
+  .days .button {
     flex: 1;
-    height: 38px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--bg);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .days .on {
-    background: var(--text);
-    color: var(--bg);
+    padding: 0;
   }
 
   .row {
@@ -288,29 +239,11 @@
     gap: var(--space-sm);
   }
 
-  .actions button {
-    height: 48px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: var(--radius-full);
-    font-size: var(--text-base);
-    font-weight: 500;
-  }
-
-  .delete {
-    background: none;
+  .actions .delete {
     color: var(--red);
-  }
-
-  .pause {
-    background: var(--surface-2);
-    color: var(--text);
   }
 
   .save {
     flex: 1;
-    background: var(--green);
-    color: var(--on-green);
-    font-weight: 600;
   }
 </style>

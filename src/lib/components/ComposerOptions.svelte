@@ -35,7 +35,7 @@
     <legend>{title}</legend>
     <div class="segments">
       {#each options as option (option.value)}
-        <button type="button" class={{ on: option.value === value }} aria-pressed={option.value === value} onclick={() => pick(option.value)}>
+        <button type="button" class="button compact quiet" aria-pressed={option.value === value} onclick={() => pick(option.value)}>
           {option.label}
         </button>
       {/each}
@@ -50,7 +50,7 @@
         <legend>Model</legend>
         <div class="models">
           {#each models as option (option.value)}
-            <button type="button" class={{ on: option.value === settings.model }} aria-pressed={option.value === settings.model} onclick={() => onChange({ model: option.value })}>
+            <button type="button" class="button compact secondary" aria-pressed={option.value === settings.model} onclick={() => onChange({ model: option.value })}>
               {option.label}
             </button>
           {/each}
@@ -66,7 +66,7 @@
     {/if}
     {@render choice("Mode", modes, settings.mode, (mode) => onChange({ mode }))}
     {@render choice("Access", access, settings.sandbox, (sandbox) => onChange({ sandbox }))}
-    <button type="button" class="done" onclick={onClose}>Done</button>
+    <button type="button" class="button small" onclick={onClose}>Done</button>
   </div>
 </dialog>
 
@@ -92,49 +92,9 @@
     font-weight: 500;
   }
 
-  .segments {
-    display: flex;
-    gap: var(--space-xs);
-    padding: var(--space-xs);
-    border-radius: var(--radius-full);
-    background: var(--bg);
-  }
-
   .models {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm);
-  }
-
-  button {
-    min-height: 36px;
-    padding: 0 var(--space-md);
-    border: 0;
-    border-radius: var(--radius-full);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--text-md);
-  }
-
-  .segments button {
-    flex: 1;
-  }
-
-  .models button {
-    background: var(--bg);
-  }
-
-  button.on {
-    background: var(--surface-2);
-    color: var(--text);
-    font-weight: 500;
-  }
-
-  .done {
-    min-height: var(--touch);
-    background: var(--text);
-    color: var(--bg);
-    font-size: var(--text-base);
-    font-weight: 600;
   }
 </style>

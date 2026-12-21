@@ -106,9 +106,9 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="actions">
     {#if input.kind !== "unsupported"}
-      <button class="send" type="submit" disabled={!complete || busy}>{input.kind === "link" ? "Continue" : "Send answer"}</button>
+      <button class="button small green" type="submit" disabled={!complete || busy}>{input.kind === "link" ? "Continue" : "Send answer"}</button>
     {/if}
-    <button class="deny" type="button" disabled={busy} onclick={() => send({ decision: "deny" })}>Decline</button>
+    <button class="button small quiet" type="button" disabled={busy} onclick={() => send({ decision: "deny" })}>Decline</button>
   </div>
   <button class="stop" type="button" disabled={busy} onclick={() => send({ decision: "stop" })}>Cancel the request</button>
 </form>

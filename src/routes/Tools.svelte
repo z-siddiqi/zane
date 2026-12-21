@@ -71,11 +71,11 @@
       <span class="muted truncate">{tool.description}</span>
     </span>
     {#if !tool.installed}
-      <button class="add" type="button" disabled={!!adding || socket.status !== "connected"} onclick={() => add(tool)}>
+      <button class="button compact" type="button" disabled={!!adding || socket.status !== "connected"} onclick={() => add(tool)}>
         {adding === tool.name ? "Adding…" : "Add"}
       </button>
     {:else if tool.signInUrl}
-      <a class="sign-in" href={tool.signInUrl} target="_blank" rel="noopener">Sign in</a>
+      <a class="button compact sign-in" href={tool.signInUrl} target="_blank" rel="noopener">Sign in</a>
     {:else if tool.ready}
       <span class="ready">Ready</span>
     {:else if tool.signInCommand}
@@ -261,25 +261,6 @@
     flex-shrink: 0;
     color: var(--green);
     font-size: var(--text-sm);
-  }
-
-  .add,
-  .sign-in {
-    flex-shrink: 0;
-    height: 36px;
-    display: flex;
-    align-items: center;
-    padding: 0 16px;
-    border: 0;
-    border-radius: var(--radius-full);
-    font-size: var(--text-md);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .add {
-    background: var(--text);
-    color: var(--bg);
   }
 
   .sign-in {

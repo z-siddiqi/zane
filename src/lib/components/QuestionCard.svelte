@@ -51,7 +51,7 @@
     </fieldset>
   {/each}
   <div class="actions">
-    <button class="send" type="submit" disabled={!complete}>Send answer</button>
+    <button class="button small green" type="submit" disabled={!complete}>Send answer</button>
   </div>
 </form>
 
