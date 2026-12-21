@@ -1,13 +1,7 @@
-<script lang="ts" module>
-  /** Closes whichever row is open, so only one shows its Delete at a time. */
-  let closeOpen: (() => void) | null = null;
-</script>
-
 <script lang="ts">
   import type { Snippet } from "svelte";
 
   interface Props {
-    /** Names the row for the Delete button, e.g. the task's title. */
     label: string;
     onDelete: () => void;
     children: Snippet;
@@ -16,75 +10,93 @@
   const { label, onDelete, children }: Props = $props();
 
   const WIDTH = 92;
-  /** How far a finger moves before the row decides it's a swipe or a scroll. */
   const SLOP = 8;
 
+  let row: HTMLElement;
   let offset = $state(0);
   let dragging = $state(false);
   let start: { x: number; y: number; from: number } | null = null;
-  let swiping = false;
-  /** Swallows the click a drag ends with, so it doesn't open the task. */
-  let justSwiped = false;
+  let swallowClick = false;
 
-  function settle(open: boolean) {
-    offset = open ? -WIDTH : 0;
-    if (open) {
-      if (closeOpen !== close) closeOpen?.();
-      closeOpen = close;
-    } else if (closeOpen === close) {
-      closeOpen = null;
-    }
-  }
+  const open = $derived(offset === -WIDTH);
+  const slide = (x: number) => (offset = Math.min(0, Math.max(-WIDTH, x)));
+  const snap = () => (offset = offset < -WIDTH / 2 ? -WIDTH : 0);
 
-  function close() {
-    settle(false);
-  }
+  // Pressing, scrolling or tabbing anywhere else closes an open row.
+  $effect(() => {
+    if (!open) return;
+    const events = ["pointerdown", "wheel", "focusin"];
+    const close = (event: Event) => {
+      if (!row.contains(event.target as Node)) offset = 0;
+    };
+    for (const type of events) document.addEventListener(type, close);
+    return () => {
+      for (const type of events) document.removeEventListener(type, close);
+    };
+  });
 
   function down(event: PointerEvent) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.button !== 0) return;
     start = { x: event.clientX, y: event.clientY, from: offset };
-    swiping = false;
+    swallowClick = false;
   }
 
   function move(event: PointerEvent) {
     if (!start) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (!swiping) {
-      if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
-      // Mostly vertical: it's a scroll, leave it to the browser.
+    if (!dragging) {
+      if (Math.hypot(dx, dy) < SLOP) return;
       if (Math.abs(dy) >= Math.abs(dx)) {
         start = null;
         return;
       }
-      swiping = true;
       dragging = true;
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     }
-    offset = Math.min(0, Math.max(-WIDTH, start.from + dx));
+    slide(start.from + dx);
   }
 
   function up() {
-    if (swiping) {
-      justSwiped = true;
-      settle(offset < -WIDTH / 2);
+    if (dragging) {
+      swallowClick = true;
+      snap();
     }
     start = null;
-    swiping = false;
     dragging = false;
   }
 
+  // A drag ends in a click, and a click on an open row only closes it.
   function click(event: MouseEvent) {
-    if (justSwiped || offset !== 0) {
+    if (!swallowClick && offset === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!swallowClick) offset = 0;
+  }
+
+  // Trackpad swipes. Not passive, so the browser doesn't also go back a page.
+  function trackpad(node: HTMLElement) {
+    let timer: ReturnType<typeof setTimeout>;
+    const wheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
       event.preventDefault();
-      event.stopPropagation();
-      if (!justSwiped) close();
-    }
-    justSwiped = false;
+      dragging = true;
+      slide(offset - event.deltaX);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        dragging = false;
+        snap();
+      }, 120);
+    };
+    node.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      clearTimeout(timer);
+      node.removeEventListener("wheel", wheel);
+    };
   }
 </script>
 
-<div class="swipe">
+<div class="swipe" bind:this={row}>
   <div
     class={["content", { dragging }]}
     style:transform="translateX({offset}px)"
@@ -94,10 +106,22 @@
     onpointerup={up}
     onpointercancel={up}
     onclickcapture={click}
+    ondragstart={(event) => event.preventDefault()}
+    {@attach trackpad}
   >
     {@render children()}
   </div>
-  <button class="delete" type="button" aria-label="Delete {label}" onfocus={() => settle(true)} onclick={() => { close(); onDelete(); }}>
+  <button
+    class="delete"
+    type="button"
+    style:width="{WIDTH}px"
+    aria-label="Delete {label}"
+    onfocus={() => (offset = -WIDTH)}
+    onclick={() => {
+      offset = 0;
+      onDelete();
+    }}
+  >
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 20 7" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
     Delete
   </button>
@@ -107,7 +131,7 @@
   .swipe {
     position: relative;
     overflow: hidden;
-    /* Keeps the content's z-index inside the row, so rows never paint over the sticky composer. */
+    /* Keeps rows from painting over the sticky composer. */
     isolation: isolate;
   }
 
@@ -116,7 +140,6 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: 92px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -133,8 +156,9 @@
     position: relative;
     z-index: 1;
     background: var(--bg);
-    /* Vertical drags scroll the page; sideways ones are ours. */
     touch-action: pan-y;
+    -webkit-user-select: none;
+    user-select: none;
     transition: transform 180ms ease;
   }
 
