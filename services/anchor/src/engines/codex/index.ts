@@ -88,7 +88,6 @@ export class CodexEngine implements Engine {
       ...(options.model ? { model: options.model } : {}),
       ...(spec.instructions ? { developerInstructions: spec.instructions } : {}),
       ...(options.serviceTier !== "default" ? { serviceTier: options.serviceTier } : {}),
-      ...(options.personality !== "default" ? { personality: options.personality } : {}),
       config: await agentConfig(spec),
     });
     const thread = isRecord(started.thread) ? started.thread : {};
@@ -146,7 +145,6 @@ export class CodexEngine implements Engine {
       supportedReasoningEfforts: list(model.supportedReasoningEfforts).map((effort) => str(effort.reasoningEffort)).filter(Boolean),
       defaultReasoningEffort: str(model.defaultReasoningEffort) || undefined,
       serviceTiers: list(model.serviceTiers).map((tier) => ({ id: str(tier.id), name: str(tier.name) || str(tier.id), description: str(tier.description) || undefined })),
-      supportsPersonality: model.supportsPersonality === true,
       isDefault: model.isDefault === true,
     }));
   }
@@ -312,10 +310,6 @@ export class CodexEngine implements Engine {
    * (dynamic tools, sign-in, attestation) belongs to the client that set them up.
    */
   #request(method: string, rpcId: string | number, params: Json, taskId: string): void {
-    if (method === "currentTime/read") {
-      respondToAppServer(rpcId, { currentTimeAt: Math.floor(Date.now() / 1000) });
-      return;
-    }
     const request = requestFrom(method, rpcId, params);
     if (!request || !taskId) return;
     this.#pending.set(request.id, { taskId, rpcId, method, params });
@@ -360,7 +354,6 @@ export class CodexEngine implements Engine {
       ...(options.model ? { model: options.model } : {}),
       effort: options.reasoningEffort,
       serviceTier: options.serviceTier === "default" ? null : options.serviceTier,
-      ...(options.personality !== "default" ? { personality: options.personality } : {}),
       sandboxPolicy: { type: SANDBOX[options.sandbox], networkAccess: options.network },
       ...(options.model ? { collaborationMode: await this.#collaborationMode(options) } : {}),
     };
@@ -456,7 +449,6 @@ function optionsFrom(response: Json, fallback: TaskOptions = DEFAULT_OPTIONS): T
     model: str(response.model) || fallback.model,
     reasoningEffort: str(response.reasoningEffort) || fallback.reasoningEffort,
     serviceTier: str(response.serviceTier) || fallback.serviceTier,
-    personality: fallback.personality,
     sandbox: sandbox ? (/read/i.test(sandbox) ? "read-only" : "workspace-write") : fallback.sandbox,
     mode: mode === "plan" ? "plan" : fallback.mode,
   };

@@ -14,17 +14,17 @@ test("suggest skills at the start and replace only the file query at the cursor"
 test("replies preserve inherited options until a model switch requires a reset", () => {
   const base = {
     ...DEFAULT_OPTIONS, model: "old", reasoningEffort: "high", serviceTier: "priority",
-    personality: "friendly", sandbox: "read-only",
+    sandbox: "read-only",
   } as const;
   const model = {
     value: "old", label: "Old", supportedReasoningEfforts: ["medium"], serviceTiers: [],
-    supportsPersonality: false, isDefault: false,
+    isDefault: false,
   };
   const models = [model, { ...model, value: "new", label: "New" }];
 
   expect(replyOptions(base, {}, models)).toEqual({});
   expect(replyOptions(base, { mode: "plan" }, models)).toEqual({ mode: "plan" });
   expect(replyOptions(base, { model: "new" }, models)).toEqual({
-    model: "new", reasoningEffort: "medium", serviceTier: "default", personality: "default",
+    model: "new", reasoningEffort: "medium", serviceTier: "default",
   });
 });

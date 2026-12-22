@@ -1,16 +1,9 @@
-import { DEFAULT_OPTIONS, type ModelOption, type Personality, type ReasoningEffort, type TaskOptions } from "../../shared/api";
+import { DEFAULT_OPTIONS, type ModelOption, type ReasoningEffort, type TaskOptions } from "../../shared/api";
 
 export interface RuntimeOption<T extends string = string> {
   value: T;
   label: string;
 }
-
-export const PERSONALITY_OPTIONS: RuntimeOption<Personality>[] = [
-  { value: "default", label: "Default" },
-  { value: "none", label: "None" },
-  { value: "friendly", label: "Friendly" },
-  { value: "pragmatic", label: "Pragmatic" },
-];
 
 const FALLBACK_REASONING_EFFORTS: ReasoningEffort[] = ["low", "medium", "high"];
 
@@ -61,7 +54,6 @@ function normalizeSettings(settings: TaskOptions, model: ModelOption | null): Ta
         ? model.defaultReasoningEffort
         : efforts[0],
     serviceTier: tiers.has(settings.serviceTier) ? settings.serviceTier : DEFAULT_OPTIONS.serviceTier,
-    personality: model.supportsPersonality ? settings.personality : DEFAULT_OPTIONS.personality,
   };
 }
 

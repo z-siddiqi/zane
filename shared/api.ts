@@ -125,13 +125,11 @@ export interface TaskSummary {
 
 /** The model decides which efforts it offers. */
 export type ReasoningEffort = string;
-export type Personality = "default" | "friendly" | "pragmatic" | "none";
 
 export interface TaskOptions {
   model: string;
   reasoningEffort: ReasoningEffort;
   serviceTier: string;
-  personality: Personality;
   /** Full access is never allowed: every task can at most write inside its folder. */
   sandbox: "read-only" | "workspace-write";
   mode: "code" | "plan";
@@ -141,7 +139,6 @@ export const DEFAULT_OPTIONS: TaskOptions = {
   model: "",
   reasoningEffort: "medium",
   serviceTier: "default",
-  personality: "default",
   sandbox: "workspace-write",
   mode: "code",
 };
@@ -252,7 +249,6 @@ export interface ModelOption {
   supportedReasoningEfforts: ReasoningEffort[];
   defaultReasoningEffort?: ReasoningEffort;
   serviceTiers: ServiceTier[];
-  supportsPersonality: boolean;
   isDefault: boolean;
 }
 

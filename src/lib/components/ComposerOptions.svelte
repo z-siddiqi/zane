@@ -1,7 +1,6 @@
 <script lang="ts">
   import { sheet } from "../sheet";
   import {
-    PERSONALITY_OPTIONS,
     reasoningOptionsForModel,
     serviceTierOptionsForModel,
     type RuntimeOption,
@@ -60,9 +59,6 @@
     {@render choice("Effort", reasoningOptionsForModel(model), settings.reasoningEffort, (reasoningEffort) => onChange({ reasoningEffort }))}
     {#if tiers.length > 1}
       {@render choice("Speed", tiers, settings.serviceTier, (serviceTier) => onChange({ serviceTier }))}
-    {/if}
-    {#if model?.supportsPersonality}
-      {@render choice("Personality", PERSONALITY_OPTIONS, settings.personality, (personality) => onChange({ personality }))}
     {/if}
     {@render choice("Mode", modes, settings.mode, (mode) => onChange({ mode }))}
     {@render choice("Access", access, settings.sandbox, (sandbox) => onChange({ sandbox }))}

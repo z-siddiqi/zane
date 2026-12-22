@@ -15,7 +15,6 @@ const options = z.object({
   model: z.string(),
   reasoningEffort: text,
   serviceTier: text,
-  personality: z.enum(["default", "friendly", "pragmatic", "none"]),
   sandbox: z.enum(["read-only", "workspace-write"]),
   mode: z.enum(["code", "plan"]),
 }).partial();
