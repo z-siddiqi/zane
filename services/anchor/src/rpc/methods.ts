@@ -34,7 +34,6 @@ export const methods = {
     answer: z.union([
       z.object({ decision: z.enum(["allow", "allowAlways", "deny", "stop"]) }),
       z.object({ fields: z.record(z.string(), z.array(z.string())) }),
-      z.object({ answers: z.record(z.string(), z.array(z.string())) }),
     ]),
   }),
   "zane.task.skills": taskId,

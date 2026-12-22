@@ -10,12 +10,14 @@ import {
   type TaskOptions,
   type TaskSummary,
 } from "../../../../../shared/api";
-import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
+import { isRecord, list, str, type JsonObject as Json } from "../../../../../shared/json";
 import { onAppServerMessage, requestAppServer, respondToAppServer } from "../../app-server";
-import type { AgentAccess, Engine, TaskEvent, TaskPage, TaskSpec, TurnOptions } from "../../engine";
+import type { AgentAccess, Engine, TaskEvent, TaskPage, TaskSpec, TurnInput, TurnOptions } from "../../engine";
 import { INTERNET } from "../../rpc/projects";
 import { listTools } from "../../rpc/tools";
-import { answerResult, errorNotice, list, messageFromItem, requestFrom, str, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
+import { errorNotice, messageFromItem, turnFromSnapshot, turnOutcome, turnStatus } from "./items";
+import { asyncAnswer } from "./questions";
+import { answerResult, requestFrom } from "./requests";
 
 const PAGE_SIZE = 20;
 const SANDBOX = { "read-only": "readOnly", "workspace-write": "workspaceWrite" } as const;
@@ -96,9 +98,10 @@ export class CodexEngine implements Engine {
     return { task, options: optionsFrom(started, options) };
   }
 
-  async send(taskId: string, input: { text: string; images: string[]; clientId: string }, options: TurnOptions): Promise<void> {
+  async send(taskId: string, input: TurnInput, options: TurnOptions): Promise<void> {
+    const text = input.answers ? asyncAnswer(input.answers.form, input.answers.fields) : input.text;
     const content = [
-      ...(input.text ? [{ type: "text", text: input.text, text_elements: [] }] : []),
+      ...(text ? [{ type: "text", text, text_elements: [] }] : []),
       ...input.images.map((path) => ({ type: "localImage", path })),
     ];
     const running = this.#running.get(taskId);

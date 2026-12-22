@@ -100,17 +100,16 @@ function formField(name: string, prop: z.infer<typeof property>, required: boole
 
 /** What a pending tool request asks for. Anything Zane can't show safely is `unsupported`. */
 export function toolInput(params: Json): ToolInput {
-  const request = isRecord(params.request) ? params.request : params;
   const tool = typeof params.serverName === "string" ? params.serverName : "Tool";
-  const message = typeof request.message === "string" ? request.message : "Input requested";
+  const message = typeof params.message === "string" ? params.message : "Input requested";
 
-  if (request.mode === "url" && typeof request.url === "string" && URL.canParse(request.url)) {
-    const url = new URL(request.url);
+  if (params.mode === "url" && typeof params.url === "string" && URL.canParse(params.url)) {
+    const url = new URL(params.url);
     if (url.protocol === "https:" && !url.username && !url.password) return { tool, message, kind: "link", url: url.href };
   }
 
-  const raw = request.requestedSchema;
-  const parsed = FORM_MODES.includes(request.mode as string | undefined) && isRecord(raw) && isRecord(raw.properties) &&
+  const raw = params.requestedSchema;
+  const parsed = FORM_MODES.includes(params.mode as string | undefined) && isRecord(raw) && isRecord(raw.properties) &&
     !Object.hasOwn(raw.properties, "__proto__") ? formSchema.safeParse(raw) : null;
   if (!parsed?.success) return { tool, message, kind: "unsupported" };
 
@@ -160,7 +159,7 @@ function readField(field: FormField, values: string[]): Json[string] {
 }
 
 /** The reply Codex expects for `answer` to a tool request. */
-export function toolResponse(params: Json, answer: Answer): Json {
+export function toolAnswer(params: Json, answer: Answer): Json {
   if ("decision" in answer && (answer.decision === "deny" || answer.decision === "stop")) {
     return { action: answer.decision === "stop" ? "cancel" : "decline", content: null, _meta: null };
   }

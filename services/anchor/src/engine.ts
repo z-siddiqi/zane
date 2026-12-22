@@ -1,4 +1,4 @@
-import type { AccountView, Answer, Message, MessageKind, ModelOption, Request, Role, Skill, TaskOptions, TaskSummary } from "../../../shared/api";
+import type { AccountView, Answer, Form, Message, MessageKind, ModelOption, Request, Role, Skill, TaskOptions, TaskSummary } from "../../../shared/api";
 
 /**
  * What Anchor needs from an agent server. tasks.ts keeps every task's state and enforces Zane's
@@ -45,6 +45,18 @@ export interface ZaneServer {
 /** What an agent's folder decides about its tasks. */
 export type AgentAccess = Pick<TaskSpec, "tools" | "zane">;
 
+export interface TurnInput {
+  text: string;
+  images: string[];
+  clientId: string;
+  answers?: FormAnswers;
+}
+
+export interface FormAnswers {
+  form: Form;
+  fields: Record<string, string[]>;
+}
+
 /** A turn's options, plus what only the task's folder decides. */
 export type TurnOptions = TaskOptions & { network: boolean };
 
@@ -75,7 +87,7 @@ export interface Engine {
   olderTurns(taskId: string, cursor: string): Promise<TaskPage>;
   startTask(spec: TaskSpec): Promise<{ task: TaskSummary; options: TaskOptions }>;
   /** Starts or steers a turn. The recorded message echoes `clientId` to replace the sending copy. */
-  send(taskId: string, input: { text: string; images: string[]; clientId: string }, options: TurnOptions): Promise<void>;
+  send(taskId: string, input: TurnInput, options: TurnOptions): Promise<void>;
   stop(taskId: string): Promise<void>;
   /** Deletes the task and its history for good. */
   delete(taskId: string): Promise<void>;

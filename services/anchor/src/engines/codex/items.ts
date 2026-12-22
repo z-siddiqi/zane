@@ -1,9 +1,9 @@
-import { isRecord, type JsonObject as Json } from "../../../../../shared/json";
-import type { Answer, Message, Request, Subagent } from "../../../../../shared/api";
+import { isRecord, list, str, type JsonObject as Json } from "../../../../../shared/json";
+import type { Message, Subagent } from "../../../../../shared/api";
 import type { TurnSnapshot, TurnStatus } from "../../engine";
-import { toolInput, toolResponse } from "./elicitation";
+import { asyncForm, readAsyncAnswer } from "./questions";
 
-// Codex's items, requests and answers in Zane's terms. Pure functions, so they're easy to test.
+// Codex's items in Zane's terms. Pure functions, so they're easy to test.
 
 /** Codex's words for how a subagent is doing, from its activity and its agents' states. */
 const AGENT_STATES: Record<string, Subagent["state"]> = {
@@ -23,11 +23,12 @@ export function messageFromItem(item: Json): Message | null {
       const content = Array.isArray(item.content) ? item.content : [];
       const text = content.map((part) => isRecord(part) && part.type === "text" ? str(part.text) : "").join("");
       // The phone's own id, so Codex's copy replaces the "sending" bubble in place.
-      return withImages({ id: str(item.clientId) || id, role: "user", text }, imagesFromInput(content));
+      return withImages({ id: str(item.clientId) || id, role: "user", text: readAsyncAnswer(text) }, imagesFromInput(content));
     }
     case "agentMessage": {
       const text = stripPlanTags(str(item.text)).trim();
-      return text ? { id, role: "assistant", text } : null;
+      const question = asyncForm(item);
+      return text ? { id, role: "assistant", text, ...(question ? { question } : {}) } : null;
     }
     case "reasoning": {
       // Summaries are what streams, joined the way summaryPartAdded separates them.
@@ -196,85 +197,14 @@ export function turnStatus(value: unknown): TurnStatus | null {
   }
 }
 
-// Requests
-
-/** A Codex request the user must answer, or null if it isn't one. */
-export function requestFrom(method: string, rpcId: string | number, params: Json): Request | null {
-  const id = `request-${str(params.approvalId) || str(params.itemId) || str(params.callId) || String(rpcId)}`;
-  const messageId = str(params.itemId) || undefined;
-  if (method === "item/tool/requestUserInput") {
-    return { id, messageId, questions: Array.isArray(params.questions) ? params.questions as Request["questions"] : [] };
-  }
-  if (method === "mcpServer/elicitation/request") {
-    return { id, messageId, input: toolInput(params) };
-  }
-  const type = approvalType(method);
-  if (!type) return null;
-  const nested = isRecord(params.request) ? params.request : null;
-  return {
-    id,
-    messageId,
-    approval: {
-      type,
-      description: str(params.reason) || str(nested?.message) || DESCRIPTIONS[type],
-      command: commandText(params.command),
-      cwd: str(params.cwd) || undefined,
-      grantRoot: str(params.grantRoot) || undefined,
-      toolName: str(params.serverName) || undefined,
-    },
-  };
-}
-
-function approvalType(method: string): NonNullable<Request["approval"]>["type"] | null {
-  if (!method.endsWith("/requestApproval")) return null;
-  if (method.includes("fileChange")) return "file";
-  if (method.includes("commandExecution")) return "command";
-  if (method.includes("permissions")) return "permissions";
-  if (method.includes("mcpToolCall")) return "mcp";
-  return "other";
-}
-
-const DESCRIPTIONS = {
-  file: "File change requires approval",
-  command: "Command execution requires approval",
-  permissions: "Additional permissions required",
-  mcp: "MCP tool call requires approval",
-  other: "Action requires approval",
-};
-
-/** What a person would have typed, not Codex's `zsh -lc '…'` wrapper. */
-function commandText(command: unknown): string | undefined {
-  if (Array.isArray(command)) {
-    return (command.length === 3 && /-l?c$/.test(String(command[1])) ? String(command[2]) : command.map(String).join(" ")) || undefined;
-  }
-  return unwrapShell(str(command)) || undefined;
-}
+// Helpers
 
 /** What a person would have typed: no `zsh -lc '…'` wrapper, no leading `cd dir &&`. */
-function unwrapShell(command: string): string {
+export function unwrapShell(command: string): string {
   const wrapped = command.match(/^(?:\/\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/);
   const inner = wrapped ? wrapped[2] : command;
   return inner.replace(/^cd\s+\S+\s*&&\s*/, "").trim();
 }
-
-/** The reply Codex expects for `answer` to a request made with `method`. */
-export function answerResult(method: string, params: Json, answer: Answer): Json {
-  if (method === "mcpServer/elicitation/request") return toolResponse(params, answer);
-  if ("fields" in answer) throw new Error("This request doesn't take form answers.");
-  if ("answers" in answer) {
-    return { answers: Object.fromEntries(Object.entries(answer.answers).map(([id, answers]) => [id, { answers }])) };
-  }
-  const allow = answer.decision === "allow" || answer.decision === "allowAlways";
-  const always = answer.decision === "allowAlways";
-  if (method === "item/permissions/requestApproval") {
-    const requested = isRecord(params.permissions) ? params.permissions : {};
-    const granted = allow ? { ...(isRecord(requested.network) ? { network: requested.network } : {}), ...(isRecord(requested.fileSystem) ? { fileSystem: requested.fileSystem } : {}) } : {};
-    return { permissions: granted, scope: always ? "session" : "turn" };
-  }
-  return { decision: allow ? (always ? "acceptForSession" : "accept") : answer.decision === "stop" ? "cancel" : "decline" };
-}
-
-// Helpers
 
 function itemStatus(value: unknown): Message["status"] | undefined {
   switch (value) {
@@ -296,12 +226,4 @@ function stripPlanTags(text: string): string {
 
 function json(value: unknown): string {
   return value == null || value === "" ? "" : JSON.stringify(value, null, 2);
-}
-
-export function list(value: unknown): Json[] {
-  return Array.isArray(value) ? value.filter(isRecord) : [];
-}
-
-export function str(value: unknown): string {
-  return typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
 }

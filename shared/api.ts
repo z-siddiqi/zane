@@ -45,6 +45,7 @@ export interface Message {
   durationMs?: number;
   /** Subagents this item started, messaged or heard back from. */
   agents?: Subagent[];
+  question?: Form;
 }
 
 /** What one item says about a subagent. Later items fill in the rest. */
@@ -58,32 +59,31 @@ export interface Subagent {
   answer?: string;
 }
 
-export interface Question {
-  id: string;
-  header: string;
-  question: string;
-  isSecret?: boolean;
-  options?: { label: string; description: string }[];
-}
-
 export interface FormField {
   name: string;
   label: string;
   description?: string;
   required: boolean;
-  type: "text" | "email" | "url" | "date" | "date-time" | "number" | "integer" | "select" | "multiple" | "boolean";
-  options?: { value: string; label: string }[];
+  type: "text" | "password" | "email" | "url" | "date" | "date-time" | "number" | "integer" | "select" | "multiple" | "boolean";
+  options?: { value: string; label: string; description?: string }[];
+  other?: boolean;
   initial?: string[];
   /** Text length, numeric bounds or number of choices. */
   min?: number;
   max?: number;
 }
 
-export type ToolInput = { tool: string; message: string } & (
-  | { kind: "form"; fields: FormField[] }
-  | { kind: "link"; url: string }
-  | { kind: "unsupported" }
-);
+export interface Form {
+  kind: "form";
+  tool: string;
+  message: string;
+  fields: FormField[];
+}
+
+export type ToolInput =
+  | Form
+  | { kind: "link"; tool: string; message: string; url: string }
+  | { kind: "unsupported"; tool: string; message: string };
 
 /** Something the agent is waiting on the user for. */
 export interface Request {
@@ -91,20 +91,15 @@ export interface Request {
   /** The message it holds up, when known. */
   messageId?: string;
   approval?: {
-    type: "command" | "file" | "permissions" | "mcp" | "other";
     description: string;
     command?: string;
-    cwd?: string;
     grantRoot?: string;
-    toolName?: string;
   };
-  questions?: Question[];
   input?: ToolInput;
 }
 
 export type Answer =
   | { decision: "allow" | "allowAlways" | "deny" | "stop" }
-  | { answers: Record<string, string[]> }
   | { fields: Record<string, string[]> };
 
 export type TaskState = "idle" | "working" | "waiting";

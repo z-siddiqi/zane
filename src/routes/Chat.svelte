@@ -20,7 +20,6 @@
   import DiffCard from "../lib/components/DiffCard.svelte";
   import Message from "../lib/components/Message.svelte";
   import PlanCard from "../lib/components/PlanCard.svelte";
-  import QuestionCard from "../lib/components/QuestionCard.svelte";
   import Steps from "../lib/components/Steps.svelte";
   import SubagentBubble from "../lib/components/SubagentBubble.svelte";
   import ToolInputCard from "../lib/components/ToolInputCard.svelte";
@@ -44,7 +43,7 @@
   const agent = $derived(owner?.name ?? "Task");
   const messages = $derived(view?.messages ?? []);
   const request = $derived(view?.requests[0]);
-  const working = $derived(view?.task.state !== "idle" && !!view);
+  const working = $derived(view?.task.state === "working" || view?.startedAt != null);
   /** An opened task can come without its title; the list or its first message has it. */
   function confirmDelete() {
     if (!task) return;
@@ -59,7 +58,7 @@
     else navigate("/app");
   });
 
-  const blocks = $derived(chatBlocks(messages, new Set(view?.requests.flatMap((r) => r.messageId ?? []))));
+  const blocks = $derived(chatBlocks(messages.filter((m) => m.id !== request?.id), new Set(view?.requests.flatMap((r) => r.messageId ?? []))));
   const lastPlan = $derived(messages.findLastIndex((m) => m.kind === "plan"));
   /** A plan is answered once anything was said after it. */
   const planAnswered = $derived(messages.slice(lastPlan + 1).some((m) => m.role === "user"));
@@ -261,10 +260,6 @@
         onDeny={() => answer({ decision: "deny" })}
         onStop={() => answer({ decision: "stop" })}
       />
-    {:else if request?.questions}
-      {#key request.id}
-        <QuestionCard request={{ questions: request.questions }} onAnswer={(answers) => answer({ answers })} />
-      {/key}
     {:else if working}
       <p class="working"><span class="shimmer" aria-hidden="true">●</span> {latestThought(messages) ?? "Working…"}</p>
     {/if}

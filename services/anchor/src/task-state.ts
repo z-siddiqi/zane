@@ -1,4 +1,4 @@
-import type { Message, Request, TaskOptions, TaskState, TaskSummary, TaskUpdate, TaskView } from "../../../shared/api";
+import type { Form, Message, Request, TaskOptions, TaskState, TaskSummary, TaskUpdate, TaskView } from "../../../shared/api";
 import type { TaskEvent, TurnSnapshot } from "./engine";
 
 export type OpenEvent = Exclude<TaskEvent, { type: "summary" | "account" | "deleted" | "reset" }>;
@@ -74,7 +74,7 @@ export function applyEvent(task: OpenTask, event: OpenEvent): boolean {
 
 function state(task: OpenTask): { state: TaskState; startedAt: number | null } {
   const running = task.turns.findLast((turn) => turn.status === "running");
-  return { state: task.requests.length ? "waiting" : running ? "working" : "idle", startedAt: running?.startedAt ?? null };
+  return { state: shownRequests(task).length ? "waiting" : running ? "working" : "idle", startedAt: running?.startedAt ?? null };
 }
 
 export function messages(task: OpenTask): Message[] {
@@ -94,7 +94,14 @@ export function view(task: OpenTask): TaskView {
 }
 
 export function shownRequests(task: OpenTask): Request[] {
-  return task.requests.map(({ turnId: _turnId, ...request }) => request);
+  return [...task.requests.map(({ turnId: _turnId, ...request }) => request), openQuestion(task) ?? []].flat();
+}
+
+export function openQuestion(task: OpenTask): (Request & { input: Form }) | null {
+  const turn = task.turns.at(-1);
+  if (!turn || turn.status === "interrupted" || turn.status === "failed") return null;
+  const last = [...turn.messages, ...task.sending].findLast((message) => message.question || message.role === "user");
+  return last?.question ? { id: last.id, messageId: last.id, input: last.question } : null;
 }
 
 export function takeUpdate(task: OpenTask): TaskUpdate {

@@ -16,16 +16,18 @@
   const values = new SvelteMap<string, string[]>(
     input.kind === "form" ? input.fields.map((field) => [field.name, field.initial ?? []]) : [],
   );
+  const typed = new SvelteMap<string, string>();
   let opened = $state(false);
   let busy = $state(false);
   let error = $state("");
 
   const complete = $derived(
-    input.kind === "link" ? opened : input.kind === "form" && input.fields.every((field) => !field.required || values.get(field.name)?.length),
+    input.kind === "link" ? opened : input.kind === "form" && input.fields.every((field) => !field.required || values.get(field.name)?.some((value) => value.trim())),
   );
 
   function choose(field: FormField, value: string) {
     const chosen = values.get(field.name) ?? [];
+    typed.delete(field.name);
     if (field.type !== "multiple") values.set(field.name, [value]);
     else if (chosen.includes(value)) values.set(field.name, chosen.filter((v) => v !== value));
     else values.set(field.name, [...chosen, value]);
@@ -74,23 +76,28 @@
               {@const chosen = values.get(field.name)?.includes(option.value)}
               <button type="button" class={{ chosen }} aria-pressed={chosen} onclick={() => choose(field, option.value)}>
                 {option.label}
+                {#if option.description}<span class="description">{option.description}</span>{/if}
               </button>
             {/each}
           </div>
-        {:else}
+        {/if}
+        {#if !field.options || field.other}
           {@const numeric = field.type === "number" || field.type === "integer"}
           <input
             class="input"
             aria-label={field.label}
-            type={numeric ? "number" : field.type === "date-time" ? "text" : field.type}
+            type={numeric ? "number" : field.options || field.type === "date-time" ? "text" : field.type}
             step={numeric ? (field.type === "integer" ? 1 : "any") : undefined}
             min={numeric ? field.min : undefined}
             max={numeric ? field.max : undefined}
             minlength={numeric ? undefined : field.min}
             maxlength={numeric ? undefined : field.max}
-            placeholder={field.type === "date-time" ? "YYYY-MM-DDThh:mm:ssZ" : "Your answer"}
-            value={values.get(field.name)?.[0] ?? ""}
-            oninput={(e) => values.set(field.name, [e.currentTarget.value])}
+            placeholder={field.type === "date-time" ? "YYYY-MM-DDThh:mm:ssZ" : field.options ? "Or type your answer" : "Your answer"}
+            value={typed.get(field.name) ?? (field.options ? "" : field.initial?.[0] ?? "")}
+            oninput={(e) => {
+              typed.set(field.name, e.currentTarget.value);
+              values.set(field.name, [e.currentTarget.value]);
+            }}
           />
         {/if}
       </fieldset>
@@ -114,6 +121,12 @@
 </form>
 
 <style>
+  .description {
+    display: block;
+    font-size: var(--text-sm);
+    opacity: 0.8;
+  }
+
   .message {
     white-space: pre-wrap;
   }

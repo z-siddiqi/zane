@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
 import { toolsOff } from "../services/anchor/src/engines/codex";
-import { answerResult, messageFromItem, turnFromSnapshot } from "../services/anchor/src/engines/codex/items";
+import { messageFromItem, turnFromSnapshot } from "../services/anchor/src/engines/codex/items";
+import { answerResult, requestFrom } from "../services/anchor/src/engines/codex/requests";
 import { chatBlocks } from "../src/lib/labels";
 
 test("tool screenshots stay visible when the tool output is folded", () => {
@@ -24,8 +25,12 @@ test("Codex receives the selected approval scope, cancellation or answer", () =>
   const permissions = { network: { enabled: true } };
   expect(answerResult("item/permissions/requestApproval", { permissions }, { decision: "allow" }))
     .toEqual({ permissions, scope: "turn" });
-  expect(answerResult("item/tool/requestUserInput", {}, { answers: { q: ["yes"] } }))
+  expect(answerResult("item/tool/requestUserInput", {}, { fields: { q: ["yes"] } }))
     .toEqual({ answers: { q: { answers: ["yes"] } } });
+  const questions = [{ id: "q", header: "Style", question: "Which style?", isOther: true, options: [{ label: "No", description: "Plain" }] }];
+  expect(requestFrom("item/tool/requestUserInput", 1, { itemId: "i", questions })?.input).toMatchObject({
+    kind: "form", message: "Which style?", fields: [{ name: "q", label: "Style", type: "select", other: true, options: [{ value: "No" }] }],
+  });
 });
 
 test("an agent's task gets only its tools", () => {

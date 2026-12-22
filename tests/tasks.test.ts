@@ -3,9 +3,10 @@ import { EventEmitter, once } from "node:events";
 import { join } from "node:path";
 
 import { DEFAULT_OPTIONS, EVENTS, type TaskSummary, type TaskView } from "../shared/api";
-import type { TaskSpec } from "../services/anchor/src/engine";
+import type { TaskSpec, TurnInput } from "../services/anchor/src/engine";
 import { CodexEngine } from "../services/anchor/src/engines/codex";
 import { turnFromSnapshot } from "../services/anchor/src/engines/codex/items";
+import { asyncAnswer } from "../services/anchor/src/engines/codex/questions";
 import { chatBlocks } from "../src/lib/labels";
 import { UPLOADS } from "../services/anchor/src/rpc/images";
 import { createRouter } from "../services/anchor/src/rpc/router";
@@ -100,6 +101,29 @@ test("interrupting a turn clears its approval and stops the running command", as
   const [update] = await once(phone, EVENTS.taskUpdated);
   expect(update).toMatchObject({ state: "idle", requests: [] });
   expect(update.messages).toContainEqual(expect.objectContaining({ id: "c", status: "failed", streaming: false }));
+});
+
+test("an async question stays open past its turn, and the answer closes it", async () => {
+  const { codex, handlers, open, phone } = session();
+  await open();
+  const waiting = mock(() => {});
+  phone.on(EVENTS.taskWaiting, waiting);
+  const item = { id: "ask", type: "agentMessage", text: "Which?\n- Red", questions: [{ title: "Which?", options: ["Red"] }] };
+  codex.handle({ method: "item/started", params: { ...params, item } });
+  codex.handle({ method: "item/completed", params: { ...params, item } });
+  codex.handle({ method: "turn/completed", params: { ...params, turn: { status: "completed" } } });
+  expect(await open()).toMatchObject({ task: { state: "waiting" }, startedAt: null, requests: [{ id: "ask", input: { message: "Which?" } }] });
+  expect(waiting).toHaveBeenCalledTimes(1);
+
+  const name = '["request_user_input_async","ask",0]';
+  let sent: TurnInput | undefined;
+  codex.send = async (_, input) => { sent = input; };
+  await handlers["zane.task.answer"]({ taskId: task.id, requestId: "ask", answer: { fields: { [name]: ["Red"] } } });
+  expect(sent).toMatchObject({ text: "Red", answers: { fields: { [name]: ["Red"] } } });
+  expect(await open()).toMatchObject({ task: { state: "idle" }, requests: [] });
+
+  const recorded = turnFromSnapshot({ id: "t", items: [{ id: "u", type: "userMessage", content: [{ type: "text", text: asyncAnswer(sent!.answers!.form, sent!.answers!.fields) }] }] });
+  expect(recorded?.messages[0]).toMatchObject({ role: "user", text: "Red" });
 });
 
 test("opening mid-turn keeps live text and reconnect replaces it with the completed answer", async () => {

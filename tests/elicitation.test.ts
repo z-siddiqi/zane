@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answerResult, requestFrom } from "../services/anchor/src/engines/codex/items";
+import { answerResult, requestFrom } from "../services/anchor/src/engines/codex/requests";
 
 const method = "mcpServer/elicitation/request";
 

@@ -1,9 +1,9 @@
-import { DEFAULT_OPTIONS, EVENTS, type Message, type StartTask, type TaskOptions, type TaskSummary } from "../../../shared/api";
-import type { Engine } from "./engine";
+import { DEFAULT_OPTIONS, EVENTS, type Answer, type Message, type StartTask, type TaskOptions, type TaskSummary } from "../../../shared/api";
+import type { Engine, FormAnswers } from "./engine";
 import { UPLOADS } from "./rpc/images";
 import { taskContext } from "./rpc/projects";
 import type { Handlers } from "./rpc/methods";
-import { applyEvent, messages, shownRequests, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
+import { applyEvent, messages, openQuestion, shownRequests, takeUpdate, view, type OpenTask, type OpenEvent } from "./task-state";
 
 // Zane's side of every task, whatever engine runs it: the rules a task starts under, each open
 // task's state, and the updates phones get. Engines only translate their protocol into events.
@@ -72,7 +72,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
       await engine.stop(taskId);
       await engine.delete(taskId);
     },
-    "zane.task.answer": ({ taskId, requestId, answer }) => engine.answer(taskId, requestId, answer),
+    "zane.task.answer": ({ taskId, requestId, answer }) => answerRequest(taskId, requestId, answer),
     "zane.task.skills": async ({ taskId }) => {
       const { task } = await load(taskId);
       return { skills: await engine.skills(task.cwd) };
@@ -97,7 +97,15 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     return { taskId: task.id };
   }
 
-  async function send(taskId: string, text: string, photos: string[], options?: Partial<TaskOptions>): Promise<void> {
+  async function answerRequest(taskId: string, requestId: string, answer: Answer): Promise<void> {
+    const question = openQuestion(await load(taskId));
+    if (question?.id !== requestId) return engine.answer(taskId, requestId, answer);
+    const form = question.input;
+    const fields = "fields" in answer ? answer.fields : Object.fromEntries(form.fields.map(({ name }) => [name, ["I'd rather not answer."]]));
+    await send(taskId, Object.values(fields).flat().join("\n"), [], undefined, { form, fields });
+  }
+
+  async function send(taskId: string, text: string, photos: string[], options?: Partial<TaskOptions>, answers?: FormAnswers): Promise<void> {
     if (!text.trim() && !photos.length) throw new Error("Nothing to send.");
     const task = await load(taskId);
     if (options) task.options = { ...task.options, ...options };
@@ -105,14 +113,16 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     task.sending.push(message);
     task.changed.add(message.id);
     schedule(task);
+    announce(task.task);
     try {
       // Read from disk each turn, so a phone can never turn the network on.
       const { network = false } = await taskContext(task.task.cwd);
-      await engine.send(taskId, { text, images: photos, clientId: message.id }, { ...task.options, network });
+      await engine.send(taskId, { text, images: photos, clientId: message.id, answers }, { ...task.options, network });
     } catch (err) {
       task.sending = task.sending.filter((m) => m.id !== message.id);
       task.removed.add(message.id);
       schedule(task);
+      announce(task.task);
       throw err;
     }
   }
@@ -198,10 +208,13 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
   }
 
   function apply(task: TrackedTask, event: OpenEvent): void {
+    const before = shownRequests(task).map((request) => request.id);
     if (!applyEvent(task, event)) return;
-    if (event.type === "request" || event.type === "resolved") announce(task.task);
-    if (event.type === "request") {
-      const text = event.request.input?.message ?? event.request.approval?.description ?? event.request.questions?.[0]?.question ?? "";
+    const waiting = shownRequests(task);
+    const added = waiting.filter((request) => !before.includes(request.id));
+    if (added.length || waiting.length !== before.length) announce(task.task);
+    for (const { input, approval } of added) {
+      const text = input?.message ?? approval?.description ?? "";
       broadcast({ method: EVENTS.taskWaiting, params: { taskId: task.task.id, title: task.task.title, text } });
     }
     schedule(task);
