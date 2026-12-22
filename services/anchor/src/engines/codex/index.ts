@@ -198,7 +198,7 @@ export class CodexEngine implements Engine {
     if (!method) return;
     const turn = isRecord(params.turn) ? params.turn : {};
     const turnId = str(params.turnId) || str(turn.id) || this.#running.get(taskId) || "";
-    const show = (message: Message) => this.#emit({ type: "message", taskId, turnId, message });
+    const show = (message: Message) => turnId && this.#emit({ type: "message", taskId, turnId, message });
     const delta = (role: Role, kind?: MessageKind, text = str(params.delta)) => {
       const messageId = str(params.itemId);
       if (messageId && text) this.#emit({ type: "delta", taskId, turnId, messageId, role, kind, text });
@@ -215,6 +215,9 @@ export class CodexEngine implements Engine {
         break;
       case "thread/deleted":
         this.#forget(taskId);
+        break;
+      case "thread/reverted":
+        this.#emit({ type: "reset", taskId });
         break;
       case "thread/status/changed":
       case "thread/name/updated": {
@@ -288,6 +291,10 @@ export class CodexEngine implements Engine {
         show(errorNotice(turnId, str(params.message) || error || "Unknown error"));
         break;
       }
+      case "guardianWarning":
+        show({ id: `review-${turnId}-${str(params.message)}`, role: "tool", kind: "review", text: `Automatic approval review\n${str(params.message)}` });
+        break;
+      case "warning":
       case "deprecationNotice":
       case "configWarning":
       case "model/rerouted": {

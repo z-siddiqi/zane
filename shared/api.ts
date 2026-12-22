@@ -93,7 +93,7 @@ export interface Request {
   approval?: {
     description: string;
     command?: string;
-    grantRoot?: string;
+    access?: string[];
   };
   input?: ToolInput;
 }

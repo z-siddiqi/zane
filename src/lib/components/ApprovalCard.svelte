@@ -27,9 +27,9 @@
   {#if approval.command}
     <code>$ {approval.command}</code>
   {/if}
-  {#if approval.grantRoot}
-    <code>{approval.grantRoot}</code>
-  {/if}
+  {#each approval.access ?? [] as access}
+    <code>{access}</code>
+  {/each}
   {#if approval.description && approval.description !== approval.command}
     <p>{approval.description}</p>
   {/if}

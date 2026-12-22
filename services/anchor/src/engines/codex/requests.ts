@@ -1,5 +1,5 @@
 import type { Answer, Request } from "../../../../../shared/api";
-import { isRecord, str, type JsonObject as Json } from "../../../../../shared/json";
+import { isRecord, list, str, type JsonObject as Json } from "../../../../../shared/json";
 import { toolAnswer, toolInput } from "./elicitation";
 import { unwrapShell } from "./items";
 import { blockingAnswer, blockingForm } from "./questions";
@@ -23,7 +23,7 @@ export function requestFrom(method: string, rpcId: string | number, params: Json
     approval: {
       description: str(params.reason) || APPROVALS[method],
       command: unwrapShell(str(params.command)) || undefined,
-      grantRoot: str(params.grantRoot) || undefined,
+      access: accessOf(params),
     },
   };
 }
@@ -41,4 +41,24 @@ export function answerResult(method: string, params: Json, answer: Answer): Json
     return { permissions: granted, scope: always ? "session" : "turn" };
   }
   return { decision: allow ? (always ? "acceptForSession" : "accept") : answer.decision === "stop" ? "cancel" : "decline" };
+}
+
+const PLACES: Record<string, string> = { root: "the whole disk", project_roots: "the project", tmpdir: "temporary files", slash_tmp: "/tmp" };
+
+function accessOf(params: Json): string[] {
+  const { networkApprovalContext: site, grantRoot } = params;
+  const { network, fileSystem } = [params.permissions, params.additionalPermissions].find(isRecord) ?? {};
+  const files = isRecord(fileSystem) ? list(fileSystem.entries) : [];
+  return [
+    ...(isRecord(site) ? [`Connect to ${str(site.host)}`] : []),
+    ...(isRecord(network) && network.enabled ? ["Use the network"] : []),
+    ...(grantRoot ? [`Write to ${str(grantRoot)}`] : []),
+    ...files.map(({ access, path }) => {
+      const place = isRecord(path) ? path : {};
+      const special = isRecord(place.value) ? place.value : {};
+      const name = str(place.path) || str(place.pattern)
+        || [PLACES[str(special.kind)] ?? (str(special.path) || str(special.kind)), str(special.subpath)].filter(Boolean).join("/");
+      return `${{ write: "Write to", deny: "No access to" }[str(access)] ?? "Read"} ${name}`;
+    }),
+  ];
 }

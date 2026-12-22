@@ -63,12 +63,18 @@ export function messageFromItem(item: Json): Message | null {
         ...(status ? { status } : {}), ...running,
       }, images);
     }
-    case "dynamicToolCall":
-      return { id, role: "tool", kind: "mcp", text: `Tool: ${str(item.tool)}\n${json(item.contentItems)}` };
+    case "dynamicToolCall": {
+      const { lines, images } = toolOutput(item.contentItems);
+      return withImages({
+        id, role: "tool", kind: "mcp", text: [`Tool: ${str(item.tool)}`, ...lines].join("\n"),
+        ...(status ? { status } : {}), ...running,
+      }, images);
+    }
     case "webSearch":
       return { id, role: "tool", kind: "web", text: `Search: ${str(item.query)}` };
     case "imageView":
     case "imageGeneration": {
+      if (isRecord(item.failure)) return { id, role: "tool", kind: "warning", text: "Couldn't make the image: usage limit reached" };
       const path = str(item.path ?? item.savedPath);
       return path ? { id, role: "assistant", kind: "image", text: "", images: [path] } : null;
     }
@@ -86,30 +92,8 @@ export function messageFromItem(item: Json): Message | null {
     }
     case "functionCallOutput": {
       const name = [str(item.namespace), str(item.name)].filter(Boolean).join(".");
-      const images: string[] = [];
-      const lines = [name];
-      if (typeof item.output === "string") lines.push(item.output);
-      const parts = list(item.output);
-      for (const part of parts) {
-        switch (part.type) {
-          case "input_text":
-            lines.push(str(part.text));
-            break;
-          case "input_image": {
-            const url = str(part.image_url);
-            if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(url)) images.push(url);
-            else lines.push("Image available in Codex");
-            break;
-          }
-          case "input_audio":
-            lines.push("Audio available in Codex");
-            break;
-          case "encrypted_content":
-            lines.push("Encrypted content");
-            break;
-        }
-      }
-      return withImages({ id, role: "tool", kind: "result", text: lines.join("\n") }, images);
+      const { lines, images } = toolOutput(item.output);
+      return withImages({ id, role: "tool", kind: "result", text: [name, ...lines].join("\n") }, images);
     }
     case "subAgentActivity": {
       const agent = str(item.agentPath) || str(item.agentThreadId);
@@ -147,6 +131,21 @@ export function messageFromItem(item: Json): Message | null {
     default:
       return null;
   }
+}
+
+function toolOutput(output: unknown): { lines: string[]; images: string[] } {
+  if (typeof output === "string") return { lines: [output], images: [] };
+  const lines: string[] = [];
+  const images: string[] = [];
+  for (const part of list(output)) {
+    const image = str(part.image_url ?? part.imageUrl);
+    if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(image)) images.push(image);
+    else if (/image$/i.test(str(part.type))) lines.push("Image available in Codex");
+    else if (/audio$/i.test(str(part.type))) lines.push("Audio available in Codex");
+    else if (part.type === "encrypted_content") lines.push("Encrypted content");
+    else if (part.text != null) lines.push(str(part.text));
+  }
+  return { lines, images };
 }
 
 /** Photos in a message's input: `localImage` paths and `image` URLs. */
@@ -210,7 +209,8 @@ function itemStatus(value: unknown): Message["status"] | undefined {
   switch (value) {
     case "inProgress": return "running";
     case "completed": return "done";
-    case "failed": return "failed";
+    case "failed":
+    case "interrupted": return "failed";
     case "declined": return "declined";
     default: return undefined;
   }

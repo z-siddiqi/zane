@@ -33,6 +33,23 @@ test("Codex receives the selected approval scope, cancellation or answer", () =>
   });
 });
 
+test("approvals say what they open up", () => {
+  const network = requestFrom("item/commandExecution/requestApproval", 1, {
+    itemId: "i", command: null, networkApprovalContext: { host: "example.com", protocol: "https" },
+  });
+  expect(network?.approval).toMatchObject({ access: ["Connect to example.com"] });
+  const files = requestFrom("item/permissions/requestApproval", 2, {
+    itemId: "i", permissions: {
+      network: { enabled: true },
+      fileSystem: { entries: [
+        { path: { type: "path", path: "/w" }, access: "write" },
+        { path: { type: "special", value: { kind: "root" } }, access: "read" },
+      ] },
+    },
+  });
+  expect(files?.approval?.access).toEqual(["Use the network", "Write to /w", "Read the whole disk"]);
+});
+
 test("an agent's task gets only its tools", () => {
   const tool = (name: string, appIds: string[], mcpServer: string | null = null) =>
     ({ name, displayName: name, description: "", logoUrl: null, installed: true, ready: true, signInUrl: null, appIds, mcpServer, signInCommand: null });

@@ -31,7 +31,7 @@ export function createTasks(engine: Engine, broadcast: (message: unknown) => voi
     if (event.type === "reset") {
       for (const task of open.values()) {
         // The handshake already sent any queued open. Keep its snapshot and live events together.
-        if (task.backlog) continue;
+        if (task.backlog || (event.taskId && event.taskId !== task.task.id)) continue;
         task.loaded = reload(task).catch((err) => console.warn(`[anchor] couldn't reload task ${task.task.id}`, err));
       }
       return;

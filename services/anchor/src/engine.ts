@@ -73,8 +73,8 @@ export type TaskEvent =
   /** The task is gone, whoever deleted it. */
   | { type: "deleted"; taskId: string }
   | { type: "account" }
-  /** The engine lost track (it reconnected): reload every open task. */
-  | { type: "reset" };
+  /** Reload one task, or every open one (the engine reconnected). */
+  | { type: "reset"; taskId?: string };
 
 export interface Engine {
   listTasks(filter: { path?: string; cursor: string | null; limit: number }): Promise<{ tasks: TaskSummary[]; nextCursor: string | null }>;
