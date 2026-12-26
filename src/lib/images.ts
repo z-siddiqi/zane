@@ -1,3 +1,6 @@
+import PhotoSwipe from "photoswipe";
+import "photoswipe/style.css";
+
 import { socket } from "./socket.svelte";
 
 const MAX_PX = 1600;
@@ -20,6 +23,21 @@ export function imageUrl(taskId: string, src: string): Promise<string> {
     loaded.set(key, url);
   }
   return url;
+}
+
+/** Shows an image full screen; PhotoSwipe needs its size up front. */
+export async function openImage(taskId: string, src: string): Promise<void> {
+  const image = new Image();
+  image.src = await imageUrl(taskId, src);
+  await image.decode();
+  const viewer = new PhotoSwipe({
+    dataSource: [{ src: image.src, width: image.naturalWidth, height: image.naturalHeight }],
+    bgOpacity: 1,
+    zoom: false,
+    closeSVG: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>',
+  });
+  viewer.init();
+  window.addEventListener("popstate", () => viewer.close(), { once: true });
 }
 
 /** Shrinks a picked photo on the phone, saves it on the Mac and returns its path there. */

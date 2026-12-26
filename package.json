@@ -27,6 +27,7 @@
     "@simplewebauthn/types": "^11.0.0",
     "dompurify": "^3.3.1",
     "marked": "^17.0.1",
+    "photoswipe": "^5.4.4",
     "sv-router": "^0.20.0",
     "svelte": "^5.59.2"
   },

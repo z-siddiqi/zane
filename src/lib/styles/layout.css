@@ -155,6 +155,23 @@ dialog::backdrop {
   background: rgba(0, 0, 0, 0.5);
 }
 
+/* The image viewer (PhotoSwipe), with its close button as an .icon-button. */
+div.pswp {
+  --pswp-bg: var(--bg);
+  --pswp-placeholder-bg: var(--surface);
+}
+
+div.pswp .pswp__button--close {
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+  margin: var(--space-md) var(--space-md) 0 0;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+}
+
 /* Text fields in sheets and cards. */
 .input {
   width: 100%;

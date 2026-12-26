@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { mount, unmount } from "svelte";
+
+  import { openImage } from "../images";
   import { renderMarkdown } from "../markdown";
   import ChatImage from "./ChatImage.svelte";
   import type { Message } from "../../../shared/api";
@@ -9,6 +12,23 @@
   }
 
   const { message, taskId }: Props = $props();
+
+  function localImages(node: HTMLElement) {
+    void message.text;
+    for (const link of node.querySelectorAll<HTMLAnchorElement>("a[data-image]")) {
+      link.onclick = (e) => {
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        openImage(taskId, link.dataset.image!).catch((err) => (link.textContent = err instanceof Error ? err.message : "Couldn't load the image."));
+      };
+    }
+    const images = [...node.querySelectorAll<HTMLElement>("span[data-image]")].map((target) => {
+      const alt = target.textContent ?? "";
+      target.textContent = "";
+      return mount(ChatImage, { target, props: { taskId, src: target.dataset.image!, alt } });
+    });
+    return () => images.forEach((image) => void unmount(image));
+  }
 </script>
 
 {#if message.images}
@@ -26,7 +46,7 @@
   <p class="notice">Context compacted</p>
 {:else}
   <svelte:boundary>
-    <div class="text">{@html renderMarkdown(message.text)}</div>
+    <div class="text" {@attach localImages}>{@html renderMarkdown(message.text)}</div>
     {#snippet failed()}<p class="text">{message.text}</p>{/snippet}
   </svelte:boundary>
 {/if}
